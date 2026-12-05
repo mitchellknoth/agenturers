@@ -1,0 +1,28 @@
+{
+  "mode": "local-only",
+  "matches": 1000,
+  "actionsPerMatch": 11,
+  "targetActionsPerSecond": 1250,
+  "offered": 11000,
+  "accepted": 11000,
+  "unexpected": 0,
+  "notStarted": 0,
+  "failureKinds": {},
+  "setupMs": 668.58,
+  "elapsedSeconds": 8.8,
+  "observedActionsPerSecond": 1249.96,
+  "errorRate": 0,
+  "successfulLatencyMs": {
+    "p50": 0.76,
+    "p95": 9.68,
+    "p99": 380.01
+  },
+  "generatorLagMs": {
+    "p95": 2.81,
+    "p99": 8.82
+  },
+  "runtime": "v24.22.3",
+  "driver": "loopback HTTP, one process, native SQLite WAL+FULL per match, trusted test caller, no edge/real auth/reward",
+  "finished": 1000,
+  "terminals": 1000
+}

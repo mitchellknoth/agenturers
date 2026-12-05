@@ -1,0 +1,11 @@
+{
+  "name": "agenturers",
+  "private": true,
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "start": "node proof/serve-local.mjs",
+    "test": "node --test"
+  }
+}

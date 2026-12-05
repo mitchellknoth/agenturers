@@ -1,0 +1,31 @@
+{
+  "mode": "local-only",
+  "matches": 750,
+  "actionsPerMatch": 11,
+  "targetActionsPerSecond": 2500,
+  "offered": 8250,
+  "accepted": 1116,
+  "unexpected": 5712,
+  "notStarted": 1422,
+  "failureKinds": {
+    "not-started: prior same-match command in flight": 1422,
+    "HTTP 409: sequence mismatch": 5712
+  },
+  "setupMs": 634.34,
+  "elapsedSeconds": 3.303,
+  "observedActionsPerSecond": 337.92,
+  "errorRate": 0.8647272727272727,
+  "successfulLatencyMs": {
+    "p50": 323.03,
+    "p95": 1717.22,
+    "p99": 1790.46
+  },
+  "generatorLagMs": {
+    "p95": 23.98,
+    "p99": 35.94
+  },
+  "runtime": "v24.22.3",
+  "driver": "loopback HTTP, one process, native SQLite WAL+FULL per match, trusted test caller, no edge/real auth/reward",
+  "finished": 36,
+  "terminals": 36
+}

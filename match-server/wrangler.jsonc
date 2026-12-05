@@ -1,0 +1,27 @@
+{
+  "name": "agenturers-match-local",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-10-01",
+  "workers_dev": false,
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "MATCHES",
+        "class_name": "MatchRoom"
+      },
+      {
+        "name": "PASSPORTS",
+        "class_name": "Passport"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "MatchRoom",
+        "Passport"
+      ]
+    }
+  ]
+}

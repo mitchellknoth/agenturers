@@ -1,0 +1,9 @@
+# Guild MVP entitlements
+
+Run node --test index.test.mjs. Import createLoadoutService and replay from index.mjs. TypeScript consumers use index.d.mts.
+
+**Creation.** The server resolves player, agent, immutable revision, queue, match ID and creation time (Unix milliseconds). Only the single requested slot is a player preference. Inject a trusted Verifier at service composition. Its lookup must authenticate issuer and evidence, confirm active ownership and revocation, and enforce qualifying measured trials. Client receipts, display records, and self-asserted status must never feed that port. The default has no verifier and fails closed for earned slots. Ineligible choices require reselection. Free loaners are always available in Guild. Reveal the pinned slot and trigger before the first action.
+
+**Persistence.** MatchStore is an adapter contract. Key pins by (matchId, playerId), create once and reuse on retry. Persist both players' pins atomically before starting a match. Append authoritative, ordered player actions with optimistic concurrency, enforce unique action IDs per player/match, return the same version on identical retry, reject divergent retries, and retry version conflicts after reload. Commit encounter effects and event position atomically or reconstruct totals from the unique replay events. Never apply an entire replay result incrementally to previous totals. Load pins and actions exclusively from server storage.
+
+**Replay.** The versioned reducer reads no live settings, verifier or clock. A Guild slot fires once per match. Damage and shield loaners mirror specialists at +2. Hybrid accepts the first qualifying action at +1. Casual and standard-ranked pins contain no slot. All pins have rated=false for enhancement scoring. Keep production competitive activation closed until authenticated evidence and empirical balance gates pass. This lane includes no account, verifier or storage implementation and no rating writer.
