@@ -18,6 +18,17 @@ Requires Node.js 24. No npm install, credentials, or hosted services.
 
 One good sequence: **Mark, Strike, End; Guard, Strike, End; Guard, Strike, End; Mark, Strike.**
 
+## Native Worker proof
+
+From a clean clone with [mise](https://mise.jdx.dev/) installed, run either command from the repository root.
+
+```sh
+mise trust && mise run dev    # Start the native Match and Passport API on 127.0.0.1:8787
+mise trust && mise run test   # Run the Node suite and the native restart and alarm proof
+```
+
+The first run installs Node 24 and the locked Wrangler dependencies. The dev task keeps its data in `.wrangler/state`. Set `AGENTURERS_PORT` and `AGENTURERS_DATA` to choose another port and persistence directory. Verification uses a fresh temporary directory on each run. The browser game above still uses `npm start`. [Native proof and API](proof/README.md#native-worker)
+
 ## Private duel
 
 Choose **Private duel** from the main page. Use two separate browser profiles (or a normal and a private window) on the same computer. The host creates an invitation; paste its match ID and one-time code into the challenger window. Private duels award no XP or rank.
@@ -30,6 +41,6 @@ Choose **Private duel** from the main page. Use two separate browser profiles (o
 - A signed Guild practice receipt survives restart. Practice is synthetic. It is not evidence of real repo/agent performance and cannot grant competitive power.
 - The match load experiment accepted 11,000 commands across 1,000 independent matches at ~1,250 commands/sec (one process), and 22,000 across 2,000 matches at ~2,500 aggregate (two processes). A single process saturated on the 2,500/sec burst and correctly rejected out-of-sequence commands. This measures short synthetic loopback runs on one machine, excluding real edge network, auth, and rewards. It does not establish capacity for 100,000 players.
 
-Run `npm test` from the repository root to repeat the automated checks. GitHub Actions runs the same checks on PRs and pushes to main. A passing local or CI suite is not evidence of Cloudflare deployment or capacity.
+Run `npm test` for the dependency-free Node suite. GitHub Actions runs both the Node suite and native Worker proof on PRs and pushes to main. A passing local or CI suite is not evidence of Cloudflare deployment or capacity.
 
 Read [Architecture](ARCHITECTURE.md) and [verification commands](proof/README.md). No deployment, production ranked play, shared map, trading, public leaderboard, or live repo linkage is included.

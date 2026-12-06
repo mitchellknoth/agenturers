@@ -13,4 +13,4 @@ Private server module for Hollow Meridian. Run Node 24: `node --test passport.te
 
 ## Verification boundary
 
-Native Node SQLite tested locally. Test the binding/migration, native RPC caller isolation and eviction/restart under workerd or staging before release. Host ingress, trusted match integration, rate limits, browser cookie delivery and load testing require integration verification. Inventory trading and account recovery are deferred.
+The native local proof uses the configured SQLite migration and private binding for guest credentials and reward settlement. Saved progress survives a workerd restart. Production caller isolation, forced eviction, deployment recovery, host rate limits and load still require staging verification. Inventory trading and account recovery are deferred.
