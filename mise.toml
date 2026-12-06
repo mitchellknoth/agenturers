@@ -11,7 +11,9 @@ run = "npm ci --no-audit --no-fund"
 description = "Start the native Match and Passport Worker on loopback"
 depends = ["deps"]
 run = '''
-exec npm run dev:native -- --ip 127.0.0.1 --port "${AGENTURERS_PORT:-8787}" --persist-to "${AGENTURERS_DATA:-.wrangler/state}"
+set -- --ip 127.0.0.1 --port "${AGENTURERS_PORT:-8787}"
+if [ -n "${AGENTURERS_DATA:-}" ]; then set -- "$@" --persist-to "$AGENTURERS_DATA"; fi
+exec npm run dev:native -- "$@"
 '''
 
 [tasks.test]

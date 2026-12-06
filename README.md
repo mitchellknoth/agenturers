@@ -27,7 +27,7 @@ mise trust && mise run dev    # Start the native Match and Passport API on 127.0
 mise trust && mise run test   # Run the Node suite and the native restart and alarm proof
 ```
 
-The first run installs Node 24 and the locked Wrangler dependencies. The dev task keeps its data in `.wrangler/state`. Set `AGENTURERS_PORT` and `AGENTURERS_DATA` to choose another port and persistence directory. Verification uses a fresh temporary directory on each run. The browser game above still uses `npm start`. [Native proof and API](proof/README.md#native-worker)
+The first run installs Node 24 and the locked Wrangler dependencies. The dev task uses Wrangler’s existing `match-server/.wrangler/state` by default. Set `AGENTURERS_PORT` and `AGENTURERS_DATA` to choose another port and persistence directory. Verification uses a fresh temporary directory on each run. The browser game above still uses `npm start`. [Native proof and API](proof/README.md#native-worker)
 
 ## Private duel
 
