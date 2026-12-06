@@ -11,7 +11,7 @@ export function checkText(text, field) {
   if (credential.test(text) || assignment.test(text)) fail('sensitive-content',field)
   const link = /:\/\/|\b(?:data|file|mailto|javascript):|\bwww\.|\]\s*\(|^[ \t]{0,3}\[[^\]\r\n]{1,999}\]:|\b(?:src|href)\s*=/im
   const absolutePath = /(?:^|[\s("'=`])(?:[a-z]:[\\/]|\/{1,2}|\.\.?[\\/]|~\/)[\w.~-]/i
-  const relativePath = /\b(?:scripts|resources|references|assets|docs|src|images|lib|data)[\\/]|\b(?:read|open|load|include|from)\s+["'`]*[\w.-]+[\\/][\w.-]+/i
+  const relativePath = /\b(?:scripts|resources|references|assets|docs|src|images|lib|data)[\\/]|\b(?:read|open|load|file|path|attachment)\s+(?:(?:the|a|an)\s+)?["'`]*[\w.-]+[\\/][\w.-]+/i
   const fileExtension = /\.(?:md|txt|pdf|json|ya?ml|toml|csv|py|m?js|sh|zip|tar|gz|xlsx?|docx?|pptx?|jpe?g|png|gif|svg|webp|mp[34]|wav)\b/i
   const attachment = /\b(?:attached|attachment|file)\s+(?:file\s+)?["'`“‘]?[\w.-]+\.[a-z0-9]{1,32}\b/i
   if ([link,absolutePath,relativePath,fileExtension,attachment].some(pattern => pattern.test(text)))

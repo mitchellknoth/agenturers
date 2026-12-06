@@ -136,3 +136,10 @@ test('keeps ordinary slash prose and long in-budget plain text', async () => {
     assert.equal((await previewTemplate({format:'paste',text:instructions})).recipe.instructions,instructions)
   }
 })
+
+test('distinguishes extensionless files with explicit file cues from slash-separated options', async () => {
+  await assert.rejects(previewTemplate({format:'paste',text:'Read the file templates/outline before answering.'}),
+    {code:'external-reference'})
+  const text = 'Include yes/no options in the reply.'
+  assert.equal((await previewTemplate({format:'paste',text})).recipe.instructions,text)
+})
