@@ -16,10 +16,11 @@ function record(value, keys, field) {
   return value
 }
 function string(value, limit, field) {
-  if (typeof value !== 'string') fail('invalid-text',field)
+  if (typeof value !== 'string' || value.length > limit * 2 || [...value].length > limit)
+    fail('invalid-text',field)
   const normalized = value.replace(/\r\n?/g,'\n')
   const text = ['instructions','examples'].includes(field) ? normalized : normalized.trim()
-  if (!text.trim() || [...text].length > limit) fail('invalid-text',field)
+  if (!text.trim()) fail('invalid-text',field)
   checkText(text,field)
   return text
 }

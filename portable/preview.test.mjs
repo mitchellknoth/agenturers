@@ -116,3 +116,23 @@ test('accepts only unambiguous single-line string fields in the native frontmatt
   assert.equal((await native('"true"')).recipe.name,'true')
   await assert.rejects(skill(body,'metadata:\n  template: ../bundled.md\n'),{code:'unsupported-skill-metadata'})
 })
+
+test('blocks attachment and asset references in ordinary instructions', async () => {
+  for (const text of ['Use the attached budget.xlsx', 'Review logo.png before drawing.',
+    'Use the attached sample.uncommonformat', 'Open the attachment “diagram.jpeg”.']) {
+    await assert.rejects(previewTemplate({format:'paste',text}),{code:'external-reference'})
+  }
+})
+
+test('enforces declared input lengths before trimming and canonicalizing fields', async () => {
+  const {recipe} = await paste()
+  await assert.rejects(json({...recipe,name:' '.repeat(128)+'a',revision:undefined}),{code:'invalid-text',field:'name'})
+  await assert.rejects(json({...recipe,provenance:{author:'Finch'+' '.repeat(124)},revision:undefined}),{code:'invalid-text',field:'provenance'})
+  await assert.rejects(json({...recipe,instructions:'a'.repeat(32767)+'\r\n',revision:undefined}),{code:'invalid-text',field:'instructions'})
+})
+
+test('keeps ordinary slash prose and long in-budget plain text', async () => {
+  for (const instructions of ['Choose and/or combine the two summaries.', 'a'.repeat(32768)]) {
+    assert.equal((await previewTemplate({format:'paste',text:instructions})).recipe.instructions,instructions)
+  }
+})

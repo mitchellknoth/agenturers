@@ -9,9 +9,13 @@ export function checkText(text, field) {
   const credential = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-[a-z0-9_-]{12,}|gh[pousr]_[a-z0-9]{16,}|github_pat_[a-z0-9_]{16,}|AKIA[A-Z0-9]{16}|Bearer\s+[a-z0-9._~+/-]{8,})/i
   const assignment = /\b(?:api[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|password|client[-_ ]?secret)\s*["']?\s*[:=]\s*["']?\S/i
   if (credential.test(text) || assignment.test(text)) fail('sensitive-content',field)
-  const link = /(?:[a-z][a-z0-9+.-]*:\/\/|\b(?:data|file|mailto|javascript):|\bwww\.|\]\s*\(|^\s*\[[^\]]+\]:\s*\S|\b(?:src|href)\s*=)/im
-  const path = /(?:^|[\s("'=`])(?:[a-z]:[\\/]|\/{1,2}|\.\.?[\\/]|~\/|[\w.-]+[\\/])[\w.~-]|\b[\w.-]+\.(?:md|txt|pdf|json|ya?ml|toml|csv|py|m?js|sh|zip|tar|gz)\b/i
-  if (link.test(text) || path.test(text)) fail('external-reference',field)
+  const link = /:\/\/|\b(?:data|file|mailto|javascript):|\bwww\.|\]\s*\(|^[ \t]{0,3}\[[^\]\r\n]{1,999}\]:|\b(?:src|href)\s*=/im
+  const absolutePath = /(?:^|[\s("'=`])(?:[a-z]:[\\/]|\/{1,2}|\.\.?[\\/]|~\/)[\w.~-]/i
+  const relativePath = /\b(?:scripts|resources|references|assets|docs|src|images|lib|data)[\\/]|\b(?:read|open|load|include|from)\s+["'`]*[\w.-]+[\\/][\w.-]+/i
+  const fileExtension = /\.(?:md|txt|pdf|json|ya?ml|toml|csv|py|m?js|sh|zip|tar|gz|xlsx?|docx?|pptx?|jpe?g|png|gif|svg|webp|mp[34]|wav)\b/i
+  const attachment = /\b(?:attached|attachment|file)\s+(?:file\s+)?["'`“‘]?[\w.-]+\.[a-z0-9]{1,32}\b/i
+  if ([link,absolutePath,relativePath,fileExtension,attachment].some(pattern => pattern.test(text)))
+    fail('external-reference',field)
 }
 
 export function readJson(text) {
