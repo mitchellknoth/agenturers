@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { initial as initialBoard, transition } from '../match-server/rules.mjs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import test from 'node:test'
-import { unstable_dev } from 'wrangler'
+import { startNativeWorker } from './native-worker.mjs'
 
 // The relay observes the committed HTTP receipt independently of the caller.
 async function loseMoveReply(url, cookie, command) {
@@ -43,32 +40,16 @@ async function loseMoveReply(url, cookie, command) {
 }
 
 test('workerd recovers a lost move receipt after restart, replays the board and settles a win', {timeout: 90_000}, async t => {
-  const state = await mkdtemp(join(tmpdir(), 'agenturers-workerd-'))
-  let worker
-  t.after(async () => {
-    await worker?.stop()
-    await rm(state, {recursive:true, force:true})
-  })
-  async function start() {
-    worker = await unstable_dev(undefined, {
-      config:'match-server/wrangler.jsonc', local:true, persistTo:state, logLevel:'error',
-      experimental:{disableExperimentalWarning:true, disableDevRegistry:true, watch:false}
-    })
-  }
+  const worker = await startNativeWorker(t)
   let cookie
-  async function request(path, method='GET', body, credential=cookie) {
-    const origin = 'http://127.0.0.1:'+worker.port
-    return fetch(origin+path, {
-      method, headers:{origin, ...(credential && {cookie:credential})}, body:JSON.stringify(body)
-    })
-  }
+  const request = (path, method, body, credential=cookie) =>
+    worker.request(path, method, body, credential)
   async function json(path, method, body) {
     const response = await request(path, method, body)
     assert.equal(response.status, 200, path)
     return response.json()
   }
 
-  await start()
   assert.equal((await request('/passport')).status, 401)
   assert.equal((await request('/guest', 'POST', {})).status, 400)
   const guest = await request('/guest','POST')
@@ -83,13 +64,11 @@ test('workerd recovers a lost move receipt after restart, replays the board and 
   })
   const command = {expectedSeq:0, action:'mark', commandId:'move-0'}
   const commands = path+'/commands'
-  const receipt = await loseMoveReply('http://127.0.0.1:'+worker.port+commands, cookie, command)
+  const receipt = await loseMoveReply(worker.origin+commands, cookie, command)
   const snapshot = await json(path)
   assert.deepEqual(snapshot.events, [{seq:1, action:'mark'}])
 
-  await worker.stop()
-  worker = undefined
-  await start()
+  await worker.restart()
   assert.deepEqual(await json(path), snapshot, 'committed move survives before the retry')
   assert.deepEqual(await json(commands, 'POST', command), receipt)
   const restored = await json(path+'?after=0')
