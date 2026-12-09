@@ -90,6 +90,7 @@ test('workerd recovers a lost move receipt after restart, replays the board and 
   await worker.stop()
   worker = undefined
   await start()
+  assert.deepEqual(await json(path), snapshot, 'committed move survives before the retry')
   assert.deepEqual(await json(commands, 'POST', command), receipt)
   const restored = await json(path+'?after=0')
   assert.deepEqual(restored, snapshot)
