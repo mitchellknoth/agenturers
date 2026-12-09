@@ -1,0 +1,16 @@
+label { display: block; margin: .8rem 0 .3rem; }
+input, textarea, select { display: block; max-width: 100%; font: inherit; }
+textarea, input:not([type=file]) {
+  width: 100%; padding: .55rem; color: inherit; background: #202321;
+  border: 1px solid #84947b; border-radius: 4px;
+}
+textarea { resize: vertical; }
+#review { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
+#transfer { grid-column: 1 / -1; }
+#card { align-self: start; border-top: 3px solid #cf9864; }
+#card h3 { font-size: 2rem; }
+#review { overflow-wrap: anywhere; }
+pre { white-space: pre-wrap; font-size: .9rem; }
+dt { font-weight: bold; }
+dd { margin: 0 0 .6rem; }
+@media (max-width: 650px) { #review { grid-template-columns: minmax(0, 1fr); } }
