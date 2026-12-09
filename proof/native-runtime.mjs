@@ -1,12 +1,48 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { initial as initialBoard, transition } from '../match-server/rules.mjs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import test from 'node:test'
 import { unstable_dev } from 'wrangler'
 
-test('workerd restores Match and Passport, then settles a win by alarm', {timeout: 90_000}, async t => {
+// The relay observes the committed HTTP receipt independently of the caller.
+async function loseMoveReply(url, cookie, command) {
+  let upstreamError
+  let upstreamReceipt
+  const relay = createServer(async (incoming, outgoing) => {
+    try {
+      const response = await fetch(url, {
+        method:'POST', headers:{cookie, origin:new URL(url).origin},
+        body:incoming, duplex:'half'
+      })
+      assert.equal(response.status, 200)
+      upstreamReceipt = await response.json()
+      outgoing.destroy()
+    } catch (error) {
+      upstreamError = error
+      outgoing.destroy()
+    }
+  })
+  relay.listen(0, '127.0.0.1')
+  await once(relay, 'listening')
+  try {
+    await assert.rejects(fetch('http://127.0.0.1:'+relay.address().port, {
+      method:'POST', body:JSON.stringify(command)
+    }), {name:'TypeError'}, 'client loses the response')
+    if (upstreamError) throw upstreamError
+    assert.deepEqual(upstreamReceipt, {status:200, seq:1, commandId:command.commandId})
+    return upstreamReceipt
+  } finally {
+    relay.closeAllConnections()
+    await new Promise(resolve => relay.close(resolve))
+  }
+}
+
+test('workerd recovers a lost move receipt after restart, replays the board and settles a win', {timeout: 90_000}, async t => {
   const state = await mkdtemp(join(tmpdir(), 'agenturers-workerd-'))
   let worker
   t.after(async () => {
@@ -20,10 +56,10 @@ test('workerd restores Match and Passport, then settles a win by alarm', {timeou
     })
   }
   let cookie
-  async function request(path, method='GET', body) {
+  async function request(path, method='GET', body, credential=cookie) {
     const origin = 'http://127.0.0.1:'+worker.port
     return fetch(origin+path, {
-      method, headers:{origin, ...(cookie && {cookie})}, body:JSON.stringify(body)
+      method, headers:{origin, ...(credential && {cookie:credential})}, body:JSON.stringify(body)
     })
   }
   async function json(path, method, body) {
@@ -45,14 +81,45 @@ test('workerd restores Match and Passport, then settles a win by alarm', {timeou
   const move = (expectedSeq, action) => json(path+'/commands','POST',{
     expectedSeq, action, commandId:'move-'+expectedSeq
   })
-  assert.deepEqual(await move(0,'mark'), {status:200, seq:1, commandId:'move-0'})
+  const command = {expectedSeq:0, action:'mark', commandId:'move-0'}
+  const commands = path+'/commands'
+  const receipt = await loseMoveReply('http://127.0.0.1:'+worker.port+commands, cookie, command)
   const snapshot = await json(path)
   assert.deepEqual(snapshot.events, [{seq:1, action:'mark'}])
 
   await worker.stop()
   worker = undefined
   await start()
-  assert.deepEqual(await json(path), snapshot)
+  assert.deepEqual(await json(commands, 'POST', command), receipt)
+  const restored = await json(path+'?after=0')
+  assert.deepEqual(restored, snapshot)
+  assert.equal(restored.seq, 1)
+  assert.equal(restored.version, 'hollow-meridian-v1')
+  assert.equal(restored.pin, null, 'public matches use casual rules')
+  const replayed = restored.events.reduce((board, event) =>
+    transition(board, event.action, command.commandId, restored.pin), initialBoard(restored.pin))
+  assert.deepEqual(replayed, restored.state)
+  assert.deepEqual((await json(path+'?after=1')).events, [])
+
+  async function rejected(input, status, error) {
+    const response = await request(commands, 'POST', input)
+    assert.equal(response.status, status)
+    assert.equal((await response.json()).error, error)
+    assert.deepEqual(await json(path), restored)
+  }
+  await rejected({...command, action:'guard'}, 409, 'commandId reused')
+  await rejected({...command, expectedSeq:1}, 409, 'commandId reused')
+  await rejected({...command, commandId:'stale'}, 409, 'sequence mismatch')
+
+  const other = await request('/guest', 'POST')
+  assert.equal(other.status, 201)
+  const otherCookie = other.headers.get('set-cookie').split(';')[0]
+  for (const input of [command, {commandId:'other', expectedSeq:1, action:'strike'}]) {
+    const response = await request(commands, 'POST', input, otherCookie)
+    assert.equal(response.status, 403)
+    assert.deepEqual(await json(path), restored)
+  }
+  assert.equal((await request(path, 'GET', undefined, otherCookie)).status, 403)
   assert.deepEqual(await json('/passport'), initial)
 
   const remaining = ['strike','end','guard','strike','end','guard','strike','end','mark','strike']
