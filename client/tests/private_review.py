@@ -17,7 +17,9 @@ with sync_playwright() as pw:
         page.on("request", lambda r: requests.append((r.url, r.post_data)))
         page.on("console", lambda msg: logs.append(msg.text))
         page.on("pageerror", lambda err: errors.append(str(err)))
-        page.evaluate("() => { window.beacons = []; navigator.sendBeacon = (...args) => {window.beacons.push(args); return true} }")
+        beacons = []
+        page.expose_binding("observeBeacon", lambda _, target: beacons.append(target))
+        page.evaluate("() => { navigator.sendBeacon = target => { window.observeBeacon(target); return true } }")
         page.get_by_role("button", name="Try Paper Finch").click()
         card = page.locator("#card")
         approve = page.get_by_role("button", name="Approve privately")
@@ -43,7 +45,7 @@ with sync_playwright() as pw:
         assert marker not in json.dumps(projection)
         expect(page.get_by_role("status")).to_contain_text("Approved")
         picker = page.get_by_label("Choose one file")
-        recipe = dict(schemaVersion="0.1", templateId="field-finch", name="Required Finch",
+        recipe = dict(schemaVersion="0.1", templateId="field-finch", name="Required\nFinch",
                       summary="Sort notes.", instructions=marker, examples=[], provenance={},
                       capabilities=[dict(id="unknown-tool", required=True)])
         def select_file(name, data):
@@ -53,6 +55,11 @@ with sync_playwright() as pw:
         assert page.evaluate(approved) is None
         expect(page.locator("#transfer")).to_contain_text("Host activation blocked")
         expect(approve).to_be_enabled()
+        page.get_by_label("Primary class").select_option("Defense")
+        expect(card).to_contain_text("guard")
+        approve.click()
+        corrected = page.evaluate(approved)
+        assert corrected["name"] == recipe["name"] and corrected["templateId"] == recipe["templateId"]
         select_file("SKILL.md", b"---\nname: field-finch\ndescription: Sort notes.\n---\nGroup similar notes.")
         expect(card).to_contain_text("field-finch")
         for name, data in [("finch.json", b"x"*65537), ("SKILL.md", b"\xff"), ("notes.zip", b"text")]:
@@ -64,9 +71,10 @@ with sync_playwright() as pw:
         expect(page.get_by_role("status")).to_contain_text("sensitive")
         expect(card).to_be_hidden()
         expect(approve).to_be_disabled()
-        assert not requests and not errors and not page.evaluate("window.beacons"), (requests, errors, logs)
-        assert all(marker not in message for message in logs)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.goto("about:blank")
+        assert not requests and not errors and not beacons, (requests, errors, beacons)
+        assert all(marker not in message for message in logs)
         page.close()
         print(f"PASS private import and review at {width}px")
     browser.close()
