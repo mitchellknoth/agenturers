@@ -21,6 +21,21 @@ To play through the API, send an empty `POST /guest` with an Origin matching the
 
 The settlement proof uses a fresh guest and match for each interruption in a local Worker. Its test-only entry point holds the real Passport RPC before credit or after the credit transaction commits, then throws. While delivery is held, the terminal move must return its receipt and the outbox must retain the outcome. The test waits for the real MatchRoom alarm to retry and acknowledge it. Each win must leave one receipt and badge, one player XP, one XP each on the played Vaultback and Cinderlance copies, zero XP on the unplayed Giltwing, and no pending outcome.
 
+### Operator settlement evidence
+
+Run `mise trust && mise run test` for the same Node and native fault cases as the Verify workflow on pull requests and pushes to main. In the native step, look for the B2 dropped-response and recovery diagnostics and both B3 held/recovered pairs. Each B3 pair includes the same server-generated outcome ID before and after redelivery. The held report includes the oldest pending settlement across local MatchRooms at the time of the scan.
+
+To inspect an existing local Wrangler run, use Node 24 from the repository root:
+
+```sh
+mise exec -- node proof/settlement-report.mjs "${AGENTURERS_DATA:-match-server/.wrangler/state}"
+mise exec -- node proof/settlement-report.mjs "${AGENTURERS_DATA:-match-server/.wrangler/state}" "match-<match UUID>"
+```
+
+The first command reports the pending count, oldest outcome ID, commit time (Unix milliseconds), and age in milliseconds. Use an outcome ID from that report or the terminal match UUID with the `match-` prefix for the second command. Its trace shows the durable outbox commit, whether the MatchRoom acknowledged delivery, and each matching Passport receipt's award bit. A receipt alongside an unacknowledged outbox row means credit was recorded and delivery still awaits acknowledgment. An empty receipt list means the scan found no matching receipt.
+
+The command opens the configured local MatchRoom and Passport SQLite files read-only. Only server-generated outcome IDs, timestamps, counts, acknowledgment flags and award bits appear in the report. Stop the local Worker for a stable cross-room snapshot, or supply a consistent copy of its complete state directory including SQLite WAL files. Live scans can observe rooms at different instants. Older outbox rows have no recorded commit time. If any are pending, the report lists their IDs in `unknownAgeOutcomeIds` and leaves `oldestPending` null because their ages cannot be ranked. Hosted deployment monitoring is outside this native proof.
+
 ## Local load experiment
 
 `node proof/measure-match.mjs 1000 1250` sends 11 ordered requests for each of 1,000 independent matches on one Node process via loopback HTTP. Each match uses a native SQLite file with WAL and FULL sync. It measures gameplay command receipt latency and generator pacing, excluding match creation, guest auth, Passport settlement, edge round-trip, city/leaderboard reads and live trials. The results are not a player-capacity guarantee.

@@ -20,4 +20,5 @@ jobs:
           node-version: '24'
       - run: npm ci
       - run: npm test
-      - run: npm run test:native
+      - name: Verify B2 reconnect and B3 settlement faults with operator evidence
+        run: npm run test:native

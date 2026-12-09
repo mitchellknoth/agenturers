@@ -18,6 +18,7 @@ export async function startNativeWorker(t, script) {
   }
   await start()
   return {
+    stateDirectory:state,
     get origin() { return 'http://127.0.0.1:'+worker.port },
     async restart() {
       await worker.stop()

@@ -13,7 +13,10 @@ export class Match {
     transaction(() => {
       sql('CREATE TABLE IF NOT EXISTS match_state (slot INTEGER PRIMARY KEY CHECK(slot=1), id TEXT UNIQUE, owner TEXT NOT NULL, version TEXT NOT NULL, roster TEXT NOT NULL, pin TEXT NOT NULL, seq INTEGER NOT NULL, state TEXT NOT NULL)')
       sql('CREATE TABLE IF NOT EXISTS moves (seq INTEGER PRIMARY KEY, commandId TEXT UNIQUE NOT NULL, action TEXT NOT NULL)')
-      sql('CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, payload TEXT NOT NULL, delivered INTEGER NOT NULL DEFAULT 0)')
+      sql('CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, payload TEXT NOT NULL, delivered INTEGER NOT NULL DEFAULT 0, committedAt INTEGER)')
+      if (!sql('PRAGMA table_info(outbox)').some(column => column.name === 'committedAt')) {
+        sql('ALTER TABLE outbox ADD COLUMN committedAt INTEGER')
+      }
     })
   }
 
@@ -62,7 +65,7 @@ export class Match {
       if (next.hp === 0 || next.boss === 0) {
         const outcomeId = 'match-'+row.id
         const body = {version:1,encounterId:'hollow-meridian',outcomeId,won:next.boss===0,playedCopyIds:[...new Set(next.played)].map(card => JSON.parse(row.roster)[card])}
-        this.sql('INSERT INTO outbox(id,payload) VALUES (?,?)',outcomeId,JSON.stringify({owner,body}))
+        this.sql('INSERT INTO outbox(id,payload,committedAt) VALUES (?,?,?)',outcomeId,JSON.stringify({owner,body}),Date.now())
       }
       return {status:200,seq,commandId}
     })
