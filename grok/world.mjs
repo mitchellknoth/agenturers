@@ -78,16 +78,20 @@ function restHp(hero) {
 // Both the snapshot and the transaction use this calculation at their own observation time.
 function forecast(hero, enemy, phase) {
   const charged = phase === 2
-  const modifier = hero.level - 1 + (enemy.markedMs > 0 ? 4 : 0)
+  // A capped hit cannot be inverted by subtracting the temporary bonus.
+  const strike = roles[hero.role].hit + hero.level - 1 + (hero.sigil === 'ember' ? 4 : 0)
+  const mark = 3 + hero.level - 1
+  const bonus = enemy.markedMs > 0 ? 4 : 0
   const incoming = enemy.level * (charged ? 8 : 4)
   const guarded = charged ? Math.ceil(incoming / 4) : Math.max(1, incoming - 6)
   const ward = hero.sigil === 'stone' ? 3 : 0
   return {
-    strikeDamage: Math.min(
-      enemy.hp,
-      roles[hero.role].hit + modifier + (hero.sigil === 'ember' ? 4 : 0)
-    ),
-    markDamage: Math.min(enemy.hp, 3 + modifier),
+    strikeDamage: Math.min(enemy.hp, strike + bonus),
+    markDamage: Math.min(enemy.hp, mark + bonus),
+    ...(bonus && {
+      unmarkedStrikeDamage: Math.min(enemy.hp, strike),
+      unmarkedMarkDamage: Math.min(enemy.hp, mark)
+    }),
     incomingDamage: Math.min(hero.hp, Math.max(1, incoming - ward)),
     guardedDamage: Math.min(hero.hp, Math.max(1, guarded - ward)),
     charged,

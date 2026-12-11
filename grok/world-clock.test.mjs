@@ -456,3 +456,33 @@ test('level-two sigils replace one another and share forecast, combat and rest r
   t.mock.timers.tick(301)
   assert.ok((await look()).tactics.legalActions.includes('attune'))
 })
+
+test('a marked finisher exposes the real cost of waiting through expiry', async (t) => {
+  const { db, invoke } = clockWorld(t)
+  const { self, token } = await (await invoke('join', { name: 'Marshal', role: 'warden' })).json()
+  const { id, x, z } = hunts[1]
+  db.prepare('UPDATE players SET x=?,z=?,level=4,xp=150,hp=8,sigil=? WHERE id=?').run(
+    x,
+    z,
+    'bloom',
+    self.id
+  )
+  db.prepare('UPDATE enemies SET hp=19,marked=? WHERE id=?').run(Date.now() + 300, id)
+  const look = async () =>
+    (await (await invoke('look', {}, token)).json()).enemies.find((e) => e.id === id)
+  const before = await look()
+  assert.equal(before.forecast.strikeDamage, 19)
+  assert.equal(before.forecast.unmarkedStrikeDamage, 15)
+  assert.equal(before.forecast.unmarkedMarkDamage, 6)
+  db.prepare("UPDATE players SET sigil='ember' WHERE id=?").run(self.id)
+  assert.equal((await look()).forecast.unmarkedStrikeDamage, 19)
+  db.prepare("UPDATE players SET sigil='bloom' WHERE id=?").run(self.id)
+  t.mock.timers.tick(300)
+  const after = await look()
+  assert.equal(after.markedMs, 0)
+  assert.equal(after.forecast.strikeDamage, before.forecast.unmarkedStrikeDamage)
+  assert.equal(after.forecast.markDamage, before.forecast.unmarkedMarkDamage)
+  const strike = await (await invoke('act', { action: 'strike', target: id, rev: 0 }, token)).json()
+  assert.equal(strike.enemies.find((e) => e.id === id).hp, 4)
+  assert.equal(strike.self.hp, 0)
+})
