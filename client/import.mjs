@@ -1,3 +1,4 @@
+import {clearDownloads, showDownloads} from './downloads.mjs'
 import {clearPractice, selectPracticeCard} from './practice.mjs'
 import {describeMove} from './board.mjs'
 import { maxSourceBytes, previewTemplate } from './portable/index.mjs'
@@ -23,6 +24,7 @@ export function getApprovedCard() {
 }
 
 function invalidate() {
+  clearDownloads()
   clearPractice()
   approvedCard = null
   generation++
@@ -122,6 +124,7 @@ byId('approve').onclick = () => {
   if (!current) return
   approvedCard = current.card
   selectPracticeCard(getApprovedCard())
+  showDownloads(current.recipe, current.receipt)
   byId('approve').disabled = true
   say('Approved privately for this page visit. No tools connected.')
 }
