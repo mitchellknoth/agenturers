@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { finishRegalia } from './regalia.mjs'
 import { forge, joint } from './forge.mjs'
 
 const palettes = {
@@ -215,7 +216,7 @@ export function buildModel(kind, pilot) {
     }
   }
   if (hood) {
-    gem(head, cloth, [0, 0.105, -0.025], [0.224, 0.278, 0.193])
+    gem(head, cloth, [0, 0.105, -0.025], [0.224, 0.278, 0.193], null, 'textile')
     gem(head, eyes, [0, 0.075, 0.128], [0.147, 0.17, 0.068])
     for (const s of [-1, 1]) {
       plate(
@@ -360,8 +361,9 @@ export function buildModel(kind, pilot) {
           0.035,
         )
     }
-    rod(chest, cloth, [0.21, 0.6, 0.17], [-0.2, 0.035, 0.2], 0.041, 0.038)
-    ring(chest, trim, [0.13, 0.49, 0.22], 0.046, 0.011)
+    rod(chest, cloth, [0.21, 0.6, 0.192], [0.025, 0.345, 0.297], 0.041, 0.038)
+    rod(chest, cloth, [0.025, 0.345, 0.297], [-0.2, 0.035, 0.2], 0.038, 0.038)
+    ring(chest, trim, [0.13, 0.49, 0.269], 0.046, 0.011)
   }
   if (kind === 'seer') {
     // The outer robe opens in front; divergent hems expose the moving boots.
@@ -550,6 +552,7 @@ export function buildModel(kind, pilot) {
       true,
     )
   }
+  finishRegalia(workshop, { chest, head, mantle, kind, breadth, iron, steel, trim, cloth, rune })
   if (pilot)
     pilot.dress({
       ...workshop,
