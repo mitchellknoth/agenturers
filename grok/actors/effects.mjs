@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { joint } from './forge.mjs'
 
-function ribbon(radius, width, sweep) {
+export function ribbon(radius, width, sweep) {
   const points = []
   const steps = 28
   function edge(i, side) {
@@ -48,6 +48,11 @@ export function buildEffects(body, color) {
   const slash = joint(body, 'slash', 0, 1.15, 0.28)
   mesh(slash, ribbon(1.05, 0.16, 2.35), glow)
   mesh(slash, ribbon(1.235, 0.025, 2.15), white)
+  const nock = joint(body.getObjectByName('hand1'), 'nock', 0.04, -0.26, 0.06)
+  mesh(nock, new T.CylinderGeometry(0.014, 0.018, 0.64, 5), white).rotation.x = Math.PI / 2
+  const tip = mesh(nock, new T.ConeGeometry(0.042, 0.13, 4), glow)
+  tip.rotation.x = Math.PI / 2
+  tip.position.z = 0.35
   const ward = joint(body, 'ward', 0, 1, 0.51)
   mesh(ward, new T.CircleGeometry(0.78, 6), veil)
   mesh(ward, new T.TorusGeometry(0.78, 0.023, 4, 6), glow)
@@ -70,5 +75,5 @@ export function buildEffects(body, color) {
     shard.position.set(-Math.sin(a) * 0.51, Math.cos(a) * 0.51, 0.05 * (i % 3))
     shard.scale.set(0.018, 0.12, 0.025)
   }
-  for (const fx of [slash, ward, seal, ascent, sparks]) fx.visible = false
+  for (const fx of [slash, nock, ward, seal, ascent, sparks]) fx.visible = false
 }

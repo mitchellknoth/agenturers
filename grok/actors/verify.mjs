@@ -31,14 +31,14 @@ for (const kind of ['warden', 'seer', 'ranger', 'wraith', 'golem', 'king']) {
   a.root.rotation.y = 0.83
   a.update(0.13, true)
   for (const [action, effect] of [
-    ['strike', 'slash'],
+    ['strike', kind === 'ranger' ? 'nock' : kind === 'seer' ? 'seal' : 'slash'],
     ['mark', 'seal'],
     ['guard', 'ward'],
     ['hit', 'sparks'],
     ['level', 'ascent'],
   ]) {
     a.play(action)
-    a.update(0.16, false)
+    a.update(action === 'strike' ? 0.27 : 0.16, false)
     assert.equal(a.root.getObjectByName(effect).visible, true, kind + ' ' + action)
     a.update(2, false)
     assert.equal(a.root.getObjectByName(effect).visible, false)

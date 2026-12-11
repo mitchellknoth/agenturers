@@ -105,9 +105,10 @@ export function buildModel(kind, pilot) {
       gem(hip, iron, [0, -0.19, 0], [stone ? 0.23 : 0.115, 0.29, stone ? 0.2 : 0.13])
       gem(knee, steel, [0, -0.03, 0.055], [stone ? 0.21 : 0.12, 0.14, 0.14])
       rod(knee, iron, [0, -0.08, 0], [0, -0.43, 0.01], stone ? 0.19 : 0.117, stone ? 0.2 : 0.075)
-      gem(knee, steel, [0, -0.438, 0.084], [stone ? 0.23 : 0.12, 0.115, stone ? 0.28 : 0.205])
+      const ankle = joint(knee, 'ankle' + s, 0, -0.438, 0)
+      gem(ankle, steel, [0, 0, 0.084], [stone ? 0.23 : 0.12, 0.115, stone ? 0.28 : 0.205])
       if (!stone) {
-        // Overlapping sabatons follow the knee through a walking stride.
+        // Greaves follow the shin; the three sole plates and toe straps follow the ankle.
         for (let i = 0; i < 3; i++) {
           const h = -0.18 - i * 0.095
           rod(
@@ -137,14 +138,14 @@ export function buildModel(kind, pilot) {
           [-0.464, 0.223, 0.388, trim],
           [-0.428, 0.208, 0.36, steel],
         ]) {
-          workshop.add(knee, new T.BoxGeometry(1, 1, 1), color, [0, height, 0.09], [width, 0.046, depth])
+          workshop.add(ankle, new T.BoxGeometry(1, 1, 1), color, [0, height + 0.438, 0.09], [width, 0.046, depth])
         }
         for (let i = 0; i < 3; i++)
           rod(
-            knee,
+            ankle,
             trim,
-            [-0.087, -0.373 - i * 0.015, 0.13 + i * 0.051],
-            [0.087, -0.373 - i * 0.015, 0.13 + i * 0.051],
+            [-0.087, 0.065 - i * 0.015, 0.13 + i * 0.051],
+            [0.087, 0.065 - i * 0.015, 0.13 + i * 0.051],
             0.011,
           )
       }

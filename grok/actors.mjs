@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { buildModel, kinds, runeColor } from './actors/models.mjs'
 import { pilotFor } from './actors/pilots.mjs'
+import { technique, timing } from './actors/combat.mjs'
 import { buildEffects } from './actors/effects.mjs'
 
 const library = new Map()
@@ -34,6 +35,8 @@ export function createActor(kind, alias) {
   const hips = [bone['hip-1'], bone.hip1],
     knees = [bone['knee-1'], bone.knee1]
   const floating = kind === 'wraith'
+  let attackStyle = null
+  let actionLength = 0
   let age = Math.random() * 4,
     gait = 0,
     stride = 0,
@@ -57,27 +60,41 @@ export function createActor(kind, alias) {
     else if (next === 'level') level = 0
     else if (Object.hasOwn(duration, next)) {
       action = next
+      attackStyle = technique(kind, next)
+      const profile = attackStyle && timing(attackStyle)
+      actionLength = profile ? profile.windup + profile.travel + profile.recover : duration[next]
       elapsed = 0
     }
   }
-  function update(dt, moving = false) {
+  function update(dt, moving = false, distance) {
     if (disposed || death >= 0.82 || !Number.isFinite(dt) || dt < 0) return
     age += dt
     moveTime = Math.max(0, moveTime - dt)
     stride = T.MathUtils.damp(stride, (moving || moveTime > 0) && death < 0 ? 1 : 0, 9, dt)
-    gait += dt * (kind === 'golem' ? 5.8 : 8.3) * stride
+    const sprint = distance > 0 && dt > 0 ? T.MathUtils.smoothstep(distance / dt, 3.25, 12) : 0
+    const stepReach = 0.32 + 0.1 * sprint
+    // During stance the supporting foot travels 0.64 local units per half cycle.
+    gait += Number.isFinite(distance)
+      ? Math.min((Math.PI * distance) / (2 * stepReach * rig.scale.x), 21 * dt)
+      : dt * 15.95 * stride
     hurt += dt
     level += dt
     elapsed += dt
     if (death >= 0) death += dt
-    if (action && elapsed >= duration[action]) action = ''
-    const p = action ? elapsed / duration[action] : 0
+    if (action && elapsed >= actionLength) action = ''
+    const p = action ? elapsed / actionLength : 0
     const pulse = Math.sin(p * Math.PI)
-    const attack = action === 'strike'
+    const attack = !!action && !!attackStyle
+    const style = attack && attackStyle
+    const profile = attack && timing(style)
+    const draw = attack
+      ? T.MathUtils.smoothstep(elapsed, 0, profile.windup) *
+        (1 - T.MathUtils.smoothstep(elapsed, profile.windup, profile.windup + 0.12))
+      : 0
     const cut = attack ? Math.sin(Math.PI * clamp((p - 0.18) / 0.82, 0, 1)) : 0
     const wind = attack ? Math.sin(Math.PI * clamp(p / 0.45, 0, 1)) : 0
     const guard = action === 'guard' ? pulse : 0
-    const cast = action === 'mark' ? pulse : 0
+    const cast = style === 'spell' ? pulse : 0
     const rest = action === 'rest' ? pulse : 0
     const recoil = hurt < 0.36 ? Math.sin((Math.PI * hurt) / 0.36) * (1 - hurt / 0.36) : 0
     const fall = clamp(death / 0.82, 0, 1)
@@ -90,13 +107,14 @@ export function createActor(kind, alias) {
         stride * Math.abs(Math.cos(gait)) * 0.048 -
         0.25 * rest -
         0.32 * easeFall,
-      0.41 * cut - 0.17 * wind - 0.22 * recoil,
+      0,
     )
     body.rotation.set(-0.06 * stride + 0.15 * cut - 0.22 * recoil, 0, -1.39 * easeFall)
     // Lift the pelvis as it turns onto its side so the fallen shoulder rests on the floor.
     body.position.y += 0.68 * easeFall
+    chest.position.z = (style === 'sweep' || style === 'rend' ? 0.19 * cut - 0.1 * wind : 0) - 0.1 * recoil
     chest.rotation.set(
-      0.024 * breathe + 0.16 * rest,
+      0.024 * breathe + 0.16 * rest + 0.17 * sprint,
       0.1 * step * stride + 0.62 * wind - 0.78 * cut,
       0.045 * step * stride,
     )
@@ -118,11 +136,46 @@ export function createActor(kind, alias) {
       )
       hands[i].rotation.x = -0.2 - 0.16 * Math.max(0, -leg) - 0.89 * guard - 0.41 * cast
     }
-    // Lift, twist, and sweep the weapon hand across the forward plane.
-    arms[0].rotation.x -= 1.67 * wind + 1.12 * cut
-    arms[0].rotation.z -= 0.64 * wind - 0.4 * cut
-    hands[0].rotation.x -= 0.48 * wind
-    slash.visible = attack && p > 0.23 && p < 0.93
+    if (!floating && death < 0 && !rest) {
+      body.rotation.x = 0
+      const crouch = 0.045 + 0.055 * stride + 0.065 * draw
+      body.position.y = -crouch + 0.022 * Math.abs(Math.cos(gait)) * stride
+      for (let i = 0; i < 2; i++) {
+        const phase = gait + i * Math.PI
+        const reach = (2 / Math.PI) * Math.asin(Math.sin(phase)) * stepReach * stride
+        const lift = Math.max(0, Math.cos(phase)) ** 2 * (0.15 + 0.055 * sprint) * stride
+        const down = 0.99 + body.position.y - 0.115 - lift
+        const bend = Math.acos(
+          clamp((down * down + reach * reach - 0.45 ** 2 - 0.438 ** 2) / (2 * 0.45 * 0.438), -1, 1),
+        )
+        hips[i].rotation.x =
+          -Math.atan2(reach, down) - Math.atan2(0.438 * Math.sin(bend), 0.45 + 0.438 * Math.cos(bend))
+        knees[i].rotation.x = bend
+        bone['ankle' + (i ? 1 : -1)].rotation.x = -hips[i].rotation.x - bend
+      }
+    } else if (!floating) {
+      bone['ankle-1'].rotation.x = bone.ankle1.rotation.x = 0
+    }
+    bone.nock.visible = style === 'flight' && elapsed < profile.windup
+    if (style === 'flight') {
+      arms[1].rotation.x -= 1.45 * pulse
+      arms[1].rotation.z -= 0.48 * draw
+      arms[0].rotation.x -= 1.35 * draw
+      arms[0].rotation.z += 0.91 * draw
+      hands[0].rotation.x -= 1.1 * draw
+      chest.rotation.y = 0.48 * draw - 0.2 * cut
+    } else if (style === 'spell') {
+      arms[0].rotation.z -= 0.58 * draw
+      arms[1].rotation.z += 0.58 * draw
+      hands[1].rotation.x -= 0.7 * draw
+      chest.rotation.y = 0.17 * draw - 0.28 * cut
+    } else if (attack) {
+      arms[0].rotation.x -= 1.67 * draw + 1.12 * cut
+      arms[0].rotation.z -= 0.92 * draw - 0.62 * cut
+      hands[0].rotation.x -= 0.48 * wind
+      if (style === 'rend') arms[1].rotation.x -= 1.78 * draw + 0.65 * cut
+    }
+    slash.visible = (style === 'sweep' || style === 'rend') && elapsed >= profile.windup && p < 0.93
     if (slash.visible) {
       const t = (p - 0.23) / 0.7
       slash.rotation.set(-0.71, 0.31, 1.22 - t * 3.2)
