@@ -7,6 +7,9 @@ import { buildEffects } from './actors/effects.mjs'
 const library = new Map()
 const duration = { strike: 0.58, mark: 0.88, guard: 0.85, rest: 1.6 }
 const clamp = T.MathUtils.clamp
+const thigh = Math.hypot(0.45, 0.015)
+const kneeOffset = Math.atan2(0.015, 0.45)
+const shin = 0.438
 
 // Feet at local zero, forward +Z. Only the caller moves/turns root.
 export function createActor(kind, alias) {
@@ -73,10 +76,9 @@ export function createActor(kind, alias) {
     stride = T.MathUtils.damp(stride, (moving || moveTime > 0) && death < 0 ? 1 : 0, 9, dt)
     const sprint = distance > 0 && dt > 0 ? T.MathUtils.smoothstep(distance / dt, 3.25, 12) : 0
     const stepReach = 0.32 + 0.1 * sprint
-    // During stance the supporting foot travels 0.64 local units per half cycle.
-    gait += Number.isFinite(distance)
-      ? Math.min((Math.PI * distance) / (2 * stepReach * rig.scale.x), 21 * dt)
-      : dt * 15.95 * stride
+    const localSpeed = Number.isFinite(distance) && dt > 0 ? distance / (rig.scale.x * dt) : 0
+    const cadence = Math.min((Math.PI * localSpeed) / (2 * stepReach), 21)
+    gait += Number.isFinite(distance) ? cadence * dt : dt * 15.95 * stride
     hurt += dt
     level += dt
     elapsed += dt
@@ -138,20 +140,36 @@ export function createActor(kind, alias) {
     }
     if (!floating && death < 0 && !rest) {
       body.rotation.x = 0
-      const crouch = 0.045 + 0.055 * stride + 0.065 * draw
+      const crouch = 0.045 + 0.055 * stride + 0.065 * draw + 0.034 * sprint
       body.position.y = -crouch + 0.022 * Math.abs(Math.cos(gait)) * stride
       for (let i = 0; i < 2; i++) {
         const phase = gait + i * Math.PI
-        const reach = (2 / Math.PI) * Math.asin(Math.sin(phase)) * stepReach * stride
-        const lift = Math.max(0, Math.cos(phase)) ** 2 * (0.15 + 0.055 * sprint) * stride
+        let reach = (2 / Math.PI) * Math.asin(Math.sin(phase)) * stepReach * stride
+        let lift = Math.max(0, Math.cos(phase)) ** 2 * 0.15 * stride
+        if (sprint > 0) {
+          // At hunt speed, shorten ground contact and allow an airborne phase.
+          // The leg travels backwards at the root's forward speed during stance.
+          const stance = Math.min(Math.PI, (2 * stepReach * cadence) / localSpeed)
+          const cycle = T.MathUtils.euclideanModulo(phase - Math.PI + stance / 2, 2 * Math.PI)
+          if (cycle < stance) {
+            reach = stepReach * (1 - (2 * cycle) / stance)
+            lift = 0
+          } else {
+            const swing = (cycle - stance) / (2 * Math.PI - stance)
+            reach = stepReach * (2 * T.MathUtils.smoothstep(swing, 0, 1) - 1)
+            lift = (0.15 + 0.13 * sprint) * Math.sin(Math.PI * swing)
+          }
+        }
         const down = 0.99 + body.position.y - 0.115 - lift
         const bend = Math.acos(
-          clamp((down * down + reach * reach - 0.45 ** 2 - 0.438 ** 2) / (2 * 0.45 * 0.438), -1, 1),
+          clamp((down * down + reach * reach - thigh * thigh - shin * shin) / (2 * thigh * shin), -1, 1),
         )
         hips[i].rotation.x =
-          -Math.atan2(reach, down) - Math.atan2(0.438 * Math.sin(bend), 0.45 + 0.438 * Math.cos(bend))
-        knees[i].rotation.x = bend
-        bone['ankle' + (i ? 1 : -1)].rotation.x = -hips[i].rotation.x - bend
+          kneeOffset -
+          Math.atan2(reach, down) -
+          Math.atan2(shin * Math.sin(bend), thigh + shin * Math.cos(bend))
+        knees[i].rotation.x = bend - kneeOffset
+        bone['ankle' + (i ? 1 : -1)].rotation.x = -hips[i].rotation.x - knees[i].rotation.x
       }
     } else if (!floating) {
       bone['ankle-1'].rotation.x = bone.ankle1.rotation.x = 0
