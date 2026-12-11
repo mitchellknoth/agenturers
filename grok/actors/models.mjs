@@ -12,9 +12,10 @@ const palettes = {
 export const kinds = Object.keys(palettes)
 export const runeColor = (kind) => palettes[kind][4]
 
-export function buildModel(kind) {
-  const [iron, steel, trim, cloth, rune] = palettes[kind]
-  const { gem, rod, ring, plate, finish } = forge()
+export function buildModel(kind, pilot) {
+  const [iron, steel, trim, cloth, rune] = pilot?.palette ?? palettes[kind]
+  const workshop = forge()
+  const { gem, rod, ring, plate, finish } = workshop
   const king = kind === 'king',
     stone = kind === 'golem',
     ghost = kind === 'wraith'
@@ -134,7 +135,7 @@ export function buildModel(kind) {
     gem(hand, steel, [0, -0.12, 0], [stone ? 0.21 : 0.1, 0.19, stone ? 0.2 : 0.108])
     gem(hand, iron, [0, -0.27, 0.01], [stone ? 0.245 : 0.094, stone ? 0.22 : 0.105, stone ? 0.21 : 0.095])
     const palm = joint(hand, 'grip' + s, 0, -0.26, 0.03)
-    if (kind === 'warden' && s === 1) {
+    if (kind === 'warden' && s === 1 && !pilot?.replaceShield) {
       const face = [
         [-0.21, 0.27],
         [0, 0.36],
@@ -155,7 +156,7 @@ export function buildModel(kind) {
       for (const sign of [-1, 1])
         rod(palm, trim, [0, 0.005, 0.248], [sign * 0.13, 0.13, 0.175], 0.025, 0.011)
     }
-    if ((kind === 'warden' || king) && s === -1) {
+    if ((kind === 'warden' || king) && s === -1 && !pilot?.replaceWeapon) {
       // Sword held point-up on the outside of the silhouette.
       const blade = joint(palm, 'sword', -0.06, 0, 0.11)
       blade.rotation.z = 0.22
@@ -176,14 +177,14 @@ export function buildModel(kind) {
       )
       rod(blade, rune, [0, 0.16, 0.04], [0, 0.79, 0.04], 0.011, 0.004, true)
     }
-    if (kind === 'seer' && s === -1) {
+    if (kind === 'seer' && s === -1 && !pilot?.replaceWeapon) {
       rod(palm, trim, [0, -0.78, 0], [0, 1.13, 0], 0.035, 0.022)
       ring(palm, trim, [0, 1.3, 0], 0.18, 0.027)
       ring(palm, rune, [0, 1.3, 0], 0.11, 0.013, [0, 0.7, 0], true)
       gem(palm, rune, [0, 1.3, 0], [0.054, 0.095, 0.054], null, true)
       for (const sign of [-1, 1]) rod(palm, steel, [0, 1.04, 0], [sign * 0.19, 1.51, 0], 0.047, 0)
     }
-    if (kind === 'ranger' && s === -1) {
+    if (kind === 'ranger' && s === -1 && !pilot?.replaceWeapon) {
       rod(palm, trim, [-0.08, 0.03, 0.08], [0.08, 0.03, 0.08], 0.016)
       plate(
         palm,
@@ -549,6 +550,20 @@ export function buildModel(kind) {
       true,
     )
   }
+  if (pilot)
+    pilot.dress({
+      ...workshop,
+      head,
+      chest,
+      mantle,
+      left: chest.getObjectByName('grip-1'),
+      right: chest.getObjectByName('grip1'),
+      iron,
+      steel,
+      trim,
+      cloth,
+      rune,
+    })
   model.scale.setScalar(king ? 1.75 : stone ? 1.37 : 1)
   finish()
   return model
