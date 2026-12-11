@@ -21,7 +21,7 @@ test('pilot mapping admits known active seats once and keeps names and instructi
   assert.doesNotMatch(expedition(roster[0]), /Private|DO NOT COPY/)
   for (const pilot of pilots) {
     assert.ok(expedition(pilot).length <= 1000)
-    assert.match(expedition(pilot), /act_in_world/)
+    assert.match(expedition(pilot), /act_in_world.*brief=true.*cooldownMs.*afterCooldown/)
     assert.match(expedition(pilot), /Agenturers World/)
     assert.match(expedition(pilot), /hunts.*inRange.*forecast/)
     assert.match(expedition(pilot), /Keep any existing self\.sigil.*Only if self\.sigil is null.*tactics\.sigils.*attune/)
