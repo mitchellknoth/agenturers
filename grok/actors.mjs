@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { buildModel, kinds, runeColor } from './actors/models.mjs'
+import { pilotFor } from './actors/pilots.mjs'
 import { buildEffects } from './actors/effects.mjs'
 
 const library = new Map()
@@ -7,14 +8,16 @@ const duration = { strike: 0.58, mark: 0.88, guard: 0.85, rest: 1.6 }
 const clamp = T.MathUtils.clamp
 
 // Feet at local zero, forward +Z. Only the caller moves/turns root.
-export function createActor(kind) {
+export function createActor(kind, alias) {
   if (!kinds.includes(kind)) throw new RangeError('Unknown actor kind')
-  let entry = library.get(kind)
+  const pilot = pilotFor(kind, alias)
+  const key = pilot ?? kind
+  let entry = library.get(key)
   if (!entry) {
-    const template = buildModel(kind)
-    buildEffects(template, runeColor(kind))
+    const template = buildModel(kind, pilot)
+    buildEffects(template, pilot?.palette[4] ?? runeColor(kind))
     entry = { template, users: 0 }
-    library.set(kind, entry)
+    library.set(key, entry)
   }
   entry.users++
   const root = new T.Group()
@@ -164,7 +167,7 @@ export function createActor(kind) {
       })
       for (const g of geometry) g.dispose()
       for (const m of materials) m.dispose()
-      library.delete(kind)
+      library.delete(key)
     }
   }
   update(0)
