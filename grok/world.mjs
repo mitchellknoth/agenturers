@@ -6,6 +6,13 @@ const roles = {
   seer: { hp: 65, reach: 14, hit: 10 },
   ranger: { hp: 75, reach: 18, hit: 9 }
 }
+const counters = {
+  king: ['Royal Riposte', 'Crownfall'],
+  wraith: ['Spectral Cut', 'Soul Rend'],
+  golem: ['Stone Fist', 'Faultbreaker']
+}
+const enemyQuery =
+  'SELECT enemies.*, COALESCE(elite_counters.phase,0) AS phase FROM enemies LEFT JOIN elite_counters ON elite_counters.enemy=enemies.id'
 const coord = z.number().min(-100).max(100)
 const rev = z.number().int().min(0)
 const id = z.string().regex(/^p-[0-9a-f-]{36}$/)
@@ -51,6 +58,22 @@ export class WorldError extends Error {
     this.status = status
   }
 }
+// Both the snapshot and the transaction use this calculation at their own observation time.
+function forecast(hero, enemy, phase) {
+  const charged = phase === 2
+  const modifier = hero.level - 1 + (enemy.markedMs > 0 ? 4 : 0)
+  const incoming = enemy.level * (charged ? 8 : 4)
+  const guarded = charged ? Math.ceil(incoming / 4) : Math.max(1, incoming - 6)
+  return {
+    strikeDamage: Math.min(enemy.hp, roles[hero.role].hit + modifier),
+    markDamage: Math.min(enemy.hp, 3 + modifier),
+    incomingDamage: Math.min(hero.hp, incoming),
+    guardedDamage: Math.min(hero.hp, guarded),
+    charged,
+    moveName: counters[enemy.kind][charged ? 1 : 0]
+  }
+}
+
 function enemyAt(e, now) {
   const phase = now / 15000 + Number(e.id.slice(2))
   return {
@@ -75,6 +98,7 @@ export class WorldRoom {
       .exec(`CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY, secret TEXT UNIQUE, name TEXT, role TEXT, x REAL,z REAL,cx INTEGER,cz INTEGER,hp INTEGER,maxHp INTEGER,xp INTEGER,level INTEGER,kills INTEGER,rev INTEGER,guard INTEGER DEFAULT 0,ready INTEGER DEFAULT 0,seen INTEGER);
       CREATE INDEX IF NOT EXISTS presence ON players(cx,cz,seen DESC);
       CREATE TABLE IF NOT EXISTS enemies(id TEXT PRIMARY KEY,name TEXT,kind TEXT,x REAL,z REAL,hp INTEGER,maxHp INTEGER,level INTEGER,until INTEGER DEFAULT 0,marked INTEGER DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS elite_counters(enemy TEXT PRIMARY KEY, phase INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS trophies(player TEXT, enemy TEXT, PRIMARY KEY(player,enemy));
       CREATE TABLE IF NOT EXISTS hits(enemy TEXT,player TEXT,time INTEGER,PRIMARY KEY(enemy,player));
       CREATE TABLE IF NOT EXISTS receipts(player TEXT,rev INTEGER,body TEXT,PRIMARY KEY(player,rev));
@@ -209,10 +233,18 @@ export class WorldRoom {
       }
     const distance = (e) => Math.hypot(self.x - e.x, self.z - e.z)
     const players = nearby.sort((a, b) => distance(a) - distance(b)).slice(0, 32)
-    const enemies = this.rows('SELECT * FROM enemies')
-      .map((e) => enemyAt(e, now))
-      .filter((e) => distance(e) <= 48)
-      .map((e) => ({ ...e, distance: distance(e), inRange: distance(e) <= reach }))
+    const enemies = []
+    for (const row of this.rows(enemyQuery)) {
+      const enemy = enemyAt(row, now)
+      const range = distance(enemy)
+      if (range <= 48)
+        enemies.push({
+          ...enemy,
+          distance: range,
+          inRange: range <= reach,
+          forecast: enemy.hp ? forecast(self, enemy, row.phase) : null
+        })
+    }
     const ids = new Set([id, ...players.map((p) => p.id), ...enemies.map((e) => e.id)])
     const events = this.rows('SELECT * FROM events ORDER BY id DESC LIMIT 64')
       .filter((e) => ids.has(e.actor) && ids.has(e.target))
@@ -302,16 +334,15 @@ export class WorldRoom {
     this.sql.exec('DELETE FROM receipts WHERE player=? AND rev<=?', p.id, a.rev - 16)
   }
   fight(p, a, now) {
-    const row = this.first('SELECT * FROM enemies WHERE id=?', a.target)
+    const row = this.first(enemyQuery + ' WHERE enemies.id=?', a.target)
     if (!row) throw new WorldError(404, 'Unknown enemy.')
     const e = enemyAt(row, now)
     if (!e.hp || Math.hypot(p.x - e.x, p.z - e.z) > roles[p.role].reach)
       throw new WorldError(409, 'Enemy unavailable or out of range.')
     const mark = a.action === 'mark'
-    const hit = Math.min(
-      e.hp,
-      (mark ? 3 : roles[p.role].hit) + (p.level - 1) + (row.marked > now ? 4 : 0)
-    )
+    const next = forecast(p, e, row.phase)
+    const hit = mark ? next.markDamage : next.strikeDamage
+    const hunt = hunts.find((h) => h.id === e.id)
     const hp = e.hp - hit
     this.sql.exec(
       'UPDATE enemies SET hp=?,until=?,marked=? WHERE id=?',
@@ -329,13 +360,19 @@ export class WorldRoom {
     )
     this.event(p.id, e.id, a.action, hit, e.x, e.z)
     if (hp) {
-      const damage = Math.min(p.hp, Math.max(1, e.level * 4 - (p.guard ? 6 : 0)))
+      if (hunt)
+        this.sql.exec(
+          'INSERT OR REPLACE INTO elite_counters(enemy,phase) VALUES(?,?)',
+          e.id,
+          (row.phase + 1) % 3
+        )
+      const damage = p.guard ? next.guardedDamage : next.incomingDamage
       p.guard = 0
       p.hp -= damage
       this.event(e.id, p.id, 'strike', damage, p.x, p.z)
       return
     }
-    const hunt = hunts.find((h) => h.id === e.id)
+    if (hunt) this.sql.exec('DELETE FROM elite_counters WHERE enemy=?', e.id)
     for (const { player } of this.rows(
       'SELECT player FROM hits WHERE enemy=? AND time>=?',
       e.id,

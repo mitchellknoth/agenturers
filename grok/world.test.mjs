@@ -38,6 +38,14 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   assert.ok(!entry.isError, JSON.stringify(entry.content))
   const { self, token } = entry.structuredContent
   assert.equal(self.rev, 0)
+  assert.deepEqual(entry.structuredContent.enemies.find((e) => e.id === 'e-0').forecast, {
+    strikeDamage: 12,
+    markDamage: 3,
+    incomingDamage: 4,
+    guardedDamage: 1,
+    charged: false,
+    moveName: 'Spectral Cut'
+  })
   assert.match(token, /^[a-f0-9]{64}$/)
   assert.ok(!JSON.stringify(entry.content).includes(token))
   assert.ok(entry.content[0].text.includes('?watch=' + self.id))
@@ -55,6 +63,8 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   const mark = { action: 'mark', target: 'e-0', rev: 0 }
   const marked = await call('act_in_world', { ...mark, token })
   assert.equal(marked.structuredContent.self.rev, 1)
+  assert.equal(marked.structuredContent.self.hp, self.hp - 4)
+  assert.equal(marked.structuredContent.enemies.find((e) => e.id === 'e-0').hp, 15)
   const strike = { action: 'strike', target: 'e-0', rev: 0 }
   const simultaneous = await Promise.all([
     post('act', strike, ally.token),
@@ -84,7 +94,7 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   const db = new DatabaseSync(join(worker.stateDirectory, save))
   try {
     db.exec(
-      'DROP TABLE IF EXISTS trophies; DELETE FROM enemies WHERE CAST(substr(id,3) AS INTEGER)>=39'
+      'DROP TABLE IF EXISTS elite_counters; DROP TABLE IF EXISTS trophies; DELETE FROM enemies WHERE CAST(substr(id,3) AS INTEGER)>=39'
     )
     assert.equal(db.prepare('SELECT count(*) AS n FROM enemies').get().n, 39)
   } finally {
@@ -143,11 +153,39 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   assert.ok(partner.enemies.find((e) => e.id === hunt.id).markedMs > 0)
   const rested = await act(ally.token, partner, 'rest')
   assert.equal(rested.self.hp, rested.self.maxHp)
+  // Decide from the same public forecast a Grok client receives.
+  hero = await look(token)
+  const browserLook = await (await post('look', {}, token)).json()
+  assert.deepEqual(
+    browserLook.enemies.find((e) => e.id === hunt.id).forecast,
+    hero.enemies.find((e) => e.id === hunt.id).forecast
+  )
   let lastRev
+  let guardedHeavy = false
   for (let n = 0; n < 16 && !hero.hunts[0].earned; n++) {
+    const foe = hero.enemies.find((e) => e.id === hunt.id)
+    const f = foe.forecast
+    assert.ok(f)
+    if (f.charged && f.strikeDamage < foe.hp && !hero.tactics.guarding) {
+      hero = await act(token, hero, 'guard')
+      continue
+    }
+    const before = hero.self.hp
+    const guard = hero.tactics.guarding
     lastRev = hero.self.rev
     hero = await act(token, hero, 'strike', target)
+    const remaining = hero.enemies.find((e) => e.id === hunt.id)
+    assert.equal(remaining.hp, foe.hp - f.strikeDamage)
+    assert.equal(
+      before - hero.self.hp,
+      remaining.hp ? (guard ? f.guardedDamage : f.incomingDamage) : 0
+    )
+    if (remaining.hp && f.charged && guard) {
+      guardedHeavy = true
+      assert.ok(f.guardedDamage < f.incomingDamage)
+    }
   }
+  assert.ok(guardedHeavy)
   const reward = 25 * hunt.level + hunt.bonusXp
   assert.equal(hero.self.xp, 25 + reward)
   assert.equal(hero.hunts[0].earned, true)
