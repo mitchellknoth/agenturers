@@ -14,22 +14,22 @@ Eight ready-starter matches produced 160 accepted inputs. All four measured gate
 | --- | ---: | ---: |
 | First-playable route, largest encoded body total | 16,640 B (16.25 KiB) | ≤350 KiB |
 | Starter assets, largest decoded static total across both routes | 37,513 B (36.63 KiB) | ≤1 MiB |
-| Navigation to first accepted legal move, slowest ready guest | 1.848 s | ≤3 s |
-| Pointer down to local feedback, p95 | 23.7 ms | ≤100 ms |
+| Navigation to first accepted legal move, slowest ready guest | 2.723 s | ≤3 s |
+| Pointer down to local feedback, p95 | 24.0 ms | ≤100 ms |
 
 | Timing | Median | p95 |
 | --- | ---: | ---: |
-| Navigation to first playable controls | 1316.2 ms | 1636.7 ms |
-| Navigation to first legal input | 1343.2 ms | 1662.6 ms |
-| Navigation to first accepted command | 1537.3 ms | 1848.4 ms |
-| Pointer down to local feedback | 22.2 ms | 23.7 ms |
-| Command request to acknowledgment | 132.5 ms | 177.1 ms |
-| Pointer down to acknowledgment | 142.8 ms | 189.2 ms |
-| Sample import to preview | 55.8 ms | 58.7 ms |
-| Plain paste to preview | 24.4 ms | 27.9 ms |
-| Selected Skill file to preview | 18.8 ms | 20.3 ms |
+| Navigation to first playable controls | 1519.3 ms | 1737.0 ms |
+| Navigation to first legal input | 1545.4 ms | 1766.6 ms |
+| Navigation to first accepted command | 1741.0 ms | 2723.3 ms |
+| Pointer down to local feedback | 22.0 ms | 24.0 ms |
+| Command request to acknowledgment | 141.2 ms | 228.2 ms |
+| Pointer down to acknowledgment | 151.3 ms | 237.6 ms |
+| Sample import to preview | 58.6 ms | 84.9 ms |
+| Plain paste to preview | 25.1 ms | 27.6 ms |
+| Selected Skill file to preview | 18.1 ms | 27.8 ms |
 
-The ready starter board used at most 15,790 encoded body bytes. The private import-to-practice route used at most 16,640. The largest total including Chromium's transfer overhead was 21,140 bytes. Neither route fetched separate media or font files. The additional fresh guest reached the first legal input in 1.737 s and received its acknowledgment at 1.934 s.
+The ready starter board used at most 15,793 encoded body bytes. The private import-to-practice route used at most 16,640. The largest total including Chromium's transfer overhead was 21,140 bytes. Neither route fetched separate media or font files. The additional fresh guest reached the first legal input in 1.839 s and received its acknowledgment at 2.170 s.
 
 ## How to read the measurements
 
@@ -38,7 +38,7 @@ The ready starter board used at most 15,790 encoded body bytes. The private impo
 - **Local feedback.** Each ready guest submitted the same 20 legal touch actions through victory. From the browser's pointer-down timestamp, the probe verified the control was disabled and the pending status visible, then timestamped the second animation-frame callback as an upper bound on the first paint opportunity. Every sample preceded its corresponding server response. This measures application feedback in Chromium. Physical display scanout was unobserved.
 - **Acknowledgment.** Command request start to response end measures the browser-observed acknowledgment round trip. Input to acknowledgment also includes input handling before the request. Subsequent snapshot reads and reward settlement are outside these durations.
 - **Import.** With the review page loaded, timers ran from sample or paste selection, or the file input's change event, until a validated card and enabled approval were ready for paint. Each run used Paper Finch, a 21-byte plain paste and a small single-file Skill. File acquisition, picker interaction and human review are separate study observations.
-- **Sampling.** All recorded runs are included. Medians use the middle values and p95 uses nearest rank. For the startup gate the report uses the slowest ready run. The separate first visit is descriptive. Physical iOS Safari, physical Android Chrome and first-time-user observations remain open.
+- **Sampling.** All eight ready runs from the full-precision acceptance batch are included. An earlier batch used rounded samples and also passed. Threshold comparisons use the raw timings. Medians use the middle values and p95 uses nearest rank. For the startup gate the report uses the slowest ready run. The separate first visit is descriptive. Physical iOS Safari, physical Android Chrome and first-time-user observations remain open.
 
 ## Reproduce
 

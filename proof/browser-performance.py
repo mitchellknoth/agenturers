@@ -116,9 +116,9 @@ def starter(browser, first_visit=False):
     assert all(m["pending"] and m["touch"] and 0 < m["start"] <= m["requestStart"] and 0 < m["feedback"] < m["ack"] for m in samples["moves"])
     ctx.close()
     return dict(ready_ms=samples["ready"], first_input_ms=samples["firstInput"], sizes=sizes,
-                feedback_ms=[round(m["feedback"],1) for m in samples["moves"]],
-                ack_ms=[round(m["ack"],1) for m in samples["moves"]],
-                request_ack_ms=[round(m["requestAck"],1) for m in samples["moves"]])
+                feedback_ms=[m["feedback"] for m in samples["moves"]],
+                ack_ms=[m["ack"] for m in samples["moves"]],
+                request_ack_ms=[m["requestAck"] for m in samples["moves"]])
 
 def imports(browser):
     ctx, page = open_profiled(browser)
@@ -143,8 +143,8 @@ def imports(browser):
 
 def stats(values):
     ordered = sorted(values)
-    return dict(n=len(values), median=round(median(values),1),
-                p95=round(ordered[math.ceil(.95*len(values))-1],1), max=round(ordered[-1],1))
+    return dict(n=len(values), median=median(values),
+                p95=ordered[math.ceil(.95*len(values))-1], max=ordered[-1])
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"))
