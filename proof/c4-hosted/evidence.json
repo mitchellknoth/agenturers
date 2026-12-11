@@ -1,0 +1,634 @@
+{
+  "worker": "agenturers-c4-recovery-1211a",
+  "controlObject": "c4-private-rehearsal",
+  "isolation": {
+    "study": [
+      {
+        "name": "MATCHES",
+        "class": "MatchRoom",
+        "id": "1d0136be222646d8a13adf30a0a09059"
+      },
+      {
+        "name": "PASSPORTS",
+        "class": "Passport",
+        "id": "f70f0067aa114896a6b644340f050a1e"
+      }
+    ],
+    "rehearsal": [
+      {
+        "name": "CONTROL",
+        "class": "Coordinator",
+        "id": "f1431109723e4ff99658a583cbeeace0"
+      },
+      {
+        "name": "MATCHES",
+        "class": "MatchRoom",
+        "id": "2f511c66298041de82bd250a9dd99285"
+      },
+      {
+        "name": "PASSPORTS",
+        "class": "Passport",
+        "id": "ca4067d360d04016bb4ecbb68e42f2f0"
+      }
+    ],
+    "subdomain": {
+      "enabled": false,
+      "previews_enabled": false
+    }
+  },
+  "deploymentsBeforeVerifierUpdate": [
+    {
+      "id": "bdbd0b9a-6cf0-46c5-8606-89401abda406",
+      "created_on": "2026-12-11T18:27:27.29673Z",
+      "versions": [
+        {
+          "version_id": "fb2a4134-88f4-410c-9f5d-9c790d596440",
+          "percentage": 100
+        }
+      ],
+      "message": "C4 private rehearsal: roll back to the original B4 application version"
+    },
+    {
+      "id": "bffcb9ef-382a-4463-b2a2-978057070e63",
+      "created_on": "2026-12-11T18:27:16.288537Z",
+      "versions": [
+        {
+          "version_id": "31923f7a-16fb-4ca7-b874-757ec9b81d17",
+          "percentage": 100
+        }
+      ],
+      "message": "C4 private rehearsal: apply current backend immediately"
+    },
+    {
+      "id": "cefe4d80-5c9e-4969-b342-8fca0d184a71",
+      "created_on": "2026-12-11T18:26:46.633664Z",
+      "versions": [
+        {
+          "version_id": "31923f7a-16fb-4ca7-b874-757ec9b81d17",
+          "percentage": 100
+        }
+      ],
+      "message": "Automatic deployment on upload."
+    },
+    {
+      "id": "d4b950c3-a004-43a6-afee-e66238acdbd7",
+      "created_on": "2026-12-11T18:19:51.614463Z",
+      "versions": [
+        {
+          "version_id": "fb2a4134-88f4-410c-9f5d-9c790d596440",
+          "percentage": 100
+        }
+      ],
+      "message": "Automatic deployment on upload."
+    },
+    {
+      "id": "c76a33d4-0733-4d62-9409-c3053627238a",
+      "created_on": "2026-12-11T18:18:43.420257Z",
+      "versions": [
+        {
+          "version_id": "f0141736-ce2b-40bc-a540-cdfdfd0ede20",
+          "percentage": 100
+        }
+      ],
+      "message": "Automatic deployment on upload."
+    }
+  ],
+  "verifierUpload": {
+    "id": "720873ac-5840-4485-9151-c0f91ee346b6",
+    "version": "5848cdc1-afbe-4f46-9c6d-9cd6137e0c55",
+    "created_on": "2026-12-11T18:28:27.866335Z"
+  },
+  "workflowInstances": [
+    {
+      "id": "reconcile",
+      "status": "complete",
+      "created_on": "2026-12-11T18:28:45.077Z"
+    },
+    {
+      "id": "replay-from-cut",
+      "status": "complete",
+      "created_on": "2026-12-11T18:28:37.342Z"
+    },
+    {
+      "id": "verify-restored",
+      "status": "complete",
+      "created_on": "2026-12-11T18:28:30.646Z"
+    },
+    {
+      "id": "restore-pair",
+      "status": "complete",
+      "created_on": "2026-12-11T18:27:44.496Z"
+    },
+    {
+      "id": "advance",
+      "status": "complete",
+      "created_on": "2026-12-11T18:27:36.417Z"
+    },
+    {
+      "id": "rollback",
+      "status": "complete",
+      "created_on": "2026-12-11T18:27:28.479Z"
+    },
+    {
+      "id": "upgrade-immediate",
+      "status": "complete",
+      "created_on": "2026-12-11T18:27:20.563Z"
+    },
+    {
+      "id": "stage-2-propagated",
+      "status": "complete",
+      "created_on": "2026-12-11T18:26:58.837Z"
+    },
+    {
+      "id": "stage-2",
+      "status": "complete",
+      "created_on": "2026-12-11T18:26:48.506Z"
+    },
+    {
+      "id": "stage-1",
+      "status": "complete",
+      "created_on": "2026-12-11T18:26:34.102Z"
+    }
+  ],
+  "journal": [
+    {
+      "step": "old-match",
+      "time": 1797013598243,
+      "data": {
+        "matchId": "d43b2b73-0e1a-4082-858f-9b74638438af",
+        "owner": "c6b17c1d-f98f-47a7-a25d-bfda6ba6fdd2",
+        "seq": 1,
+        "version": "hollow-meridian-v1",
+        "roster": {
+          "copy-giltwing": "3d2048b9-79c1-4583-9f7e-425c0fdb3c56",
+          "copy-vaultback": "0e23620d-d387-4d27-a6fd-3f8b14fc647b",
+          "copy-cinderlance": "47d4d14c-b2a5-420c-8079-8315e116da7e"
+        }
+      }
+    },
+    {
+      "step": "upgrade",
+      "time": 1797013642701,
+      "data": {
+        "seq": 2,
+        "release": "current"
+      }
+    },
+    {
+      "step": "quiet-cut",
+      "time": 1797013651772,
+      "data": {
+        "seq": 2,
+        "alarm": null,
+        "receiptCount": 0,
+        "bookmarksSha256": {
+          "Match": "5ccf29fc12de9b78c0a30c6ff58cefcfe8e08cfefb38c6398eb25da8714effe6",
+          "Passport": "503e97815379759595143bf4676bbe7d94d87275c2cba3d4463a2484f4481901"
+        }
+      }
+    },
+    {
+      "step": "advanced",
+      "time": 1797013659363,
+      "data": {
+        "seq": 19
+      }
+    },
+    {
+      "step": "before-restore",
+      "time": 1797013666788,
+      "data": {
+        "seq": 19,
+        "receipts": [
+          {
+            "outcomeId": "match-d43b2b73-0e1a-4082-858f-9b74638438af",
+            "awarded": 1,
+            "payload": "{\"won\":true,\"copies\":[\"0e23620d-d387-4d27-a6fd-3f8b14fc647b\",\"47d4d14c-b2a5-420c-8079-8315e116da7e\"]}"
+          }
+        ],
+        "outbox": [
+          {
+            "id": "match-d43b2b73-0e1a-4082-858f-9b74638438af",
+            "delivered": 1,
+            "committedAt": 1797013659334
+          }
+        ],
+        "progress": {
+          "playerXp": 1,
+          "badges": [
+            {
+              "id": "hollow-meridian",
+              "outcomeId": "match-d43b2b73-0e1a-4082-858f-9b74638438af",
+              "featuredCopyId": "0e23620d-d387-4d27-a6fd-3f8b14fc647b"
+            }
+          ],
+          "copies": [
+            {
+              "copyId": "3d2048b9-79c1-4583-9f7e-425c0fdb3c56",
+              "definitionId": "giltwing",
+              "xp": 0
+            },
+            {
+              "copyId": "0e23620d-d387-4d27-a6fd-3f8b14fc647b",
+              "definitionId": "vaultback",
+              "xp": 1
+            },
+            {
+              "copyId": "47d4d14c-b2a5-420c-8079-8315e116da7e",
+              "definitionId": "cinderlance",
+              "xp": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": "undo",
+      "time": 1797013666876,
+      "data": {
+        "started": 1797013666828,
+        "undoSha256": {
+          "Match": "b37700bee5981d0408727eb2c8ed94dff989370e592e04f124dfff6c90a28e33",
+          "Passport": "8f65a5d336c407aacb8770b8d2794260a949c4dba6dccedbb4cb3fd9489f9feb"
+        }
+      }
+    },
+    {
+      "step": "failure",
+      "time": 1797013668599,
+      "data": {
+        "stage": "restore",
+        "message": "private C4 recovery"
+      }
+    },
+    {
+      "step": "restored",
+      "time": 1797013712616,
+      "data": {
+        "seq": 2,
+        "verified": 1797013712616,
+        "recoveryMs": 45788,
+        "cutToRecoveryStartMs": 15087,
+        "erasedMoves": 17,
+        "cutToTerminalCommitMs": 7593,
+        "outbox": [],
+        "receipts": [],
+        "progress": {
+          "playerXp": 0,
+          "badges": [],
+          "copies": [
+            {
+              "copyId": "3d2048b9-79c1-4583-9f7e-425c0fdb3c56",
+              "definitionId": "giltwing",
+              "xp": 0
+            },
+            {
+              "copyId": "0e23620d-d387-4d27-a6fd-3f8b14fc647b",
+              "definitionId": "vaultback",
+              "xp": 0
+            },
+            {
+              "copyId": "47d4d14c-b2a5-420c-8079-8315e116da7e",
+              "definitionId": "cinderlance",
+              "xp": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": "reconciled",
+      "time": 1797013727288,
+      "data": {
+        "seq": 19,
+        "receipts": [
+          {
+            "outcomeId": "match-d43b2b73-0e1a-4082-858f-9b74638438af",
+            "awarded": 1,
+            "payload": "{\"won\":true,\"copies\":[\"0e23620d-d387-4d27-a6fd-3f8b14fc647b\",\"47d4d14c-b2a5-420c-8079-8315e116da7e\"]}"
+          }
+        ],
+        "outbox": [
+          {
+            "id": "match-d43b2b73-0e1a-4082-858f-9b74638438af",
+            "delivered": 1,
+            "committedAt": 1797013720798
+          }
+        ],
+        "progress": {
+          "playerXp": 1,
+          "badges": [
+            {
+              "id": "hollow-meridian",
+              "outcomeId": "match-d43b2b73-0e1a-4082-858f-9b74638438af",
+              "featuredCopyId": "0e23620d-d387-4d27-a6fd-3f8b14fc647b"
+            }
+          ],
+          "copies": [
+            {
+              "copyId": "3d2048b9-79c1-4583-9f7e-425c0fdb3c56",
+              "definitionId": "giltwing",
+              "xp": 0
+            },
+            {
+              "copyId": "0e23620d-d387-4d27-a6fd-3f8b14fc647b",
+              "definitionId": "vaultback",
+              "xp": 1
+            },
+            {
+              "copyId": "47d4d14c-b2a5-420c-8079-8315e116da7e",
+              "definitionId": "cinderlance",
+              "xp": 1
+            }
+          ]
+        },
+        "elapsedSinceRestoreStartMs": 60460
+      }
+    }
+  ],
+  "readOnlyCheckAfterAbort": {
+    "observedAt": "2026-12-11 18:27:56 UTC",
+    "obs": [
+      [
+        "MATCHES",
+        {
+          "results": [
+            {
+              "columns": [
+                "seq",
+                "outboxes"
+              ],
+              "rows": [
+                [
+                  2,
+                  0
+                ]
+              ],
+              "meta": {
+                "rows_read": 1,
+                "rows_written": 0
+              }
+            }
+          ]
+        }
+      ],
+      [
+        "PASSPORTS",
+        {
+          "results": [
+            {
+              "columns": [
+                "xp",
+                "receipts"
+              ],
+              "rows": [
+                [
+                  0,
+                  0
+                ]
+              ],
+              "meta": {
+                "rows_read": 1,
+                "rows_written": 0
+              }
+            }
+          ]
+        }
+      ]
+    ]
+  },
+  "finalSql": {
+    "MATCHES": [
+      {
+        "columns": [
+          "owner",
+          "version",
+          "roster",
+          "pin",
+          "seq",
+          "state"
+        ],
+        "rows": [
+          [
+            "c6b17c1d-f98f-47a7-a25d-bfda6ba6fdd2",
+            "hollow-meridian-v1",
+            "{\"copy-giltwing\":\"3d2048b9-79c1-4583-9f7e-425c0fdb3c56\",\"copy-vaultback\":\"0e23620d-d387-4d27-a6fd-3f8b14fc647b\",\"copy-cinderlance\":\"47d4d14c-b2a5-420c-8079-8315e116da7e\"}",
+            "null",
+            19,
+            "{\"boss\":0,\"hp\":7,\"turn\":7,\"used\":[\"strike\"],\"charged\":false,\"mark\":0,\"shield\":0,\"played\":[\"copy-vaultback\",\"copy-cinderlance\",\"copy-vaultback\",\"copy-cinderlance\",\"copy-vaultback\",\"copy-cinderlance\",\"copy-vaultback\",\"copy-cinderlance\",\"copy-vaultback\",\"copy-cinderlance\",\"copy-vaultback\",\"copy-cinderlance\",\"copy-cinderlance\"],\"message\":\"Wick Pierce dealt 3 damage.\",\"remaining\":0}"
+          ]
+        ],
+        "meta": {
+          "rows_read": 1,
+          "rows_written": 0
+        }
+      },
+      {
+        "columns": [
+          "seq",
+          "commandId",
+          "action"
+        ],
+        "rows": [
+          [
+            1,
+            "c4-0",
+            "guard"
+          ],
+          [
+            2,
+            "c4-1",
+            "strike"
+          ],
+          [
+            3,
+            "c4-2",
+            "end"
+          ],
+          [
+            4,
+            "c4-3",
+            "guard"
+          ],
+          [
+            5,
+            "c4-4",
+            "strike"
+          ],
+          [
+            6,
+            "c4-5",
+            "end"
+          ],
+          [
+            7,
+            "c4-6",
+            "guard"
+          ],
+          [
+            8,
+            "c4-7",
+            "strike"
+          ],
+          [
+            9,
+            "c4-8",
+            "end"
+          ],
+          [
+            10,
+            "c4-9",
+            "guard"
+          ],
+          [
+            11,
+            "c4-10",
+            "strike"
+          ],
+          [
+            12,
+            "c4-11",
+            "end"
+          ],
+          [
+            13,
+            "c4-12",
+            "guard"
+          ],
+          [
+            14,
+            "c4-13",
+            "strike"
+          ],
+          [
+            15,
+            "c4-14",
+            "end"
+          ],
+          [
+            16,
+            "c4-15",
+            "guard"
+          ],
+          [
+            17,
+            "c4-16",
+            "strike"
+          ],
+          [
+            18,
+            "c4-17",
+            "end"
+          ],
+          [
+            19,
+            "c4-18",
+            "strike"
+          ]
+        ],
+        "meta": {
+          "rows_read": 19,
+          "rows_written": 0
+        }
+      },
+      {
+        "columns": [
+          "id",
+          "delivered",
+          "committedAt"
+        ],
+        "rows": [
+          [
+            "match-d43b2b73-0e1a-4082-858f-9b74638438af",
+            1,
+            1797013720798
+          ]
+        ],
+        "meta": {
+          "rows_read": 1,
+          "rows_written": 0
+        }
+      }
+    ],
+    "PASSPORTS": [
+      {
+        "columns": [
+          "outcomeId",
+          "awarded",
+          "payload"
+        ],
+        "rows": [
+          [
+            "match-d43b2b73-0e1a-4082-858f-9b74638438af",
+            1,
+            "{\"won\":true,\"copies\":[\"0e23620d-d387-4d27-a6fd-3f8b14fc647b\",\"47d4d14c-b2a5-420c-8079-8315e116da7e\"]}"
+          ]
+        ],
+        "meta": {
+          "rows_read": 1,
+          "rows_written": 0
+        }
+      },
+      {
+        "columns": [
+          "xp"
+        ],
+        "rows": [
+          [
+            1
+          ]
+        ],
+        "meta": {
+          "rows_read": 1,
+          "rows_written": 0
+        }
+      },
+      {
+        "columns": [
+          "copyId",
+          "definitionId",
+          "xp"
+        ],
+        "rows": [
+          [
+            "3d2048b9-79c1-4583-9f7e-425c0fdb3c56",
+            "giltwing",
+            0
+          ],
+          [
+            "0e23620d-d387-4d27-a6fd-3f8b14fc647b",
+            "vaultback",
+            1
+          ],
+          [
+            "47d4d14c-b2a5-420c-8079-8315e116da7e",
+            "cinderlance",
+            1
+          ]
+        ],
+        "meta": {
+          "rows_read": 3,
+          "rows_written": 0
+        }
+      },
+      {
+        "columns": [
+          "id",
+          "outcomeId",
+          "featuredCopyId"
+        ],
+        "rows": [
+          [
+            "hollow-meridian",
+            "match-d43b2b73-0e1a-4082-858f-9b74638438af",
+            "0e23620d-d387-4d27-a6fd-3f8b14fc647b"
+          ]
+        ],
+        "meta": {
+          "rows_read": 1,
+          "rows_written": 0
+        }
+      }
+    ]
+  }
+}
