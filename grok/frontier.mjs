@@ -1,4 +1,5 @@
 import './world.css'
+import { counterWarning } from './forecast.mjs'
 import { stage } from './stage.mjs'
 import { place } from './land.mjs'
 import { drawMap, huntList } from './atlas.mjs'
@@ -68,7 +69,7 @@ $('help').onclick = () =>
     'The Ashen Marches',
     'Play with Grok Bot prepares a quest for your primary Bot. Send it in Grok to have the Bot choose its own route, fights and rests. Follow its watch link.',
     'Enter world gives you a separate hero saved in this browser. Move with WASD or tap the ground. Drag to orbit, use the map to travel, or tap a creature to approach.',
-    'Strike deals damage. Mark weakens a foe for 8 seconds. Guard reduces the next retaliation. Rest heals or revives. Allies who help take down a foe share XP. Each 50 XP raises your level.',
+    'Strike deals damage. Mark weakens a foe for 8 seconds. Guard reduces the next counter. Every third guardian counter is charged. Allies can draw it first. A finishing blow prevents the counter. Rest heals or revives. Allies who help take down a foe share XP. Each 50 XP raises your level.',
   )
 function loadRoster() {
   const raw = location.hash.slice(1)
@@ -161,7 +162,37 @@ function setTarget(d, aim, rendered = false) {
     $('enemy').value = d.hp
     if (aim) world?.aim(d)
   }
+  showForecast(d)
   if (!rendered) world?.setWorld(snapshot, focus, [])
+}
+function showForecast(enemy) {
+  const f = enemy?.inRange && snapshot.self.hp && enemy.forecast
+  const warning = $('forecast')
+  warning.hidden = !f
+  if (f) {
+    const { text, tone } = counterWarning(enemy, snapshot.self.hp, snapshot.tactics?.guarding)
+    warning.className = tone
+    warning.textContent = text
+  }
+  const amounts = f && {
+    strike: f.strikeDamage,
+    mark: f.markDamage,
+    guard: snapshot.tactics?.guarding ? 'Raised' : 'Block ' + (f.incomingDamage - f.guardedDamage),
+    rest: '+' + Math.min(12, snapshot.self.maxHp - snapshot.self.hp),
+  }
+  for (const b of buttons) {
+    const move = b.dataset.act
+    if (f) {
+      const amount = amounts[move]
+      b.dataset.amount = amount
+      b.setAttribute('aria-label', move + ' · ' + amount + (amount === 'Raised' ? '' : ' HP'))
+    } else {
+      delete b.dataset.amount
+      b.removeAttribute('aria-label')
+    }
+    if (move === 'guard')
+      b.classList.toggle('raised', !!snapshot.tactics?.guarding && !!snapshot.self.hp)
+  }
 }
 function update(s) {
   const before = snapshot?.self
