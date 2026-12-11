@@ -1,0 +1,402 @@
+{
+  "target": "agenturers-c4-controls-1211",
+  "source": "d49e643a7a4b13c564b8ad1c9ec82c2eb72e2059",
+  "before": {
+    "time": "2026-12-11T18:39:27.353Z",
+    "worker": "agenturers-c4-controls-1211",
+    "bindings": [
+      {
+        "type": "plain_text",
+        "name": "GUEST_ADMISSION_CAP",
+        "text": "3"
+      },
+      {
+        "type": "plain_text",
+        "name": "GUEST_ADMISSIONS",
+        "text": "paused"
+      },
+      {
+        "type": "ratelimit",
+        "name": "MATCH_CREATE_RATE",
+        "namespace_id": "12110434",
+        "simple": {
+          "limit": 1,
+          "period": 60
+        }
+      },
+      {
+        "type": "durable_object_namespace",
+        "name": "MATCHES",
+        "namespace_id": "46110bbf36254cdab75e510646b976bf",
+        "class_name": "MatchRoom"
+      },
+      {
+        "type": "durable_object_namespace",
+        "name": "PASSPORTS",
+        "namespace_id": "d3f3b19720cf43d8a698c211ddeec302",
+        "class_name": "Passport"
+      },
+      {
+        "type": "ratelimit",
+        "name": "PLAYER_RATE",
+        "namespace_id": "12110433",
+        "simple": {
+          "limit": 60,
+          "period": 60
+        }
+      },
+      {
+        "type": "ratelimit",
+        "name": "SIGNUP_RATE",
+        "namespace_id": "12110432",
+        "simple": {
+          "limit": 12,
+          "period": 60
+        }
+      },
+      {
+        "type": "ratelimit",
+        "name": "SOURCE_RATE",
+        "namespace_id": "12110431",
+        "simple": {
+          "limit": 120,
+          "period": 60
+        }
+      }
+    ],
+    "compatibility_date": "2025-10-01",
+    "subdomain": {
+      "enabled": true,
+      "previews_enabled": false
+    },
+    "deployment": {
+      "id": "2b53f33f-a4c6-4cc3-b5ba-306c0779fe28",
+      "versions": [
+        {
+          "version_id": "b83702df-ff59-4a56-844e-b75d821eaa42",
+          "percentage": 100
+        }
+      ]
+    }
+  },
+  "integrated": {
+    "time": "2026-12-11T18:40:58.668Z",
+    "worker": "agenturers-c4-controls-1211",
+    "bindings": [
+      {
+        "type": "plain_text",
+        "name": "GUEST_ADMISSION_CAP",
+        "text": "16"
+      },
+      {
+        "type": "plain_text",
+        "name": "GUEST_ADMISSIONS",
+        "text": "open"
+      },
+      {
+        "type": "ratelimit",
+        "name": "MATCH_CREATE_RATE",
+        "namespace_id": "12110434",
+        "simple": {
+          "limit": 6,
+          "period": 60
+        }
+      },
+      {
+        "type": "durable_object_namespace",
+        "name": "MATCHES",
+        "namespace_id": "46110bbf36254cdab75e510646b976bf",
+        "class_name": "MatchRoom"
+      },
+      {
+        "type": "durable_object_namespace",
+        "name": "PASSPORTS",
+        "namespace_id": "d3f3b19720cf43d8a698c211ddeec302",
+        "class_name": "Passport"
+      },
+      {
+        "type": "ratelimit",
+        "name": "PLAYER_RATE",
+        "namespace_id": "12110433",
+        "simple": {
+          "limit": 120,
+          "period": 60
+        }
+      },
+      {
+        "type": "ratelimit",
+        "name": "SIGNUP_RATE",
+        "namespace_id": "12110432",
+        "simple": {
+          "limit": 20,
+          "period": 60
+        }
+      },
+      {
+        "type": "ratelimit",
+        "name": "SOURCE_RATE",
+        "namespace_id": "12110431",
+        "simple": {
+          "limit": 600,
+          "period": 60
+        }
+      }
+    ],
+    "compatibility_date": "2025-10-01",
+    "subdomain": {
+      "enabled": true,
+      "previews_enabled": false
+    },
+    "deployment": {
+      "id": "aa366a0b-d158-4ada-8d17-268b5622b853",
+      "versions": [
+        {
+          "version_id": "85f60c9a-46c2-4b6a-9b4c-a6e4e020631a",
+          "percentage": 100
+        }
+      ]
+    }
+  },
+  "rollbackObservation": {
+    "time": "2026-12-11T18:44:04.788Z",
+    "worker": "agenturers-c4-controls-1211",
+    "bindings": [
+      {
+        "type": "plain_text",
+        "name": "GUEST_ADMISSION_CAP",
+        "text": "16"
+      },
+      {
+        "type": "plain_text",
+        "name": "GUEST_ADMISSIONS",
+        "text": "open"
+      },
+      {
+        "type": "ratelimit",
+        "name": "MATCH_CREATE_RATE",
+        "namespace_id": "12110434",
+        "simple": {
+          "limit": 6,
+          "period": 60
+        }
+      },
+      {
+        "type": "durable_object_namespace",
+        "name": "MATCHES",
+        "namespace_id": "46110bbf36254cdab75e510646b976bf",
+        "class_name": "MatchRoom"
+      },
+      {
+        "type": "durable_object_namespace",
+        "name": "PASSPORTS",
+        "namespace_id": "d3f3b19720cf43d8a698c211ddeec302",
+        "class_name": "Passport"
+      },
+      {
+        "type": "ratelimit",
+        "name": "PLAYER_RATE",
+        "namespace_id": "12110433",
+        "simple": {
+          "limit": 120,
+          "period": 60
+        }
+      },
+      {
+        "type": "ratelimit",
+        "name": "SIGNUP_RATE",
+        "namespace_id": "12110432",
+        "simple": {
+          "limit": 20,
+          "period": 60
+        }
+      },
+      {
+        "type": "ratelimit",
+        "name": "SOURCE_RATE",
+        "namespace_id": "12110431",
+        "simple": {
+          "limit": 600,
+          "period": 60
+        }
+      }
+    ],
+    "compatibility_date": "2025-10-01",
+    "subdomain": {
+      "enabled": true,
+      "previews_enabled": false
+    },
+    "deployment": {
+      "id": "22a8c783-3be2-407a-9d28-917aec5f7c9f",
+      "versions": [
+        {
+          "version_id": "b83702df-ff59-4a56-844e-b75d821eaa42",
+          "percentage": 100
+        }
+      ]
+    }
+  },
+  "rollbackActiveVersion": {
+    "id": "b83702df-ff59-4a56-844e-b75d821eaa42",
+    "bindings": [
+      {
+        "type": "plain_text",
+        "name": "GUEST_ADMISSION_CAP",
+        "text": "3"
+      },
+      {
+        "type": "plain_text",
+        "name": "GUEST_ADMISSIONS",
+        "text": "paused"
+      },
+      {
+        "type": "ratelimit",
+        "name": "MATCH_CREATE_RATE",
+        "namespace_id": "12110434",
+        "simple": {
+          "limit": 1,
+          "period": 60
+        }
+      },
+      {
+        "type": "durable_object_namespace",
+        "name": "MATCHES",
+        "namespace_id": "46110bbf36254cdab75e510646b976bf",
+        "class_name": "MatchRoom"
+      },
+      {
+        "type": "durable_object_namespace",
+        "name": "PASSPORTS",
+        "namespace_id": "d3f3b19720cf43d8a698c211ddeec302",
+        "class_name": "Passport"
+      },
+      {
+        "type": "ratelimit",
+        "name": "PLAYER_RATE",
+        "namespace_id": "12110433",
+        "simple": {
+          "limit": 60,
+          "period": 60
+        }
+      },
+      {
+        "type": "ratelimit",
+        "name": "SIGNUP_RATE",
+        "namespace_id": "12110432",
+        "simple": {
+          "limit": 12,
+          "period": 60
+        }
+      },
+      {
+        "type": "ratelimit",
+        "name": "SOURCE_RATE",
+        "namespace_id": "12110431",
+        "simple": {
+          "limit": 120,
+          "period": 60
+        }
+      }
+    ]
+  },
+  "after": {
+    "time": "2026-12-11T18:44:37.396Z",
+    "worker": "agenturers-c4-controls-1211",
+    "bindings": [
+      {
+        "type": "plain_text",
+        "name": "GUEST_ADMISSION_CAP",
+        "text": "3"
+      },
+      {
+        "type": "plain_text",
+        "name": "GUEST_ADMISSIONS",
+        "text": "paused"
+      },
+      {
+        "type": "ratelimit",
+        "name": "MATCH_CREATE_RATE",
+        "namespace_id": "12110434",
+        "simple": {
+          "limit": 1,
+          "period": 60
+        }
+      },
+      {
+        "type": "durable_object_namespace",
+        "name": "MATCHES",
+        "namespace_id": "46110bbf36254cdab75e510646b976bf",
+        "class_name": "MatchRoom"
+      },
+      {
+        "type": "durable_object_namespace",
+        "name": "PASSPORTS",
+        "namespace_id": "d3f3b19720cf43d8a698c211ddeec302",
+        "class_name": "Passport"
+      },
+      {
+        "type": "ratelimit",
+        "name": "PLAYER_RATE",
+        "namespace_id": "12110433",
+        "simple": {
+          "limit": 60,
+          "period": 60
+        }
+      },
+      {
+        "type": "ratelimit",
+        "name": "SIGNUP_RATE",
+        "namespace_id": "12110432",
+        "simple": {
+          "limit": 12,
+          "period": 60
+        }
+      },
+      {
+        "type": "ratelimit",
+        "name": "SOURCE_RATE",
+        "namespace_id": "12110431",
+        "simple": {
+          "limit": 120,
+          "period": 60
+        }
+      }
+    ],
+    "compatibility_date": "2025-10-01",
+    "subdomain": {
+      "enabled": true,
+      "previews_enabled": false
+    },
+    "deployment": {
+      "id": "f2973829-ee47-48f9-9504-6c3915158b39",
+      "versions": [
+        {
+          "version_id": "83a459b4-5768-4b96-993b-3b5306ae2f11",
+          "percentage": 100
+        }
+      ]
+    }
+  },
+  "finalActiveVersionVars": [
+    [
+      "GUEST_ADMISSION_CAP",
+      "3"
+    ],
+    [
+      "GUEST_ADMISSIONS",
+      "paused"
+    ]
+  ],
+  "reservations": {
+    "start": 3,
+    "end": 16
+  },
+  "finalFreshGuest": {
+    "status": 503,
+    "date": "Fri, 11 Dec 2026 18:44:51 GMT",
+    "ingress": "DFW",
+    "issuedCookie": false,
+    "body": {
+      "error": "New guest admissions are paused."
+    }
+  }
+}

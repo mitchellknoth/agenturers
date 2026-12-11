@@ -1,0 +1,198 @@
+[
+  {
+    "matchId": "0a8dd602-9799-4d7d-a908-f66fa201307c",
+    "playerId": "389f74ea-92aa-4e93-8580-c342bf3a91be",
+    "copyId": "bd7a98ca-fe7e-4eaf-8a58-6a917fc2715d",
+    "expectedAward": 1,
+    "match": [
+      {
+        "columns": [
+          "id",
+          "delivered"
+        ],
+        "rows": [
+          [
+            "match-0a8dd602-9799-4d7d-a908-f66fa201307c",
+            1
+          ]
+        ]
+      },
+      {
+        "columns": [
+          "seq",
+          "version",
+          "roster"
+        ],
+        "rows": [
+          [
+            20,
+            "hollow-meridian-v1",
+            "{\"copy-giltwing\":\"86618919-8239-46bc-a435-a256d2358d38\",\"copy-vaultback\":\"bd7a98ca-fe7e-4eaf-8a58-6a917fc2715d\",\"copy-cinderlance\":\"7a74c1a0-02d1-4d19-a595-dd6d511a207b\"}"
+          ]
+        ]
+      }
+    ],
+    "passport": [
+      {
+        "columns": [
+          "awarded",
+          "payload"
+        ],
+        "rows": [
+          [
+            1,
+            "{\"won\":true,\"copies\":[\"bd7a98ca-fe7e-4eaf-8a58-6a917fc2715d\",\"7a74c1a0-02d1-4d19-a595-dd6d511a207b\"]}"
+          ]
+        ]
+      },
+      {
+        "columns": [
+          "copyId",
+          "definitionId",
+          "xp"
+        ],
+        "rows": [
+          [
+            "86618919-8239-46bc-a435-a256d2358d38",
+            "giltwing",
+            0
+          ],
+          [
+            "404950cb-0461-45c8-adf8-4a99cfbdfae1",
+            "vaultback",
+            0
+          ],
+          [
+            "7a74c1a0-02d1-4d19-a595-dd6d511a207b",
+            "cinderlance",
+            1
+          ],
+          [
+            "bd7a98ca-fe7e-4eaf-8a58-6a917fc2715d",
+            "import-84d51006c65fb2e8a79f576d68c789033f22413f6eea657e4e35bde51518628d",
+            1
+          ]
+        ]
+      },
+      {
+        "columns": [
+          "id",
+          "outcomeId",
+          "featuredCopyId"
+        ],
+        "rows": [
+          [
+            "hollow-meridian",
+            "match-0a8dd602-9799-4d7d-a908-f66fa201307c",
+            "bd7a98ca-fe7e-4eaf-8a58-6a917fc2715d"
+          ]
+        ]
+      },
+      {
+        "columns": [
+          "xp"
+        ],
+        "rows": [
+          [
+            1
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "matchId": "08925536-773b-4f5c-b4d2-906d71109c8f",
+    "playerId": "9eaffe52-953b-4c24-a4bd-c3d8c99e94bf",
+    "copyId": "6b797e5b-6a76-47b6-af42-d4f6b3dea39a",
+    "expectedAward": 0,
+    "match": [
+      {
+        "columns": [
+          "id",
+          "delivered"
+        ],
+        "rows": [
+          [
+            "match-08925536-773b-4f5c-b4d2-906d71109c8f",
+            1
+          ]
+        ]
+      },
+      {
+        "columns": [
+          "seq",
+          "version",
+          "roster"
+        ],
+        "rows": [
+          [
+            4,
+            "hollow-meridian-v1",
+            "{\"copy-giltwing\":\"54096597-362f-410d-b3cb-195fc713c681\",\"copy-vaultback\":\"6b797e5b-6a76-47b6-af42-d4f6b3dea39a\",\"copy-cinderlance\":\"3d2c91bb-ed19-4e23-ac92-2785bef99bf8\"}"
+          ]
+        ]
+      }
+    ],
+    "passport": [
+      {
+        "columns": [
+          "awarded",
+          "payload"
+        ],
+        "rows": [
+          [
+            0,
+            "{\"won\":false,\"copies\":[\"6b797e5b-6a76-47b6-af42-d4f6b3dea39a\"]}"
+          ]
+        ]
+      },
+      {
+        "columns": [
+          "copyId",
+          "definitionId",
+          "xp"
+        ],
+        "rows": [
+          [
+            "54096597-362f-410d-b3cb-195fc713c681",
+            "giltwing",
+            0
+          ],
+          [
+            "75fb57de-3d06-417c-8c53-200a9b7480e2",
+            "vaultback",
+            0
+          ],
+          [
+            "3d2c91bb-ed19-4e23-ac92-2785bef99bf8",
+            "cinderlance",
+            0
+          ],
+          [
+            "6b797e5b-6a76-47b6-af42-d4f6b3dea39a",
+            "import-84d51006c65fb2e8a79f576d68c789033f22413f6eea657e4e35bde51518628d",
+            0
+          ]
+        ]
+      },
+      {
+        "columns": [
+          "id",
+          "outcomeId",
+          "featuredCopyId"
+        ],
+        "rows": []
+      },
+      {
+        "columns": [
+          "xp"
+        ],
+        "rows": [
+          [
+            0
+          ]
+        ]
+      }
+    ]
+  }
+]
