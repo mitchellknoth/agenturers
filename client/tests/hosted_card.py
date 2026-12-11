@@ -1,6 +1,8 @@
 """Set QUEST_URL to the same-origin native Worker with client assets."""
 import json
 import os
+import subprocess
+import time
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
@@ -28,10 +30,11 @@ with sync_playwright() as pw:
         board.set_default_timeout(6000)
         expect(board.locator("#guard")).to_contain_text("Private board name")
         original = json.loads(review.locator("#manifest").text_content())
-        if keep:
-            review.locator("#role").select_option("Offense")
-            expect(review.locator("#move")).to_contain_text("strike")
-            expect(board.locator("#guard")).to_contain_text("Private board name")
+        review.locator("#role").select_option("Offense")
+        expect(review.locator("#move")).to_contain_text("strike")
+        review.locator("#approve").click()
+        expect(board.locator("#guard")).to_contain_text("Private board name")
+        owned_id = board.locator("#guard").get_attribute("data-copy-id")
         captured = []
         def drop(route):
             captured.append(route.request.post_data_json)
@@ -42,6 +45,10 @@ with sync_playwright() as pw:
         expect(board.locator("#retry")).to_be_visible()
         board.reload()
         expect(board.locator("#meters")).to_contain_text("Shield 5")
+        if os.getenv("PROOF_DIR"):
+            width = board.viewport_size["width"]
+            board.screenshot(path=os.path.join(os.environ["PROOF_DIR"],f"guest-recovery-{width}.png"))
+        assert board.evaluate("document.documentElement.scrollWidth <= innerWidth")
         with board.expect_request(lambda r: r.url.endswith("/commands")) as retry:
             board.locator("#retry").click()
         assert retry.value.post_data_json == captured[0]
@@ -64,7 +71,8 @@ with sync_playwright() as pw:
             expect(board.locator("#exports")).to_be_hidden()
             export = review
         with export.expect_download() as artifact:
-            export.get_by_role("link",name="Download JSON").click()
+            if keep: export.get_by_role("link",name="Download JSON").click()
+            else: export.get_by_role("link",name="Download match JSON",exact=False).click()
         assert json.loads(Path(artifact.value.path()).read_bytes()) == original
         if keep:
             if os.getenv("PROOF_DIR"): board.screenshot(path=os.path.join(os.environ["PROOF_DIR"],"guest-match.png"))
@@ -72,6 +80,20 @@ with sync_playwright() as pw:
             board.reload()
             expect(board.locator("#exports")).to_be_hidden()
             assert not board.evaluate("JSON.stringify(sessionStorage).includes('private-hosted-instruction-472')")
+        if os.getenv("AGENTURERS_NATIVE_STATE"):
+            match_id = board.evaluate("JSON.parse(sessionStorage.getItem('agenturers.reviewed-match.v1')).ref.id")
+            for _ in range(30):
+                report = subprocess.check_output(["node","proof/settlement-report.mjs",
+                    os.environ["AGENTURERS_NATIVE_STATE"],"match-"+match_id])
+                trace = json.loads(report)["trace"]
+                if trace["outbox"] and trace["outbox"]["acknowledged"]: break
+                time.sleep(0.5)
+            assert trace["outbox"]["acknowledged"] and trace["receipts"] == [{"awarded":int(keep)}]
+        progress = ctx.request.get(base+"/passport").json()["progress"]
+        assert progress["playerXp"] == int(keep) and len(progress["badges"]) == int(keep)
+        for copy in progress["copies"]:
+            played = copy["copyId"] == owned_id or copy["definitionId"] == "cinderlance"
+            assert copy["xp"] == int(keep and played)
         posts = [json.loads(body) for url,body in requests if url.endswith("/cards")]
         assert len(posts)==1 and set(posts[0])=={"primaryClass","revision","rulesVersion"}
         assert all(canary not in url+body and "Private board name" not in url+body for url,body in requests)

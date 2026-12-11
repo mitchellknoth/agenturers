@@ -18,3 +18,5 @@ dd { margin: 0 0 .6rem; }
 #exports a { display: inline-block; padding: .6rem; color: #f0cc92; }
 
 #retain { display: inline; width: auto; }
+
+#launched a { color: #f0cc92; }

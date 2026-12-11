@@ -1,5 +1,5 @@
 import {openGuestMatch} from './guest-match.mjs'
-import {clearDownloads, showDownloads} from './downloads.mjs'
+import {clearDownloads, showDownloads, keepMatchDownload} from './downloads.mjs'
 import {clearPractice, selectPracticeCard} from './practice.mjs'
 import {describeMove} from './board.mjs'
 import { maxSourceBytes, previewTemplate } from './portable/index.mjs'
@@ -135,6 +135,9 @@ byId('approve').onclick = () => {
 
 byId('open-match').onclick = () => {
   if (!approvedCard) return
-  try { openGuestMatch(approvedCard, byId('retain').checked ? current.recipe : null) }
+  try {
+    openGuestMatch(approvedCard, byId('retain').checked ? current.recipe : null)
+    keepMatchDownload(current.recipe)
+  }
   catch (error) { say(error.message) }
 }
