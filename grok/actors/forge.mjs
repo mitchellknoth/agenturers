@@ -10,13 +10,13 @@ export function joint(parent, name, x = 0, y = 0, z = 0) {
   return group
 }
 
-export function forge() {
+export function forge({ metalness = 0.43, roughness = 0.34 } = {}) {
   const parts = new Map()
   const materials = {
     armor: new T.MeshStandardMaterial({
       vertexColors: true,
-      metalness: 0.43,
-      roughness: 0.34,
+      metalness,
+      roughness,
       side: T.DoubleSide,
     }),
     textile: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, side: T.DoubleSide }),
