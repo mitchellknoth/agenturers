@@ -18,6 +18,7 @@ export class PassportStore {
     this.db = db
     db.atomic(() => {
       db.exec('CREATE TABLE IF NOT EXISTS player (singleton INTEGER PRIMARY KEY CHECK(singleton=1), digest TEXT NOT NULL, xp INTEGER NOT NULL CHECK(xp BETWEEN 0 AND 1))')
+      db.exec('CREATE TABLE IF NOT EXISTS guest_session (singleton INTEGER PRIMARY KEY, expiresAt INTEGER NOT NULL)')
       db.exec('CREATE TABLE IF NOT EXISTS copies (copyId TEXT PRIMARY KEY, definitionId TEXT NOT NULL, xp INTEGER NOT NULL CHECK(xp BETWEEN 0 AND 1))')
       db.exec('CREATE TABLE IF NOT EXISTS imported_cards (revision TEXT PRIMARY KEY, copyId TEXT UNIQUE NOT NULL, combatRevision TEXT NOT NULL, card TEXT NOT NULL)')
       db.exec('CREATE TABLE IF NOT EXISTS badges (id TEXT PRIMARY KEY, outcomeId TEXT NOT NULL, featuredCopyId TEXT)')
@@ -25,12 +26,13 @@ export class PassportStore {
     })
   }
 
-  initialize(digest, definitions) {
+  initialize(digest, definitions, expiresAt) {
     if (typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest) ||
         !Array.isArray(definitions) || definitions.length < 1 || definitions.length > 32 ||
         !Array.from(definitions).every(id)) throw new TypeError('invalid starter inventory')
     return this.db.atomic(() => {
       this.db.exec('INSERT INTO player VALUES(1,?,0)', digest)
+      if (expiresAt !== undefined) this.db.exec('INSERT INTO guest_session VALUES(1,?)',expiresAt)
       for (const definition of definitions) {
         this.db.exec('INSERT INTO copies VALUES(?,?,0)', crypto.randomUUID(), definition)
       }
@@ -38,8 +40,12 @@ export class PassportStore {
     })
   }
 
-  authenticate(digest) {
-    return this.db.exec('SELECT 1 FROM player WHERE singleton=1 AND digest=?', digest).length ? this.progress() : null
+  authenticate(digest, now=Date.now(), legacyLifetime) {
+    if (!this.db.exec('SELECT 1 FROM player WHERE singleton=1 AND digest=?',digest).length) return null
+    const [session] = this.db.exec('SELECT expiresAt FROM guest_session WHERE singleton=1')
+    if (session && now >= session.expiresAt) return null
+    if (!session && legacyLifetime) this.db.exec('INSERT INTO guest_session VALUES(1,?)',now+legacyLifetime)
+    return this.progress()
   }
 
   progress() {

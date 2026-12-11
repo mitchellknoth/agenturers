@@ -26,28 +26,30 @@ async function boundedText(req, limit=4096) {
   }
   return new Response(new Blob(chunks)).text()
 }
-export async function handle(request, env, authenticate=authenticateGuest) {
+export async function handle(request, env, authenticate=authenticateGuest, policy) {
   const url=new URL(request.url)
   const cookie=request.headers.get('cookie')?.match(/(?:^|;\s*)__Host-agenturers=([^;]+)/)?.[1]
   if (url.pathname==='/guest' && request.method==='POST') {
     if (request.headers.get('origin')!==url.origin || await boundedText(request,0)!=='') return reply(400,{error:'same-origin empty request required'})
+    const denied = await policy?.admit(env)
+    if (denied) return denied
     const {credential,...guest}=await issueGuest(env,definitions)
     return reply(201,guest,{'set-cookie':'__Host-agenturers='+credential+'; Path=/; HttpOnly; Secure; SameSite=Lax'})
   }
-  if (url.pathname==='/passport' && request.method==='GET') {
-    const principal=await authenticate(env,cookie)
-    return principal?reply(200,principal):reply(401,{error:'authentication required'})
-  }
+  const passport=url.pathname==='/passport' && request.method==='GET'
   const approve=url.pathname==='/cards' && request.method==='POST'
   const create=url.pathname==='/matches' && request.method==='POST'
   const route=/^\/matches\/([0-9a-f-]{36})(\/commands)?$/.exec(url.pathname)
   const command=route?.[2] && request.method==='POST'
-  if (!approve && !create && !command && !(route && !route[2] && request.method==='GET')) return reply(404,{error:'unknown route'})
+  if (!passport && !approve && !create && !command && !(route && !route[2] && request.method==='GET')) return reply(404,{error:'unknown route'})
   const bearer=request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1]
   if (!bearer && request.method==='POST' && request.headers.get('origin')!==url.origin) return reply(403,{error:'origin required'})
-  const principal=await authenticate(env,bearer || cookie)
+  const principal=await authenticate(env,passport ? cookie : bearer || cookie)
   if (!principal) return reply(401,{error:'authentication required'})
   const owner=principal.playerId
+  const denied = await policy?.authenticated(env,owner,create)
+  if (denied) return denied
+  if (passport) return reply(200,principal)
   let result
   if (approve || create || command) {
     const text=await boundedText(request)

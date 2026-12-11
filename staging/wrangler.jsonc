@@ -1,6 +1,6 @@
 {
   "name": "agenturers-c1-staging",
-  "main": "../match-server/worker.mjs",
+  "main": "worker.mjs",
   "compatibility_date": "2025-10-01",
   "workers_dev": true,
   "durable_objects": {
@@ -41,5 +41,43 @@
       "/matches/*"
     ],
     "not_found_handling": "none"
-  }
+  },
+  "vars": {
+    "GUEST_ADMISSIONS": "open",
+    "GUEST_ADMISSION_CAP": "100"
+  },
+  "ratelimits": [
+    {
+      "name": "SOURCE_RATE",
+      "namespace_id": "427110",
+      "simple": {
+        "limit": 600,
+        "period": 60
+      }
+    },
+    {
+      "name": "SIGNUP_RATE",
+      "namespace_id": "427111",
+      "simple": {
+        "limit": 20,
+        "period": 60
+      }
+    },
+    {
+      "name": "PLAYER_RATE",
+      "namespace_id": "427112",
+      "simple": {
+        "limit": 120,
+        "period": 60
+      }
+    },
+    {
+      "name": "MATCH_CREATE_RATE",
+      "namespace_id": "427113",
+      "simple": {
+        "limit": 6,
+        "period": 60
+      }
+    }
+  ]
 }
