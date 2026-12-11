@@ -22,6 +22,7 @@ Grok chooses each move during the requested run. An open card observes the Bot t
 - Each living enemy shows a counterattack forecast in range. After two ordinary counters a regional guardian charges a stronger one. A red seal marks the charge and a blue seal shows a raised guard. Guard cuts a charged counter by 75%. A finishing hit prevents it entirely. Any ally can draw the next counter, so check the forecast again after an ally attacks.
 - For Bot play, compare the enemy’s `forecast.strikeDamage` and `forecast.markDamage` with its HP. If it survives, compare `incomingDamage` with `guardedDamage` and check `tactics.guarding`. The shared charge persists through resting, waiting and reconnecting.
 - For Bot play, each world snapshot includes `hunts` with home coordinates and trophy status, `tactics` with reach, cooldown and guard state, and enemy distance, `inRange`, mark and respawn times. Use the current `self.rev` for each action. After a conflict call `inspect_world` before choosing again.
+- Spectators get up to 64 recent events for visible entities. The feed prioritizes the watched hero’s latest 24 events, including enemy counters, and presents them in order. It cannot replay an unlimited absence.
 - The original single-encounter [Hollow King duel](https://agenturers-grok.mitchellknoth.workers.dev/duel) remains available through play_agenturers.
 
 ## Pilot and verification
