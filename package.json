@@ -7,6 +7,7 @@
   "scripts": {
     "start": "node proof/serve-local.mjs",
     "test": "node --test",
+    "test:mcp": "node --test portable/mcp/sdk-roundtrip.mjs",
     "dev:native": "wrangler dev --local --config match-server/wrangler.jsonc",
     "test:native": "node --test --test-concurrency=1 proof/native-runtime.mjs proof/native-settlement.mjs proof/native-card.mjs proof/native-staging.mjs proof/native-c3.mjs proof/native-restore.mjs",
     "test:restore": "node --test proof/native-restore.mjs"

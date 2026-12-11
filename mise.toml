@@ -19,7 +19,7 @@ exec npm run dev:native -- "$@"
 [tasks.test]
 description = "Verify the Node suite and native Worker restart and settlement"
 depends = ["deps"]
-run = ["npm test", "npm run test:native"]
+run = ["npm test", "npm run test:mcp", "npm run test:native"]
 
 [tasks.staging-dev]
 description = "Serve the C1 staging Worker and client together on loopback"

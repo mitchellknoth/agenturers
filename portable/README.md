@@ -32,7 +32,7 @@ From the repository root with Node 24:
 
 ```sh
 npm ci
-node --test portable/mcp/preview.test.mjs
+npm run test:mcp
 ```
 
 For a private stdio client, set the command to the absolute path of Node 24 and pass the absolute path of `portable/mcp/server.mjs` as its only argument. Install dependencies in that checkout first. The client starts the process and exchanges MCP messages on stdin and stdout. No server URL or API key is required.
