@@ -20,3 +20,15 @@ exec npm run dev:native -- "$@"
 description = "Verify the Node suite and native Worker restart and settlement"
 depends = ["deps"]
 run = ["npm test", "npm run test:native"]
+
+[tasks.staging-dev]
+description = "Serve the C1 staging Worker and client together on loopback"
+depends = ["deps"]
+run = '''
+exec npx --no-install wrangler dev --local --config staging/wrangler.jsonc --ip 127.0.0.1 --port "${AGENTURERS_STAGING_PORT:-8788}" --persist-to "${AGENTURERS_STAGING_DATA:-staging/.wrangler/state}"
+'''
+
+[tasks.staging-check]
+description = "Package the staging Worker and verify same-origin assets and APIs under workerd"
+depends = ["deps"]
+run = ["npx --no-install wrangler deploy --dry-run --config staging/wrangler.jsonc", "node --test proof/native-staging.mjs"]

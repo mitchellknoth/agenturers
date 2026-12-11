@@ -1,0 +1,45 @@
+{
+  "name": "agenturers-c1-staging",
+  "main": "../match-server/worker.mjs",
+  "compatibility_date": "2025-10-01",
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "MATCHES",
+        "class_name": "MatchRoom"
+      },
+      {
+        "name": "PASSPORTS",
+        "class_name": "Passport"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "MatchRoom",
+        "Passport"
+      ]
+    }
+  ],
+  "build": {
+    "command": "node staging/build-assets.mjs",
+    "watch_dir": [
+      "../client",
+      "../match-server/hollow-v1"
+    ]
+  },
+  "assets": {
+    "directory": "./.wrangler/assets",
+    "run_worker_first": [
+      "/guest",
+      "/passport",
+      "/cards",
+      "/matches",
+      "/matches/*"
+    ],
+    "not_found_handling": "none"
+  }
+}
