@@ -73,3 +73,7 @@ assistive technology, physical mobile devices and the profiled performance
 budgets require separate observations.
 
 For regional authenticated traffic, reconnects, settlement audits and proposed request budgets, see the [C3 load measurement](c3.md).
+
+## Rollback and restore
+
+The [C4 runbook](c4-recovery.md) includes a disposable native rehearsal, the criteria for reconciling restored outcomes, and the remaining hosted operator steps.
