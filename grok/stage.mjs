@@ -18,7 +18,7 @@ export function stage(canvas, labels, onPoint) {
     actors = new Map(),
     fx = strikeEffects(scene),
     replay = []
-  let beat = 0
+  let playbackTime = 0
   const ring = new T.Mesh(
     new T.RingGeometry(1.1, 1.18, 48),
     new T.MeshBasicMaterial({ color: 0xff6338, side: T.DoubleSide }),
@@ -92,7 +92,7 @@ export function stage(canvas, labels, onPoint) {
     for (const id of actors.keys()) remove(id)
     fx.clear()
     replay.length = 0
-    beat = 0
+    playbackTime = 0
     preview = true
     hero = 'main'
     turn = 0
@@ -145,6 +145,8 @@ export function stage(canvas, labels, onPoint) {
       const a = actors.get(e.actor),
         b = actors.get(e.target)
       if (!a || !b || e.action === 'move') continue
+      const nearby = (actor) => Math.hypot(actor.data.x - s.self.x, actor.data.z - s.self.z) < 34
+      if (!nearby(a) && !nearby(b)) continue
       if (replay.length >= 12) replay.shift()
       replay.push({ a, b, e })
     }
@@ -161,10 +163,29 @@ export function stage(canvas, labels, onPoint) {
     setTimeout(() => tag.remove(), 750)
   }
   function replayEvents(dt, reduced) {
-    beat = reduced ? 0 : Math.max(0, beat - dt)
-    while (replay.length && !beat) {
-      const { a, b, e } = replay.shift()
-      if (!valid(a) || !valid(b)) continue
+    playbackTime += dt
+    const waiting = new Set()
+    for (let i = 0; i < replay.length;) {
+      const { a, b, e } = replay[i]
+      if (!valid(a) || !valid(b)) {
+        replay.splice(i, 1)
+        continue
+      }
+      // Concurrent fights may play together. Keep dependent actions in arrival order.
+      if (
+        !reduced &&
+        (a.busyUntil > playbackTime ||
+          b.busyUntil > playbackTime ||
+          waiting.has(a) ||
+          waiting.has(b) ||
+          !fx.available())
+      ) {
+        waiting.add(a)
+        waiting.add(b)
+        i++
+        continue
+      }
+      replay.splice(i, 1)
       const kind = a.data.kind || a.data.role
       const style = a !== b && technique(kind, e.action)
       if (style) {
@@ -175,7 +196,7 @@ export function stage(canvas, labels, onPoint) {
           showDamage(b.root.position.clone().add(V(0, 1.2, 0)), e.amount, true)
         } else {
           const profile = timing(style)
-          beat = profile.windup + profile.travel + 0.035
+          a.busyUntil = b.busyUntil = playbackTime + profile.windup + profile.travel + 0.035
           fx.start(a, b, style, e.amount)
         }
       }
@@ -220,7 +241,7 @@ export function stage(canvas, labels, onPoint) {
         distance = dist > 22 ? 0 : dist * progress
         p.x += dx * progress
         p.z += dz * progress
-        if (!d.kind && dist > 0.25) {
+        if (!d.kind && dist > 0.25 && !(a.busyUntil > playbackTime)) {
           a.root.rotation.y = Math.atan2(dx, dz)
           a.faced = true
         }

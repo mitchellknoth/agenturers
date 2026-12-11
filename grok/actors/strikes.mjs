@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { ribbon } from './effects.mjs'
 import { timing } from './combat.mjs'
 
 const TAU = Math.PI * 2
@@ -11,7 +12,8 @@ export function strikeEffects(scene) {
   const active = []
   const sphere = new T.IcosahedronGeometry(0.21, 0)
   const hoop = new T.TorusGeometry(0.31, 0.025, 5, 32)
-  const arc = new T.RingGeometry(0.78, 1.08, 32, 1, 0, Math.PI * 1.25)
+  const arc = ribbon(0.87, 0.15, Math.PI * 1.18)
+  const edge = ribbon(1.035, 0.025, Math.PI * 1.05)
   const shaft = new T.CylinderGeometry(0.027, 0.039, 0.93, 6).rotateX(Math.PI / 2)
   const barb = new T.ConeGeometry(0.1, 0.31, 4).rotateX(Math.PI / 2).translate(0, 0, 0.52)
   const fang = new T.ConeGeometry(0.12, 0.78, 4)
@@ -53,8 +55,7 @@ export function strikeEffects(scene) {
       }
     } else if (style === 'sweep') {
       mesh(flight, arc, color)
-      const lip = mesh(flight, arc, 0xfff3d5)
-      lip.scale.set(0.87, 0.87, 1)
+      const lip = mesh(flight, edge, 0xfff3d5)
       lip.position.z = 0.025
     } else if (style === 'spell') {
       mesh(flight, sphere, 0xffedff)
@@ -166,6 +167,7 @@ export function strikeEffects(scene) {
   }
   return {
     start,
+    available: () => active.length < 8,
     update,
     clear() {
       while (active.length) drop(active.length - 1)

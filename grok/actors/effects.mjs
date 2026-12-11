@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { joint } from './forge.mjs'
 
-function ribbon(radius, width, sweep) {
+export function ribbon(radius, width, sweep) {
   const points = []
   const steps = 28
   function edge(i, side) {
