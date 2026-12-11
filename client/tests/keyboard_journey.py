@@ -4,6 +4,11 @@ from playwright.sync_api import expect, sync_playwright
 
 origin = os.environ["QUEST_URL"]
 
+def focus_sequence(page, *selectors, key="Tab"):
+    for selector in selectors:
+        page.keyboard.press(key)
+        expect(page.locator(selector)).to_be_focused(timeout=2000)
+
 def tab_to(page, target):
     selector = page.locator("#"+target)
     expect(selector).to_be_visible()
@@ -42,19 +47,18 @@ with sync_playwright() as pw:
         review = ctx.new_page()
         review.goto(origin+"/import.html",wait_until="networkidle")
         assert review.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches") == (preference == "reduce")
-        review.keyboard.press("Tab")
-        expect(review.locator("header nav a")).to_be_focused()
-        review.keyboard.press("Tab")
-        expect(review.locator("#source")).to_be_focused()
+        focus_sequence(review,"header nav a","#source")
         review.keyboard.type("Group similar notes.")
         activate(review,"paste")
-        tab_to(review,"name")
+        expect(review.locator("#card")).to_be_visible()
+        focus_sequence(review,"#sample","#file","#name")
         review.keyboard.press("ControlOrMeta+a")
         review.keyboard.type("Keyboard Finch")
-        tab_to(review,"role")
+        focus_sequence(review,"#summary","#role")
         review.keyboard.press("d")
         expect(review.locator("#move")).to_contain_text("guard")
-        activate(review,"approve")
+        focus_sequence(review,"details summary","#approve")
+        review.keyboard.press("Enter")
         activate(review,"play")
         expect(review.locator("#guard")).to_be_focused()
         if os.getenv("PROOF_DIR") and preference == "reduce":
@@ -69,13 +73,20 @@ with sync_playwright() as pw:
         with review.expect_popup() as popup: review.keyboard.press("Enter")
         board = popup.value
         expect(board.locator("#guard")).to_contain_text("Keyboard Finch",timeout=15000)
+        focus_sequence(board,'nav a[href="./import.html"]','nav a[href="/duel/"]',
+                       "#forget-recipe","#mark","#guard","#strike","#end")
+        focus_sequence(board,"#strike","#guard",key="Shift+Tab")
         def drop(route):
             assert route.fetch().ok
             route.abort()
         board.route("**/commands",drop,times=1)
         activate(board,"guard")
         expect(board.locator("#retry")).to_be_visible()
-        activate(board,"refresh")
+        tab_to(board,"retry")
+        focus_sequence(board,"#refresh")
+        focus_sequence(board,"#retry",key="Shift+Tab")
+        focus_sequence(board,"#refresh")
+        board.keyboard.press("Enter")
         expect(board.locator("#meters")).to_contain_text("Shield 5")
         board.evaluate("""() => {
             window.repeatAnnouncements = 0;
@@ -94,6 +105,8 @@ with sync_playwright() as pw:
                 expect(board.locator("#meters")).to_contain_text("Turn "+str(turn+2))
         feedback(board,"Victory")
         tab_to(board,"json-download")
+        focus_sequence(board,"#skill-download")
+        focus_sequence(board,"#json-download",key="Shift+Tab")
         if os.getenv("PROOF_DIR") and preference == "reduce":
             board.screenshot(path=os.path.join(os.environ["PROOF_DIR"],"keyboard-guest.png"))
         with board.expect_download() as artifact: board.keyboard.press("Enter")
