@@ -300,7 +300,7 @@ dialog a {
 #status div {
   width: clamp(160px, 18vw, 265px);
 }
-#level {
+#sigils {
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -504,7 +504,7 @@ kbd {
   #status {
     top: 14px;
   }
-  #level {
+  #sigils {
     width: 37px;
     height: 37px;
     font-size: 18px;

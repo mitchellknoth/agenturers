@@ -55,6 +55,9 @@ with sync_playwright() as pw:
     act('strike', target='e-2')
     act('strike', target='e-2')
     assert state['self']['level'] == 2 and state['self']['kills'] == 2
+    assert state['tactics']['sigils'] == ['ember', 'stone', 'bloom']
+    act('attune', sigil='stone')
+    assert state['self']['sigil'] == 'stone' and state['tactics']['sigils'] == []
     card.wait_for_function("window.watchRequest")
     req = card.evaluate("window.watchRequest")
     assert req["params"] == {"name":"watch_world","arguments":{"id":pid}}
@@ -62,6 +65,11 @@ with sync_playwright() as pw:
     assert token not in str(public)
     card.evaluate("([id, data])=>post({id,result:{structuredContent:data}})", [req["id"], public])
     expect(frame.locator('#level')).to_have_text('2', timeout=15000)
+    expect(frame.locator('#sigilName')).to_have_text('Stone')
+    frame.locator('#sigils').click()
+    expect(frame.locator('#seals .active')).to_contain_text('Stone')
+    expect(frame.locator('#seals button:enabled')).to_have_count(0)
+    expect(frame.locator('#attune')).to_be_hidden()
     card.close()
     print("Two encounters, XP and spectator bridge passed", flush=True)
 
@@ -160,6 +168,64 @@ with sync_playwright() as pw:
     expect(visitor.locator('[data-act=strike]')).to_be_enabled(timeout=900)
     expect(visitor.locator('#ledger')).to_have_text('Hunts · 1 / 8', timeout=900)
     expect(visitor.locator('#readout')).to_contain_text('Victory · +100 XP')
+    # A wounded hero may choose once. Switching requires full health.
+    player.locator('#sigils').tap()
+    player.locator('#seals [data-sigil="bloom"]').tap()
+    with player.expect_response('**/world/act') as event:
+        player.locator('#attune').tap()
+    state = event.value.json()
+    assert state['self']['sigil'] == 'bloom'
+    expect(player.locator('#sigilName')).to_have_text('Bloom')
+    player.locator('#sigils').tap()
+    expect(player.locator('#attune')).to_be_hidden()
+    player.keyboard.press('Escape')
+    assert state['tactics']['restHp'] == 22
+    expect(player.locator('[data-act="rest"]')).to_have_attribute('data-amount', '+22')
+    hp = state['self']['hp']
+    state = tap_move('rest')
+    assert state['self']['hp'] == hp + 22
+    for _ in range(4):
+        if state['self']['hp'] == state['self']['maxHp']:
+            break
+        state = tap_move('rest')
+    player.locator('#sigils').tap()
+    player.locator('#seals [data-sigil="ember"]').press('Enter')
+    with player.expect_response('**/world/act') as event:
+        expect(player.locator('#attune')).to_be_enabled()
+        player.locator('#attune').press('Enter')
+    assert event.value.json()['self']['sigil'] == 'ember'
+    spectator.keyboard.press('Escape')
+    expect(spectator.locator('#sigilName')).to_have_text('Ember', timeout=9000)
+    spectator.locator('#sigils').click()
+    expect(spectator.locator('#seals button:enabled')).to_have_count(0)
+    expect(spectator.locator('#attune')).to_be_hidden()
+    # Replay the actual acknowledgement as a fresh inspection during its
+    # cooldown. Select on the first rendered frame so timing cannot hide a race.
+    saved = event.value.json()
+    assert saved['tactics']['cooldownMs'] > 0 and not saved['tactics']['legalActions']
+    player.route('**/world/look', lambda route: route.fulfill(json=saved), times=1)
+    player.reload()
+    player.locator('#next').tap()
+    assert player.evaluate('''() => new Promise(resolve => {
+        const game = document.getElementById('game')
+        const observer = new MutationObserver(() => {
+            if (game.hidden) return
+            observer.disconnect()
+            document.getElementById('sigils').click()
+            document.querySelector('#seals [data-sigil=stone]').click()
+            resolve(document.getElementById('attune').disabled)
+        })
+        observer.observe(game, {attributes:true})
+        document.getElementById('join').click()
+    })''')
+    expect(player.locator('#attune')).to_be_enabled(timeout=1600)
+    expect(player.locator('#sigilName')).to_have_text('Ember')
+    player.keyboard.press('Escape')
+    player.reload()
+    player.locator('#next').tap()
+    player.locator('#join').tap()
+    expect(player.locator('#sigilName')).to_have_text('Ember')
+    print("Attunement, healing, switch, resume and read-only spectators passed")
     assert not errors, errors
     print("Touch pursuit, first trophy, XP and read-only hunt list passed")
     browser.close()

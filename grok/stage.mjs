@@ -107,6 +107,7 @@ export function stage(canvas, labels, onPoint) {
       actors.set(data.id, a)
     }
     const a = actors.get(data.id)
+    if (data.role) a.setSigil(data.sigil ?? null)
     a.data = data
     a.tag.textContent = (eliteNames.get(data.id) || data.kind || data.name) + ' · ' + data.level
     a.tag.classList.toggle('elite', eliteNames.has(data.id))
@@ -241,7 +242,7 @@ export function stage(canvas, labels, onPoint) {
           fx.start(a, b, style, e.amount)
         }
       }
-      if (!reduced) a.play(e.action)
+      if (!reduced) a.play(e.action === 'attune' ? 'level' : e.action)
     }
   }
   const center = V()

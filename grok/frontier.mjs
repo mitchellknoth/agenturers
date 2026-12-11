@@ -1,4 +1,5 @@
 import './world.css'
+import { showSigils, sigilTitle } from './sigils.mjs'
 import { counterWarning } from './forecast.mjs'
 import { stage } from './stage.mjs'
 import { place } from './land.mjs'
@@ -20,6 +21,7 @@ let roster = pilots,
   lastEvent = 0,
   ready = 0
 let timer,
+  recoveryTimer,
   pending,
   tracked,
   keys = new Set(),
@@ -39,6 +41,10 @@ const storage = {
       notice('Storage unavailable. This session will reset on reload.')
     }
   },
+}
+const approachHint = 'Closing the distance. Choose your move when in range.'
+function clearApproachHint() {
+  if ($('notice').textContent === approachHint) $('notice').hidden = true
 }
 function notice(text) {
   clearTimeout(noticeTimer)
@@ -69,6 +75,7 @@ $('help').onclick = () =>
     'The Ashen Marches',
     'Play with Grok Bot prepares a quest for your primary Bot. Send it in Grok to have the Bot choose its own route, fights and rests. Follow its watch link.',
     'Enter world gives you a separate hero saved in this browser. Move with WASD or tap the ground. Drag to orbit, use the map to travel, or tap a creature to approach.',
+    'Select the level badge to inspect sigils. Choose one at level 2 and switch at full health.',
     'Strike deals damage. Mark weakens a foe for 8 seconds. Guard reduces the next counter. Every third guardian counter is charged. Allies can draw it first. A finishing blow prevents the counter. Rest heals or revives. Allies who help take down a foe share XP. Each 50 XP raises your level.',
   )
 function loadRoster() {
@@ -139,6 +146,28 @@ $('launch').onclick = () => {
     }
   })
 }
+let refreshSigils
+$('sigils').onclick = () => {
+  keys.clear()
+  dialog('Hero sigils')
+  refreshSigils = showSigils(
+    $('copy'),
+    watch
+      ? null
+      : (sigil) => {
+          if (locked || performance.now() < ready || !snapshot.tactics?.sigils?.includes(sigil))
+            return
+          $('panel').close()
+          cancelTravel()
+          act('attune', { sigil })
+        },
+  )
+  controls()
+}
+$('panel').addEventListener('close', () => {
+  refreshSigils = null
+})
+
 function distance(d) {
   return Math.hypot(snapshot.self.x - d.x, snapshot.self.z - d.z)
 }
@@ -170,20 +199,28 @@ function showForecast(enemy) {
   const warning = $('forecast')
   warning.hidden = !f
   if (f) {
+    clearApproachHint()
     const { text, tone } = counterWarning(enemy, snapshot.self.hp, snapshot.tactics?.guarding)
     warning.className = tone
     warning.textContent = text
   }
-  const amounts = f && {
-    strike: f.strikeDamage,
-    mark: f.markDamage,
-    guard: snapshot.tactics?.guarding ? 'Raised' : 'Block ' + (f.incomingDamage - f.guardedDamage),
-    rest: '+' + Math.min(12, snapshot.self.maxHp - snapshot.self.hp),
+  const amounts = {
+    strike: f?.strikeDamage,
+    mark: f?.markDamage,
+    guard: f
+      ? snapshot.tactics?.guarding
+        ? 'Raised'
+        : 'Block ' + (f.incomingDamage - f.guardedDamage)
+      : undefined,
+    rest:
+      snapshot.self.hp && (f || snapshot.tactics?.restHp)
+        ? '+' + (snapshot.tactics?.restHp ?? Math.min(12, snapshot.self.maxHp - snapshot.self.hp))
+        : undefined,
   }
   for (const b of buttons) {
     const move = b.dataset.act
-    if (f) {
-      const amount = amounts[move]
+    const amount = amounts[move]
+    if (amount != null) {
       b.dataset.amount = amount
       b.setAttribute('aria-label', move + ' · ' + amount + (amount === 'Raised' ? '' : ' HP'))
     } else {
@@ -195,6 +232,14 @@ function showForecast(enemy) {
   }
 }
 function update(s) {
+  // An inspection may resume partway through a cooldown. A local re-render
+  // of the same snapshot (e.g. selecting a hunt) must not restart it.
+  if (!watch && s !== snapshot) {
+    clearTimeout(recoveryTimer)
+    const remaining = s.tactics?.cooldownMs ?? 0
+    ready = remaining > 0 ? performance.now() + remaining + 25 : 0
+    if (remaining > 0) recoveryTimer = setTimeout(controls, remaining + 40)
+  }
   const before = snapshot?.self
   const previousHunts = snapshot?.hunts
   const { self, players, enemies: foes, events } = s
@@ -214,6 +259,18 @@ function update(s) {
   $('realm').classList.add('playing')
   $('hero').textContent = self.name
   $('level').textContent = self.level
+  const unlocked = self.level >= 2 && !self.sigil && !watch
+  const label = sigilTitle(self.sigil)
+  $('sigilName').textContent = unlocked ? 'Choose' : label
+  $('sigils').dataset.sigil = self.sigil || ''
+  $('sigils').classList.toggle('unclaimed', unlocked)
+  $('sigils').setAttribute(
+    'aria-label',
+    'Level ' +
+      self.level +
+      ' · ' +
+      (unlocked ? 'Choose a sigil' : label + (self.sigil ? ' sigil' : '')),
+  )
   $('health').textContent = self.hp + ' / ' + self.maxHp + ' HP'
   $('life').max = self.maxHp
   $('life').value = self.hp
@@ -262,13 +319,15 @@ function update(s) {
       .filter((e) => e.action !== 'move')
       .slice(-2)
       .map((e) =>
-        e.action === 'rest'
-          ? 'Rest · +' + e.amount + ' HP'
-          : e.action === 'guard'
-            ? 'Guard raised'
-            : e.target === self.id
-              ? '−' + e.amount + ' HP'
-              : e.action + ' · ' + e.amount + ' damage',
+        e.action === 'attune'
+          ? 'Attuned to ' + label
+          : e.action === 'rest'
+            ? 'Rest · +' + e.amount + ' HP'
+            : e.action === 'guard'
+              ? 'Guard raised'
+              : e.target === self.id
+                ? '−' + e.amount + ' HP'
+                : e.action + ' · ' + e.amount + ' damage',
       )
     $('readout').textContent = lines.join('   /   ') || place(self.x, self.z)
   }
@@ -280,6 +339,7 @@ function update(s) {
     $('readout').textContent =
       'Victory · +' + (self.xp - before.xp) + ' XP' + (level ? ' · Level ' + self.level : '')
     if (level) world?.cue('level')
+    if (before.level < 2 && unlocked) $('readout').textContent += ' · Choose a sigil'
   }
   const prize =
     previousHunts &&
@@ -309,6 +369,7 @@ function update(s) {
   controls()
 }
 function controls() {
+  if (snapshot) refreshSigils?.(snapshot, locked || performance.now() < ready)
   for (const b of buttons) {
     const type = b.dataset.act
     b.disabled =
@@ -364,6 +425,8 @@ async function enter() {
 $('join').onclick = enter
 $('exit').onclick = () => {
   clearTimeout(timer)
+  clearTimeout(recoveryTimer)
+  ready = 0
   generation++
   cancelTravel()
   keys.clear()
@@ -415,8 +478,6 @@ async function act(action, params = {}) {
   try {
     const s = await request('act', { action, rev: snapshot.self.rev, ...params })
     if (g !== generation) return
-    ready = performance.now() + (s.self.hp ? 325 : 3000)
-    setTimeout(controls, s.self.hp ? 340 : 3010)
     update(s)
     poll()
   } catch (err) {
@@ -443,7 +504,7 @@ function fight(type) {
     if (!d) return
     if (distance(d) > range()) {
       onPoint(d)
-      notice('Closing the distance. Choose your move when in range.')
+      notice(approachHint)
       return
     }
     world?.aim(d)
@@ -457,6 +518,7 @@ $('target').onclick = () => {
   setTarget(list[(list.findIndex((e) => e.id === focus) + 1) % list.length], true)
 }
 function cancelTravel() {
+  clearApproachHint()
   tracked = null
   pending = null
   $('stop').hidden = true

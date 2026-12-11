@@ -1,0 +1,184 @@
+[data-sigil='ember'] {
+  --gem: #ff8647;
+}
+[data-sigil='stone'] {
+  --gem: #88cfff;
+}
+[data-sigil='bloom'] {
+  --gem: #68f5ba;
+}
+
+#status #sigils {
+  min-width: 46px;
+  min-height: 46px;
+  padding: 0;
+  align-content: center;
+  color: var(--gem, var(--gold));
+  background: radial-gradient(
+    ellipse at bottom,
+    color-mix(in srgb, currentColor 28%, #121014),
+    #0b0e13 85%
+  );
+  border-color: currentColor;
+}
+#sigils strong {
+  font: inherit;
+  line-height: 1.02;
+  color: #ffefce;
+}
+#sigilName {
+  font: 11px Garamond;
+  line-height: 1;
+}
+#status #sigils.unclaimed,
+#status #sigils:hover {
+  color: #fff2be;
+  box-shadow:
+    0 0 0 3px #161317,
+    0 0 0 4px #f8c87b,
+    0 0 19px #ffa72f;
+}
+#panel:has(#seals) {
+  width: min(94%, 780px);
+  max-width: 96vw;
+  max-height: 95dvh;
+  text-align: center;
+  padding: 36px;
+  background:
+    radial-gradient(ellipse at top, #3a3935a1, transparent 60%),
+    linear-gradient(#11151dd9, #090d13fa),
+    var(--slate) center / cover;
+}
+#panel:has(#seals) h2 {
+  margin: 0 32px 24px;
+  color: #fff0ce;
+  font-size: 32px;
+}
+#seals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+#panel #seals button {
+  position: relative;
+  margin: 0;
+  gap: 7px;
+  grid-template-rows: auto auto auto 1fr;
+  align-items: start;
+  padding: 16px 8px;
+  background:
+    radial-gradient(
+      ellipse at 50% 30%,
+      color-mix(in srgb, var(--gem) 18%, transparent),
+      transparent 60%
+    ),
+    linear-gradient(#141c26, #0a0b11);
+  box-shadow:
+    inset 0 0 0 3px #100e13,
+    inset 0 0 0 4px #b1925838;
+}
+#panel #seals button:disabled {
+  opacity: 1;
+}
+#seals svg {
+  width: min(90%, 168px);
+  color: var(--gem);
+  transition: transform 0.25s ease-out;
+}
+#seals .jewel {
+  filter: drop-shadow(0 0 7px currentColor);
+}
+#seals strong {
+  color: var(--gem);
+  font: 24px Cinzel;
+  letter-spacing: 0.05em;
+}
+#seals em {
+  font: 16px/1.2 Garamond;
+  color: #c9c4ba;
+  max-width: 19ch;
+}
+#panel #seals button:is(.active, [aria-pressed='true'], :hover:not(:disabled)) {
+  border-color: var(--gem);
+  box-shadow: inset 0 0 24px color-mix(in srgb, var(--gem) 19%, transparent);
+}
+#panel #seals button[aria-pressed='true']::before,
+#panel #seals button.active::before {
+  position: absolute;
+  content: '◆';
+  color: var(--gem);
+  top: 2px;
+  right: 8px;
+}
+#panel #seals button[aria-pressed='true']::before {
+  content: '✓';
+}
+#attune.gold {
+  width: min(100%, 335px);
+  font: 17px Cinzel;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #panel #seals button:is([aria-pressed='true'], :hover:not(:disabled)) svg {
+    transform: scale(1.075);
+  }
+}
+@media (max-width: 680px) {
+  #panel:has(#seals) {
+    padding: 22px 14px 15px;
+  }
+  #panel:has(#seals) h2 {
+    font-size: 22px;
+    margin-bottom: 18px;
+  }
+  #seals {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  #panel #seals button {
+    text-align: left;
+    grid-template-columns: min(22vw, 84px) auto;
+    grid-template-rows: auto auto auto;
+    justify-items: start;
+    gap: 0 10px;
+    font-size: 16px;
+    padding: 8px 13px 8px 6px;
+  }
+  #seals svg {
+    grid-row: span 3;
+    width: 100%;
+    align-self: center;
+  }
+  #seals strong {
+    font-size: 18px;
+  }
+  #seals em {
+    max-width: none;
+    font-size: 14px;
+  }
+  #panel:has(#seals) p {
+    font-size: 16px;
+    margin: 10px auto;
+  }
+}
+
+@media (max-height: 620px) {
+  #panel:has(#seals) {
+    padding: 18px 13px 12px;
+  }
+  #panel:has(#seals) h2 {
+    font-size: 22px;
+    margin-bottom: 17px;
+  }
+  #seals svg {
+    max-width: 130px;
+  }
+  #panel #seals button {
+    padding-block: 6px;
+  }
+  #panel:has(#seals) p {
+    margin: 9px auto;
+  }
+  #panel #attune {
+    min-height: 46px;
+  }
+}
