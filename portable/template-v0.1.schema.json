@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agenturers portable recipe v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "templateId", "name", "summary", "instructions", "examples", "capabilities", "provenance"],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,79}$"},
+    "shortText": {"type": "string", "minLength": 1, "maxLength": 128}
+  },
+  "properties": {
+    "schemaVersion": {"const": "0.1"},
+    "templateId": {"$ref": "#/$defs/id"},
+    "revision": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "name": {"$ref": "#/$defs/shortText"},
+    "summary": {"type": "string", "minLength": 1, "maxLength": 1024},
+    "instructions": {"type": "string", "minLength": 1, "maxLength": 32768},
+    "examples": {
+      "type": "array", "maxItems": 16,
+      "items": {"type": "string", "minLength": 1, "maxLength": 2048}
+    },
+    "capabilities": {
+      "type": "array", "maxItems": 16,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "required"],
+        "properties": {"id": {"$ref": "#/$defs/id"}, "required": {"type": "boolean"}}
+      }
+    },
+    "provenance": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"author": {"$ref": "#/$defs/shortText"}, "license": {"$ref": "#/$defs/shortText"}}
+    },
+    "primaryClass": {"enum": ["Offense", "Defense", "Utility"]}
+  }
+}
