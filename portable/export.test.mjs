@@ -31,3 +31,13 @@ test('required capability blocks lossy Skill export and flagged input blocks all
   assert.match(output.skill.reason, /required capability/i)
   await assert.rejects(exportRecipe({...raw, instructions:'password=synthetic-only'}), {code:'sensitive-content'})
 })
+
+test('Skill frontmatter escapes Unicode noncharacters in YAML scalars', async () => {
+  const recipe = {...raw, summary:'Notes\uFFFEhere', provenance:{author:'A\uFFFFZ'}}
+  const {skill} = await exportRecipe((await preview(recipe)).recipe)
+  assert.ok(skill.text.includes('Notes\\ufffehere'))
+  assert.ok(skill.text.includes('A\\uffffZ'))
+  const restored = (await previewTemplate({format:'skill',text:skill.text})).recipe
+  assert.equal(restored.summary, recipe.summary)
+  assert.deepEqual(restored.provenance, recipe.provenance)
+})
