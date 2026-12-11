@@ -1,3 +1,5 @@
+import {clearPractice, selectPracticeCard} from './practice.mjs'
+import {describeMove} from './board.mjs'
 import { maxSourceBytes, previewTemplate } from './portable/index.mjs'
 
 const byId = id => document.getElementById(id)
@@ -21,6 +23,7 @@ export function getApprovedCard() {
 }
 
 function invalidate() {
+  clearPractice()
   approvedCard = null
   generation++
   current = undefined
@@ -44,7 +47,7 @@ function show(result) {
   byId('manifest').textContent = JSON.stringify(recipe, null, 2)
   byId('card-name').textContent = card.name
   byId('class').textContent = card.primaryClass + ' · Common. ' + card.classReason
-  byId('move').textContent = 'Signature move · ' + card.move
+  byId('move').textContent = 'Signature move · ' + card.move + ' · ' + describeMove(card.move)
   byId('stats').textContent = Object.entries(card.stats).map(([key,value]) => key + ' ' + value).join(' · ')
   byId('kept').textContent = receipt.kept.join(', ')
   const describe = ids => ids.map(id => {
@@ -118,6 +121,7 @@ for (const id of ['name', 'summary', 'role']) byId(id).oninput = correct
 byId('approve').onclick = () => {
   if (!current) return
   approvedCard = current.card
+  selectPracticeCard(getApprovedCard())
   byId('approve').disabled = true
   say('Approved privately for this page visit. No tools connected.')
 }

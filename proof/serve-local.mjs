@@ -10,6 +10,7 @@ if (!Number.isInteger(port)||port<1024||port>65535) throw new Error('invalid por
 const bind='127.0.0.1';
 const root=new URL('../client/',import.meta.url);
 const duelRoot=new URL('../duel-client/',import.meta.url);
+const encounterModules = new Set(['/hollow-v1/fight.mjs', '/hollow-v1/modules/enhancements.mjs']);
 const state=process.env.AGENTURERS_DATA;
 if (!state) throw new Error('set AGENTURERS_DATA to a private, local state path');
 const app=localStack(state);
@@ -35,7 +36,9 @@ const server=createServer(async(req,res)=>{
       const duel=path.startsWith('/duel/');
       const name=path==='/'||path==='/duel/'?'index.html':path.slice(duel?6:1);
       try {
-        const bytes=readFileSync(new URL(name,duel?duelRoot:root));
+        const source = encounterModules.has(path) ? new URL('../match-server/'+name,import.meta.url) :
+          new URL(name,duel?duelRoot:root);
+        const bytes=readFileSync(source);
         res.writeHead(200,{'Content-Type':staticTypes[extname(name)],'cache-control':'no-store','x-content-type-options':'nosniff'}).end(bytes);
         return;
       } catch(e) { if(e.code!=='ENOENT')throw e; }

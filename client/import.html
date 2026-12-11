@@ -41,6 +41,13 @@
     </section>
   </div>
   <button id="approve" disabled>Approve privately</button>
+  <button id="play" hidden>Try this card</button>
+  <section id="practice" hidden>
+    <h2>Hollow Meridian practice</h2>
+    <p>Play up to two different cards each turn. Reduce the boss to 0 before your party falls.</p>
+    <p id="meters"></p><div id="cards"></div>
+    <button id="end">End turn</button><p id="result" role="log"></p>
+  </section>
   <p id="status" role="status">Approval lasts for this page visit.</p>
 </main>
 <script type="module" src="./import.mjs"></script>
