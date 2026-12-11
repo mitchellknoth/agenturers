@@ -253,8 +253,14 @@ export function stage(canvas, labels, onPoint) {
       const moving = !preview && dist > 0.02
       let distance = 0
       if (moving) {
-        const progress = reduced || dist > 22 ? 1 : Math.min(1, (dt * 3.25) / dist)
-        distance = dist > 22 ? 0 : dist * progress
+        // Hunt snapshots can advance five units every 350 ms. Keep a catch-up
+        // stride through arrival so the final few units do not accumulate lag.
+        if (a === player && dist >= 4) a.hunting = true
+        const speed = a.hunting ? 16 : 3.25
+        const snap = reduced || (a !== player && dist > 22)
+        const progress = snap ? 1 : Math.min(1, (dt * speed) / dist)
+        if (progress === 1) a.hunting = false
+        distance = snap ? 0 : dist * progress
         p.x += dx * progress
         p.z += dz * progress
         if (!d.kind && dist > 0.25 && !(a.busyUntil > playbackTime)) {

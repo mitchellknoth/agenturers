@@ -71,8 +71,12 @@ export function createActor(kind, alias) {
     age += dt
     moveTime = Math.max(0, moveTime - dt)
     stride = T.MathUtils.damp(stride, (moving || moveTime > 0) && death < 0 ? 1 : 0, 9, dt)
+    const sprint = distance > 0 && dt > 0 ? T.MathUtils.smoothstep(distance / dt, 3.25, 12) : 0
+    const stepReach = 0.32 + 0.1 * sprint
     // During stance the supporting foot travels 0.64 local units per half cycle.
-    gait += Number.isFinite(distance) ? (Math.PI * distance) / (0.64 * rig.scale.x) : dt * 15.95 * stride
+    gait += Number.isFinite(distance)
+      ? Math.min((Math.PI * distance) / (2 * stepReach * rig.scale.x), 21 * dt)
+      : dt * 15.95 * stride
     hurt += dt
     level += dt
     elapsed += dt
@@ -110,7 +114,7 @@ export function createActor(kind, alias) {
     body.position.y += 0.68 * easeFall
     chest.position.z = (style === 'sweep' || style === 'rend' ? 0.19 * cut - 0.1 * wind : 0) - 0.1 * recoil
     chest.rotation.set(
-      0.024 * breathe + 0.16 * rest,
+      0.024 * breathe + 0.16 * rest + 0.17 * sprint,
       0.1 * step * stride + 0.62 * wind - 0.78 * cut,
       0.045 * step * stride,
     )
@@ -138,8 +142,8 @@ export function createActor(kind, alias) {
       body.position.y = -crouch + 0.022 * Math.abs(Math.cos(gait)) * stride
       for (let i = 0; i < 2; i++) {
         const phase = gait + i * Math.PI
-        const reach = (2 / Math.PI) * Math.asin(Math.sin(phase)) * 0.32 * stride
-        const lift = Math.max(0, Math.cos(phase)) ** 2 * 0.15 * stride
+        const reach = (2 / Math.PI) * Math.asin(Math.sin(phase)) * stepReach * stride
+        const lift = Math.max(0, Math.cos(phase)) ** 2 * (0.15 + 0.055 * sprint) * stride
         const down = 0.99 + body.position.y - 0.115 - lift
         const bend = Math.acos(
           clamp((down * down + reach * reach - 0.45 ** 2 - 0.438 ** 2) / (2 * 0.45 * 0.438), -1, 1),
