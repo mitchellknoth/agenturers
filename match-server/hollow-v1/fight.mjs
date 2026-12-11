@@ -17,8 +17,8 @@ export function apply(s,a,loadout={mode:'casual'},partyCopies={}) {
  const damage=3+(s.mark?4:0)+bonus.damage
  return {...next,boss:Math.max(0,s.boss-damage),mark:0,message:'Wick Pierce dealt '+damage+' damage.'}
 }
-export function replay(actions,loadout){
+export function replay(actions,loadout,partyCopies={}){
  let s=startFight()
- for(const a of actions){const n=apply(s,a,loadout);if(n===s)throw Error('Illegal action in replay');s=n}
+ for(const a of actions){const n=apply(s,a,loadout,partyCopies);if(n===s)throw Error('Illegal action in replay');s=n}
  return s
 }
