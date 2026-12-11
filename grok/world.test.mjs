@@ -140,7 +140,10 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   const target = { target: hunt.id }
   async function approach(token) {
     let state = await look(token)
-    for (let i = 0; i < 8 && !state.enemies.some((e) => e.id === hunt.id && e.inRange); i++)
+    // Stay in reach for the guardian's full one-unit orbit while the ally acts.
+    const withinReach = () =>
+      Math.hypot(state.self.x - hunt.x, state.self.z - hunt.z) + 1 <= state.tactics.reach
+    for (let i = 0; i < 8 && !withinReach(); i++)
       state = await act(token, state, 'move', { x: hunt.x, z: hunt.z })
     assert.ok(state.enemies.some((e) => e.id === hunt.id && e.inRange))
     return state

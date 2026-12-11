@@ -11,6 +11,10 @@ const counters = {
   wraith: ['Spectral Cut', 'Soul Rend'],
   golem: ['Stone Fist', 'Faultbreaker']
 }
+// Every PvE event has one hero, including retaliations where the enemy acts.
+// Use the existing columns so older rooms need only an index, not a backfill.
+const eventHero = "CASE WHEN substr(actor,1,2)='p-' THEN actor ELSE target END"
+const historySize = 24
 const enemyQuery =
   'SELECT enemies.*, COALESCE(elite_counters.phase,0) AS phase FROM enemies LEFT JOIN elite_counters ON elite_counters.enemy=enemies.id'
 const coord = z.number().min(-100).max(100)
@@ -103,6 +107,7 @@ export class WorldRoom {
       CREATE TABLE IF NOT EXISTS hits(enemy TEXT,player TEXT,time INTEGER,PRIMARY KEY(enemy,player));
       CREATE TABLE IF NOT EXISTS receipts(player TEXT,rev INTEGER,body TEXT,PRIMARY KEY(player,rev));
       CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,actor TEXT,target TEXT,action TEXT,amount INTEGER,x REAL,z REAL);
+      CREATE INDEX IF NOT EXISTS hero_history ON events(${eventHero},id DESC);
       CREATE TABLE IF NOT EXISTS population(n INTEGER, nextSlot INTEGER);
     `)
     if (!this.first('SELECT n FROM population'))
@@ -245,10 +250,29 @@ export class WorldRoom {
           forecast: enemy.hp ? forecast(self, enemy, row.phase) : null
         })
     }
-    const ids = new Set([id, ...players.map((p) => p.id), ...enemies.map((e) => e.id)])
-    const events = this.rows('SELECT * FROM events ORDER BY id DESC LIMIT 64')
-      .filter((e) => ids.has(e.actor) && ids.has(e.target))
-      .reverse()
+    const local = [id, ...players.map((p) => p.id)]
+    // Old rooms can still hold 128 events for one player until their next
+    // turn. Cap each history on read too. The other participant in a PvE
+    // exchange must be the hero itself or a currently visible enemy.
+    const visible = enemies.map((e) => e.id)
+    const events = this.rows(
+      `WITH history AS (
+         SELECT *, ${eventHero} AS hero,
+               row_number() OVER (PARTITION BY ${eventHero} ORDER BY id DESC) AS position
+         FROM events INDEXED BY hero_history
+         WHERE ${eventHero} IN (${local.map(() => '?').join(',')})
+       )
+       SELECT id,actor,target,action,amount,x,z FROM history
+       WHERE position <= ? AND (actor=target OR
+         (CASE WHEN actor=hero THEN target ELSE actor END) IN (${visible.map(() => '?').join(',')}))
+       ORDER BY (hero=?) DESC, id DESC LIMIT 64`,
+      ...local,
+      historySize,
+      ...visible,
+      id
+    )
+      // Restore chronological order for the client's high-water mark.
+      .sort((a, b) => a.id - b.id)
       .map((e) => ({ ...e, id: String(e.id) }))
     const earned = new Set(
       this.rows('SELECT enemy FROM trophies WHERE player=?', id).map((t) => t.enemy)
@@ -285,7 +309,13 @@ export class WorldRoom {
       x,
       z
     )
-    this.sql.exec('DELETE FROM events WHERE id <= (SELECT MAX(id)-128 FROM events)')
+    const hero = actor.startsWith('p-') ? actor : target
+    this.sql.exec(
+      `DELETE FROM events WHERE id IN (
+         SELECT id FROM events WHERE ${eventHero}=? ORDER BY id DESC LIMIT -1 OFFSET ?)`,
+      hero,
+      historySize
+    )
   }
   act(p, a, now) {
     const key = JSON.stringify([a.action, a.x, a.z, a.target])

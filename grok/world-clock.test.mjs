@@ -240,3 +240,141 @@ for (const role of ['warden', 'seer', 'ranger']) {
     assert.equal(state.enemies.find((e) => e.id === hunt.id).forecast.charged, false)
   })
 }
+
+test('a watcher keeps both sides of a fight across a busy world poll and a room restart', async (t) => {
+  const { db, invoke, reopen } = clockWorld(t)
+  const heroes = []
+  // Place 32 heroes per region without changing the real admission rate.
+  for (let i = 0; i < 256; i++) {
+    t.mock.timers.tick(10001)
+    const res = await invoke('join', { name: 'Scout ' + i, role: 'warden' })
+    assert.equal(res.status, 201)
+    const { self, token } = await res.json()
+    heroes.push({ id: self.id, token, hunt: hunts[i % 8] })
+  }
+  const place = db.prepare('UPDATE players SET x=?,z=?,cx=?,cz=?,seen=? WHERE id=?')
+  for (const {
+    id,
+    hunt: { x, z }
+  } of heroes) {
+    place.run(x, z + 6, Math.floor((x + 100) / 25), Math.floor((z + 106) / 25), Date.now(), id)
+  }
+  const participants = heroes.slice(0, 48)
+  for (const { id, token, hunt } of participants) {
+    const res = await invoke('act', { action: 'strike', rev: 0, target: hunt.id }, token)
+    assert.equal(res.status, 200)
+    const state = await res.json()
+    assert.equal(state.players.length, 31)
+    assert.ok(state.events.some((e) => e.actor === id && e.target === hunt.id))
+  }
+  // Other regions keep moving long enough to displace the old global history.
+  for (const { token } of heroes.slice(48)) {
+    assert.equal((await invoke('act', { action: 'guard', rev: 0 }, token)).status, 200)
+  }
+  t.mock.timers.tick(2200)
+  reopen()
+  let pairs = 0
+  for (const { id, hunt } of participants) {
+    const { self, enemies, events, players } = await (await invoke('watch', { id })).json()
+    assert.equal(self.rev, 1)
+    assert.equal(enemies.find((e) => e.id === hunt.id).hp, 40 * hunt.level - 6 * 12)
+    const entities = new Set([id, ...players.map((p) => p.id), ...enemies.map((e) => e.id)])
+    assert.ok(
+      events.length <= 64 && events.every((e) => entities.has(e.actor) && entities.has(e.target))
+    )
+    assert.ok(events.every((e, i) => !i || Number(e.id) > Number(events[i - 1].id)))
+    if (
+      events.some((e) => e.actor === id && e.target === hunt.id) &&
+      events.some((e) => e.actor === hunt.id && e.target === id)
+    )
+      pairs++
+  }
+  assert.equal(pairs, participants.length)
+})
+
+test('retain a bounded hero history even when nearby actions fill the entire feed', async (t) => {
+  const { invoke, db, reopen } = clockWorld(t)
+  const join = async () => await (await invoke('join', { name: 'Marshal', role: 'warden' })).json()
+  const watched = await join()
+  await invoke('act', { action: 'strike', rev: 0, target: 'e-0' }, watched.token)
+  // Reopen with a populated pre-index table to cover the upgrade path.
+  db.exec('DROP INDEX hero_history')
+  reopen()
+  const others = await Promise.all([join(), join(), join()])
+  for (let rev = 0; rev < 30; rev++) {
+    t.mock.timers.tick(301)
+    for (const p of others) {
+      const response = await invoke('act', { action: 'guard', rev }, p.token)
+      assert.equal(response.status, 200)
+    }
+  }
+  const { events } = await (await invoke('watch', { id: watched.self.id })).json()
+  assert.equal(events.length, 64)
+  assert.deepEqual(
+    events.slice(0, 2).map((e) => [e.actor, e.target]),
+    [
+      [watched.self.id, 'e-0'],
+      ['e-0', watched.self.id]
+    ]
+  )
+  assert.deepEqual(
+    events.slice(2).map((e) => Number(e.id)),
+    Array.from({ length: 62 }, (_, i) => i + 31)
+  )
+  assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, 74)
+  const duplicate = await (
+    await invoke('act', { action: 'strike', rev: 0, target: 'e-0' }, watched.token)
+  ).json()
+  assert.deepEqual(duplicate.events, events)
+})
+
+test('a veteran sees recent nearby combat on upgrade before taking a new turn', async (t) => {
+  const { db, invoke, reopen } = clockWorld(t)
+  const join = async () => (await invoke('join', { name: 'Echo', role: 'warden' })).json()
+  const veteran = await join()
+  const ally = await join()
+  const id = veteran.self.id
+  db.exec('DROP INDEX hero_history')
+  const guard = db.prepare(
+    "INSERT INTO events(actor,target,action,amount,x,z) VALUES(?,?,'guard',0,0,0)"
+  )
+  for (let i = 0; i < 80; i++) guard.run(id, id)
+  reopen()
+  assert.equal(
+    (await invoke('act', { action: 'strike', rev: 0, target: 'e-0' }, ally.token)).status,
+    200
+  )
+  const { events } = await (await invoke('watch', { id })).json()
+  assert.equal(events.length, 26)
+  assert.equal(events[0].id, '57')
+  assert.deepEqual(
+    events.slice(-2).map((e) => [e.actor, e.target]),
+    [
+      [ally.self.id, 'e-0'],
+      ['e-0', ally.self.id]
+    ]
+  )
+})
+
+test('offscreen fights cannot crowd visible actions out of the feed', async (t) => {
+  const { db, invoke } = clockWorld(t)
+  const join = async () => (await invoke('join', { name: 'Echo', role: 'warden' })).json()
+  const watcher = await join()
+  const ally = await join()
+  assert.equal((await invoke('act', { action: 'guard', rev: 0 }, ally.token)).status, 200)
+  const hit = db.prepare(
+    "INSERT INTO events(actor,target,action,amount,x,z) VALUES(?,?,'strike',1,-80,-80)"
+  )
+  for (let i = 0; i < 3; i++) {
+    const hero = await join()
+    for (let j = 0; j < 11; j++) {
+      hit.run(hero.self.id, 'e-3')
+      hit.run('e-3', hero.self.id)
+    }
+  }
+  const { events } = await (await invoke('watch', { id: watcher.self.id })).json()
+  assert.deepEqual(
+    events.map((e) => [e.actor, e.action]),
+    [[ally.self.id, 'guard']]
+  )
+})
