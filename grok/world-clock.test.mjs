@@ -327,3 +327,54 @@ test('retain a bounded hero history even when nearby actions fill the entire fee
   ).json()
   assert.deepEqual(duplicate.events, events)
 })
+
+test('a veteran sees recent nearby combat on upgrade before taking a new turn', async (t) => {
+  const { db, invoke, reopen } = clockWorld(t)
+  const join = async () => (await invoke('join', { name: 'Echo', role: 'warden' })).json()
+  const veteran = await join()
+  const ally = await join()
+  const id = veteran.self.id
+  db.exec('DROP INDEX hero_history')
+  const guard = db.prepare(
+    "INSERT INTO events(actor,target,action,amount,x,z) VALUES(?,?,'guard',0,0,0)"
+  )
+  for (let i = 0; i < 80; i++) guard.run(id, id)
+  reopen()
+  assert.equal(
+    (await invoke('act', { action: 'strike', rev: 0, target: 'e-0' }, ally.token)).status,
+    200
+  )
+  const { events } = await (await invoke('watch', { id })).json()
+  assert.equal(events.length, 26)
+  assert.equal(events[0].id, '57')
+  assert.deepEqual(
+    events.slice(-2).map((e) => [e.actor, e.target]),
+    [
+      [ally.self.id, 'e-0'],
+      ['e-0', ally.self.id]
+    ]
+  )
+})
+
+test('offscreen fights cannot crowd visible actions out of the feed', async (t) => {
+  const { db, invoke } = clockWorld(t)
+  const join = async () => (await invoke('join', { name: 'Echo', role: 'warden' })).json()
+  const watcher = await join()
+  const ally = await join()
+  assert.equal((await invoke('act', { action: 'guard', rev: 0 }, ally.token)).status, 200)
+  const hit = db.prepare(
+    "INSERT INTO events(actor,target,action,amount,x,z) VALUES(?,?,'strike',1,-80,-80)"
+  )
+  for (let i = 0; i < 3; i++) {
+    const hero = await join()
+    for (let j = 0; j < 11; j++) {
+      hit.run(hero.self.id, 'e-3')
+      hit.run('e-3', hero.self.id)
+    }
+  }
+  const { events } = await (await invoke('watch', { id: watcher.self.id })).json()
+  assert.deepEqual(
+    events.map((e) => [e.actor, e.action]),
+    [[ally.self.id, 'guard']]
+  )
+})

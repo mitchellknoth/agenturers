@@ -251,17 +251,27 @@ export class WorldRoom {
         })
     }
     const local = [id, ...players.map((p) => p.id)]
-    const ids = new Set([...local, ...enemies.map((e) => e.id)])
-    // Reserve space for the watched hero before filling the rest with nearby
-    // events. Restore chronological order for the client's high-water mark.
+    // Old rooms can still hold 128 events for one player until their next
+    // turn. Cap each history on read too. The other participant in a PvE
+    // exchange must be the hero itself or a currently visible enemy.
+    const visible = enemies.map((e) => e.id)
     const events = this.rows(
-      `SELECT * FROM events INDEXED BY hero_history
-       WHERE ${eventHero} IN (${local.map(() => '?').join(',')})
-       ORDER BY (${eventHero}=?) DESC, id DESC LIMIT 64`,
+      `WITH history AS (
+         SELECT *, ${eventHero} AS hero,
+               row_number() OVER (PARTITION BY ${eventHero} ORDER BY id DESC) AS position
+         FROM events INDEXED BY hero_history
+         WHERE ${eventHero} IN (${local.map(() => '?').join(',')})
+       )
+       SELECT id,actor,target,action,amount,x,z FROM history
+       WHERE position <= ? AND (actor=target OR
+         (CASE WHEN actor=hero THEN target ELSE actor END) IN (${visible.map(() => '?').join(',')}))
+       ORDER BY (hero=?) DESC, id DESC LIMIT 64`,
       ...local,
+      historySize,
+      ...visible,
       id
     )
-      .filter((e) => ids.has(e.actor) && ids.has(e.target))
+      // Restore chronological order for the client's high-water mark.
       .sort((a, b) => a.id - b.id)
       .map((e) => ({ ...e, id: String(e.id) }))
     const earned = new Set(
