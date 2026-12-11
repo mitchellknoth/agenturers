@@ -41,7 +41,9 @@ for (const [role, aliases] of Object.entries(roster)) {
     assert.equal(released, 0)
     twin.play('strike')
     twin.update(0.25, true)
-    assert.ok(twin.root.getObjectByName('slash').visible)
+    assert.ok(
+      twin.root.getObjectByName(role === 'ranger' ? 'nock' : role === 'seer' ? 'seal' : 'slash').visible,
+    )
     twin.dispose()
     assert.equal(released, 1)
   }

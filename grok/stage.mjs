@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { technique, timing } from './actors/combat.mjs'
+import { strikeEffects } from './actors/strikes.mjs'
 import { contact } from './ornaments.mjs'
 import { createActor } from './actors.mjs'
 import { landscape, elevation } from './land.mjs'
@@ -14,7 +16,9 @@ export function stage(canvas, labels, onPoint) {
     camera = new T.PerspectiveCamera(45, 1, 0.08, 300)
   const land = landscape(scene),
     actors = new Map(),
-    bursts = []
+    fx = strikeEffects(scene),
+    replay = []
+  let beat = 0
   const ring = new T.Mesh(
     new T.RingGeometry(1.1, 1.18, 48),
     new T.MeshBasicMaterial({ color: 0xff6338, side: T.DoubleSide }),
@@ -29,6 +33,10 @@ export function stage(canvas, labels, onPoint) {
   const invalidate = () => {
     dirty = true
   }
+  motion.addEventListener('change', () => {
+    if (motion.matches) for (const actor of actors.values()) actor.update(3, false)
+    invalidate()
+  })
   document.fonts.ready.then(invalidate)
   T.DefaultLoadingManager.onLoad = invalidate
   let preview = true,
@@ -82,6 +90,9 @@ export function stage(canvas, labels, onPoint) {
   function roster(role, name) {
     dirty = true
     for (const id of actors.keys()) remove(id)
+    fx.clear()
+    replay.length = 0
+    beat = 0
     preview = true
     hero = 'main'
     turn = 0
@@ -122,7 +133,7 @@ export function stage(canvas, labels, onPoint) {
       const a = entity(d)
       if (!d.hp && !a.dead) {
         a.dead = true
-        a.dieAt = performance.now() + (events.length ? 510 : 0)
+        a.dying = true
       }
       if (d.kind && !a.faced) a.root.rotation.y = Math.atan2(s.self.x - d.x, s.self.z - d.z)
       if (!a.faced && d.id === hero) {
@@ -130,56 +141,46 @@ export function stage(canvas, labels, onPoint) {
         a.faced = true
       }
     }
-    let delay = 0
     for (const e of events.slice(-12)) {
       const a = actors.get(e.actor),
         b = actors.get(e.target)
       if (!a || !b || e.action === 'move') continue
-      const act = () => {
-        if (actors.get(e.actor) !== a || actors.get(e.target) !== b) return
-        if (a !== b && ['mark', 'strike'].includes(e.action)) {
-          const diff = b.root.position.clone().sub(a.root.position)
-          a.root.rotation.y = Math.atan2(diff.x, diff.z)
-          a.faced = true
-          if (!motion.matches) bolt(a, b, e)
-          else b.play('hit')
-        }
-        a.play(e.action)
-      }
-      if (delay) setTimeout(act, delay)
-      else act()
-      if (e.action === 'strike' || e.action === 'mark') delay += 305
+      if (replay.length >= 12) replay.shift()
+      replay.push({ a, b, e })
     }
   }
-  function bolt(a, b, e) {
-    const c = e.action === 'mark' ? 0xdf71ff : a.data.kind ? 0xff401a : 0xffc354
-    const mesh = new T.Mesh(new T.OctahedronGeometry(0.17), new T.MeshBasicMaterial({ color: c }))
-    const sparks = new T.BufferGeometry()
-    const velocity = [],
-      points = new Float32Array(102)
-    for (let i = 0; i < points.length; i += 3) {
-      velocity.push((Math.random() - 0.5) * 7, Math.random() * 6 - 1, (Math.random() - 0.5) * 7)
+  const valid = (a) => actors.get(a.data.id) === a
+  function showDamage(pos, amount, reduced) {
+    const [x, y, out] = project(pos)
+    if (out || preview) return
+    const tag = document.createElement('b')
+    tag.textContent = '−' + amount
+    tag.style.cssText = 'left:' + x + 'px;top:' + y + 'px'
+    if (reduced) tag.style.animation = 'none'
+    labels.append(tag)
+    setTimeout(() => tag.remove(), 750)
+  }
+  function replayEvents(dt, reduced) {
+    beat = reduced ? 0 : Math.max(0, beat - dt)
+    while (replay.length && !beat) {
+      const { a, b, e } = replay.shift()
+      if (!valid(a) || !valid(b)) continue
+      const kind = a.data.kind || a.data.role
+      const style = a !== b && technique(kind, e.action)
+      if (style) {
+        const diff = b.root.position.clone().sub(a.root.position)
+        a.root.rotation.y = Math.atan2(diff.x, diff.z)
+        a.faced = true
+        if (reduced) {
+          showDamage(b.root.position.clone().add(V(0, 1.2, 0)), e.amount, true)
+        } else {
+          const profile = timing(style)
+          beat = profile.windup + profile.travel + 0.035
+          fx.start(a, b, style, e.amount)
+        }
+      }
+      if (!reduced) a.play(e.action)
     }
-    sparks.setAttribute('position', new T.BufferAttribute(points, 3))
-    const trail = new T.Points(
-      sparks,
-      new T.PointsMaterial({
-        color: c,
-        transparent: true,
-        depthWrite: false,
-        size: 0.098,
-        blending: T.AdditiveBlending,
-      }),
-    )
-    scene.add(trail)
-    mesh.scale.z = 3
-    const from = a.root.position.clone().add(V(0, 1.42, 0)),
-      to = b.root.position.clone().add(V(0, 1.12, 0))
-    mesh.position.copy(from)
-    mesh.lookAt(to)
-    scene.add(mesh)
-    trail.position.copy(from)
-    bursts.push({ mesh, trail, velocity, points, from, to, t: -0.15, b, c, amount: e.amount })
   }
   const center = V()
   function project(pos) {
@@ -200,6 +201,12 @@ export function stage(canvas, labels, onPoint) {
     const player = actors.get(hero)
     if (!player) return
     const reduced = motion.matches
+    if (reduced) {
+      fx.clear()
+      shake = 0
+      light.intensity = 0
+    }
+    replayEvents(dt, reduced)
     for (const a of actors.values()) {
       const p = a.root.position,
         d = a.data
@@ -207,8 +214,10 @@ export function stage(canvas, labels, onPoint) {
         dz = d.z - p.z,
         dist = Math.hypot(dx, dz)
       const moving = !preview && dist > 0.02
+      let distance = 0
       if (moving) {
-        const progress = reduced || dist > 22 ? 1 : Math.min(1, (dt * 10) / dist)
+        const progress = reduced || dist > 22 ? 1 : Math.min(1, (dt * 3.25) / dist)
+        distance = dist > 22 ? 0 : dist * progress
         p.x += dx * progress
         p.z += dz * progress
         if (!d.kind && dist > 0.25) {
@@ -218,14 +227,14 @@ export function stage(canvas, labels, onPoint) {
       }
       p.y = preview ? 0.1 : elevation(p.x, p.z)
       a.shade.position.set(p.x, p.y + 0.01, p.z)
-      if (a.dead && now >= a.dieAt) {
+      if (a.dying && !fx.pending(a) && !replay.some((v) => v.a === a || v.b === a)) {
         a.play('die')
-        a.dieAt = Infinity
+        a.dying = false
         a.shade.visible = false
       }
       if (a === player || p.distanceToSquared(player.root.position) < 1156 || preview) {
         a.root.visible = true
-        a.update(reduced ? 0 : dt, moving)
+        a.update(reduced ? 0 : dt, moving, reduced ? 0 : distance)
       } else a.root.visible = false
       if (reduced && a.dead) a.root.visible = false
     }
@@ -252,10 +261,7 @@ export function stage(canvas, labels, onPoint) {
         center.y + zoom * Math.sin(pitch),
         center.z + r * Math.cos(yaw),
       )
-      camera.position.y = Math.max(
-        camera.position.y,
-        elevation(camera.position.x, camera.position.z) + 0.9,
-      )
+      camera.position.y = Math.max(camera.position.y, elevation(camera.position.x, camera.position.z) + 0.9)
       if (shake > 0.001) camera.position.x += Math.sin(now * 0.07) * shake
       camera.lookAt(center)
       if (actors.has(target)) ring.position.copy(actors.get(target).root.position).y += 0.09
@@ -264,63 +270,24 @@ export function stage(canvas, labels, onPoint) {
     camera.updateMatrixWorld()
     shake = damp(shake, 0, 12, dt)
     light.intensity = damp(light.intensity, 0, 10, dt)
-    for (let i = bursts.length - 1; i >= 0; i--) {
-      const v = bursts[i]
-      v.t += dt
-      v.mesh.visible = v.t > 0
-      v.mesh.position.lerpVectors(v.from, v.to, clamp(v.t / 0.28, 0, 1))
-      v.trail.visible = v.t > 0
-      v.trail.position.copy(v.mesh.position)
-      const age = Math.max(0, v.t - 0.28)
-      for (let j = 0; j < v.points.length; j += 3) {
-        if (v.t < 0.28) {
-          const lag = (j / 103) * Math.min(0.68, Math.max(0, v.t / 0.28))
-          for (let k = 0; k < 3; k++)
-            v.points[j + k] =
-              (v.from.getComponent(k) - v.to.getComponent(k)) * lag + v.velocity[j + k] * 0.034
-        } else {
-          v.points[j] = v.velocity[j] * age
-          v.points[j + 1] = v.velocity[j + 1] * age - 6 * age * age
-          v.points[j + 2] = v.velocity[j + 2] * age
-        }
-      }
-      v.trail.geometry.attributes.position.needsUpdate = true
-      v.trail.material.opacity = Math.max(0, 1 - age * 1.8)
-      if (v.t < 0.28) continue
-      if (v.impact) {
-        if (age > 0.6) {
-          scene.remove(v.trail)
-          v.trail.geometry.dispose()
-          v.trail.material.dispose()
-          bursts.splice(i, 1)
-        }
-        continue
-      }
-      v.impact = true
-      v.b.play('hit')
-      light.color.setHex(v.c)
-      light.position.copy(v.to)
-      light.intensity = 25
-      shake = 0.1
-      const [x, y, out] = project(v.to)
-      if (!out && !preview) {
-        const tag = document.createElement('b')
-        tag.textContent = '−' + v.amount
-        tag.style.cssText = 'left:' + x + 'px;top:' + y + 'px'
-        labels.append(tag)
-        setTimeout(() => tag.remove(), 950)
-      }
-      scene.remove(v.mesh)
-      v.mesh.geometry.dispose()
-      v.mesh.material.dispose()
-    }
+    fx.update(
+      dt,
+      valid,
+      (b, pos, color, amount) => {
+        b.play('hit')
+        light.color.setHex(color)
+        light.position.copy(pos)
+        light.intensity = 14
+        if (b === player || b.data.id === target) shake = 0.045
+        showDamage(pos, amount, false)
+      },
+      camera,
+    )
     const placed = []
     for (const a of [...actors.values()].sort(
       (a, b) => Number(b.data.id === target) - Number(a.data.id === target),
     )) {
-      const [x, y, out] = project(
-        a.root.position.clone().add(V(0, a.data.kind === 'king' ? 4.6 : 2.65, 0)),
-      )
+      const [x, y, out] = project(a.root.position.clone().add(V(0, a.data.kind === 'king' ? 4.6 : 2.65, 0)))
       a.tag.hidden =
         x < 42 ||
         x > canvas.clientWidth - 42 ||
@@ -338,13 +305,7 @@ export function stage(canvas, labels, onPoint) {
         a.tag.classList.toggle('selected', a.data.id === target)
       }
     }
-    land.update(
-      camera,
-      reduced ? 0 : dt,
-      preview,
-      player.root.position,
-      actors.get(target)?.root.position,
-    )
+    land.update(camera, reduced ? 0 : dt, preview, player.root.position, actors.get(target)?.root.position)
     renderer.render(scene, camera)
   }
   requestAnimationFrame(frame)
