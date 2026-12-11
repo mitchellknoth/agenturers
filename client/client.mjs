@@ -1,3 +1,5 @@
+import {meters, renderParty} from './board.mjs'
+renderParty(document.getElementById('cards'))
 const $ = id => document.getElementById(id)
 const actions = ['mark','guard','strike','end']
 const uuid = /^[a-f0-9-]{36}$/
@@ -74,7 +76,7 @@ function paint(){
   $('start').textContent=terminal?'Start another quest':'Start quest'
   $('cards').hidden=$('end').hidden=!s||terminal
   $('retry').hidden=!ref.pending
-  $('meters').textContent=s?'Turn '+s.turn+' · Boss '+s.boss+'/20 · Party '+s.hp+'/11 · Shield '+s.shield+' · '+(s.mark?'Marked':'Unmarked')+' · Incoming '+[5,7,4][(s.turn-1)%3]:''
+  $('meters').textContent=s?meters(s):''
   $('result').textContent=s?(terminal?(s.boss===0?'Victory. ':'Defeat. '):'')+s.message:''
   for(const a of actions)$(a).disabled=busy||!synced||!!ref.pending||!s||terminal||(a!=='end'&&(s.used.includes(a)||s.used.length>=2||a==='mark'&&s.mark>0))
   for(const id of ['guest','start','refresh','retry'])$(id).disabled=busy
