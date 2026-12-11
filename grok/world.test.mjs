@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, writeFile, readFile, readdir, rm } from 'node:fs/promises'
+import { DatabaseSync } from 'node:sqlite'
+import { hunts, landmarks } from './regions.mjs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -73,6 +75,21 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   assert.equal((await call('view_world', { token })).structuredContent.self.id, self.id)
   const ids = new Set([self.id, ally.self.id, ...won.enemies.map((e) => e.id)])
   assert.ok(won.events.length > 0 && won.events.every((e) => ids.has(e.actor) && ids.has(e.target)))
+  // Reconstruct a pre-hunt SQLite save from this live session. Only the additive
+  // hunt state is removed; credentials, damaged enemies and command receipts persist.
+  await worker.stop()
+  const files = await readdir(worker.stateDirectory, { recursive: true })
+  const save = files.find((f) => f.endsWith('.sqlite') && f.includes('WorldRoom'))
+  assert.ok(save)
+  const db = new DatabaseSync(join(worker.stateDirectory, save))
+  try {
+    db.exec(
+      'DROP TABLE IF EXISTS trophies; DELETE FROM enemies WHERE CAST(substr(id,3) AS INTEGER)>=39'
+    )
+    assert.equal(db.prepare('SELECT count(*) AS n FROM enemies').get().n, 39)
+  } finally {
+    db.close()
+  }
   await worker.restart()
   const replay = await (await post('act', finish, token)).json()
   assert.deepEqual(replay.self, won.self)
@@ -83,4 +100,69 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   await delay(350)
   const moved = await (await post('act', { action: 'move', x: 100, z: 0, rev: 2 }, token)).json()
   assert.equal(moved.self.x, 12)
+  assert.deepEqual(
+    moved.hunts,
+    hunts.map((h) => ({ ...h, earned: false }))
+  )
+  assert.deepEqual(
+    hunts.map((h) => [h.region, h.x, h.z]),
+    landmarks.slice(1)
+  )
+  assert.equal(moved.tactics.reach, 10)
+  assert.equal(moved.tactics.xpToLevel, 25)
+  assert.equal(moved.enemies.find((e) => e.id === 'e-0').hp, 0)
+
+  const sdk = new Client({ name: 'hunt-upgrade-proof', version: '1' })
+  await sdk.connect(new StreamableHTTPClientTransport(new URL('/mcp', worker.origin)))
+  t.after(() => sdk.close())
+  const look = async (token) =>
+    (await sdk.callTool({ name: 'inspect_world', arguments: { token } })).structuredContent
+  async function act(token, state, action, params = {}) {
+    await delay(state.tactics.cooldownMs + 5)
+    const result = await sdk.callTool({
+      name: 'act_in_world',
+      arguments: { token, rev: state.self.rev, action, ...params }
+    })
+    assert.ok(!result.isError, JSON.stringify(result.content))
+    return result.structuredContent
+  }
+  const hunt = moved.hunts[0]
+  const target = { target: hunt.id }
+  async function approach(token) {
+    let state = await look(token)
+    for (let i = 0; i < 8 && !state.enemies.some((e) => e.id === hunt.id && e.inRange); i++)
+      state = await act(token, state, 'move', { x: hunt.x, z: hunt.z })
+    assert.ok(state.enemies.some((e) => e.id === hunt.id && e.inRange))
+    return state
+  }
+  let [hero, partner] = await Promise.all([approach(token), approach(ally.token)])
+  partner = await act(ally.token, partner, 'guard')
+  assert.equal(partner.tactics.guarding, true)
+  partner = await act(ally.token, partner, 'mark', target)
+  assert.equal(partner.tactics.guarding, false)
+  assert.ok(partner.enemies.find((e) => e.id === hunt.id).markedMs > 0)
+  const rested = await act(ally.token, partner, 'rest')
+  assert.equal(rested.self.hp, rested.self.maxHp)
+  let lastRev
+  for (let n = 0; n < 16 && !hero.hunts[0].earned; n++) {
+    lastRev = hero.self.rev
+    hero = await act(token, hero, 'strike', target)
+  }
+  const reward = 25 * hunt.level + hunt.bonusXp
+  assert.equal(hero.self.xp, 25 + reward)
+  assert.equal(hero.hunts[0].earned, true)
+  assert.ok(hero.enemies.find((e) => e.id === hunt.id).respawnMs > 0)
+  await worker.restart()
+  const retry = await (
+    await post('act', { action: 'strike', rev: lastRev, ...target }, token)
+  ).json()
+  assert.deepEqual(retry.self, hero.self)
+  for (const secret of [token, ally.token]) {
+    const observed = await (await post('look', {}, secret)).json()
+    assert.deepEqual(
+      observed.hunts.filter((h) => h.earned).map((h) => h.id),
+      [hunt.id]
+    )
+    assert.equal(observed.self.xp, 25 + reward)
+  }
 })

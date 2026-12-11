@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { hunts } from './regions.mjs'
 
 const roles = {
   warden: { hp: 90, reach: 10, hit: 12 },
@@ -59,6 +60,8 @@ function enemyAt(e, now) {
     x: e.x + Math.cos(phase),
     z: e.z + Math.sin(phase),
     hp: e.until && e.until <= now ? e.maxHp : e.hp,
+    markedMs: Math.max(0, e.marked - now),
+    respawnMs: Math.max(0, e.until - now),
     maxHp: e.maxHp,
     level: e.level
   }
@@ -72,6 +75,7 @@ export class WorldRoom {
       .exec(`CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY, secret TEXT UNIQUE, name TEXT, role TEXT, x REAL,z REAL,cx INTEGER,cz INTEGER,hp INTEGER,maxHp INTEGER,xp INTEGER,level INTEGER,kills INTEGER,rev INTEGER,guard INTEGER DEFAULT 0,ready INTEGER DEFAULT 0,seen INTEGER);
       CREATE INDEX IF NOT EXISTS presence ON players(cx,cz,seen DESC);
       CREATE TABLE IF NOT EXISTS enemies(id TEXT PRIMARY KEY,name TEXT,kind TEXT,x REAL,z REAL,hp INTEGER,maxHp INTEGER,level INTEGER,until INTEGER DEFAULT 0,marked INTEGER DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS trophies(player TEXT, enemy TEXT, PRIMARY KEY(player,enemy));
       CREATE TABLE IF NOT EXISTS hits(enemy TEXT,player TEXT,time INTEGER,PRIMARY KEY(enemy,player));
       CREATE TABLE IF NOT EXISTS receipts(player TEXT,rev INTEGER,body TEXT,PRIMARY KEY(player,rev));
       CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,actor TEXT,target TEXT,action TEXT,amount INTEGER,x REAL,z REAL);
@@ -111,6 +115,24 @@ export class WorldRoom {
           )
         })
       })
+    // Existing rooms have a population row. Install only missing hunt targets
+    // and preserve the current life, mark and respawn clock on every cold start.
+    this.storage.transactionSync(() => {
+      for (const { id, name, kind, x, z, level } of hunts) {
+        const hp = 40 * level
+        this.sql.exec(
+          'INSERT INTO enemies(id,name,kind,x,z,hp,maxHp,level) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',
+          id,
+          name,
+          kind,
+          x,
+          z,
+          hp,
+          hp,
+          level
+        )
+      }
+    })
   }
   rows(sql, ...args) {
     return this.sql.exec(sql, ...args).toArray()
@@ -166,8 +188,10 @@ export class WorldRoom {
     }
   }
   snapshot(id, now) {
-    const self = this.first('SELECT ' + fields + ' FROM players WHERE id=?', id)
-    if (!self) throw new WorldError(404, 'Unknown hero.')
+    const hero = this.first('SELECT ' + fields + ',guard,ready FROM players WHERE id=?', id)
+    if (!hero) throw new WorldError(404, 'Unknown hero.')
+    const { guard, ready, ...self } = hero
+    const reach = roles[self.role].reach
     const nearby = []
     for (let x = cell(self.x) - 1; x <= cell(self.x) + 1; x++)
       for (let z = cell(self.z) - 1; z <= cell(self.z) + 1; z++) {
@@ -188,12 +212,36 @@ export class WorldRoom {
     const enemies = this.rows('SELECT * FROM enemies')
       .map((e) => enemyAt(e, now))
       .filter((e) => distance(e) <= 48)
+      .map((e) => ({ ...e, distance: distance(e), inRange: distance(e) <= reach }))
     const ids = new Set([id, ...players.map((p) => p.id), ...enemies.map((e) => e.id)])
     const events = this.rows('SELECT * FROM events ORDER BY id DESC LIMIT 64')
       .filter((e) => ids.has(e.actor) && ids.has(e.target))
       .reverse()
       .map((e) => ({ ...e, id: String(e.id) }))
-    return { self, players, enemies, events, actions: self.hp ? actions : ['rest'] }
+    const earned = new Set(
+      this.rows('SELECT enemy FROM trophies WHERE player=?', id).map((t) => t.enemy)
+    )
+    const cooldownMs = Math.max(0, ready - now)
+    const available = self.hp ? actions : ['rest']
+    const canAttack = enemies.some((e) => e.inRange && e.hp > 0)
+    const tactics = {
+      reach,
+      guarding: Boolean(guard),
+      cooldownMs,
+      xpToLevel: self.level * 50 - self.xp,
+      legalActions: cooldownMs
+        ? []
+        : available.filter((a) => !['strike', 'mark'].includes(a) || canAttack)
+    }
+    return {
+      self,
+      players,
+      enemies,
+      events,
+      actions: available,
+      tactics,
+      hunts: hunts.map((h) => ({ ...h, earned: earned.has(h.id) }))
+    }
   }
   event(actor, target, action, amount, x, z) {
     this.sql.exec(
@@ -287,12 +335,20 @@ export class WorldRoom {
       this.event(e.id, p.id, 'strike', damage, p.x, p.z)
       return
     }
+    const hunt = hunts.find((h) => h.id === e.id)
     for (const { player } of this.rows(
       'SELECT player FROM hits WHERE enemy=? AND time>=?',
       e.id,
       now - 60000
     )) {
-      const reward = 25 * e.level
+      const firstClear =
+        hunt &&
+        this.first(
+          'INSERT INTO trophies(player,enemy) VALUES(?,?) ON CONFLICT DO NOTHING RETURNING enemy',
+          player,
+          e.id
+        )
+      const reward = 25 * e.level + (firstClear ? hunt.bonusXp : 0)
       this.sql.exec(
         'UPDATE players SET xp=xp+?,level=1+CAST((xp+?)/50 AS INTEGER),kills=kills+1 WHERE id=?',
         reward,

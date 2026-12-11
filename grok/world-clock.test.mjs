@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { WorldRoom } from './world.mjs'
+import { hunts } from './regions.mjs'
 
-// Drive the same SQLite rules while advancing the game clock across lifetimes.
-test('enemy and hero respawns, integer levels, admission ceiling and recent contributors', async (t) => {
+function clockWorld(t) {
   t.mock.timers.enable({ apis: ['Date'], now: 1000000 })
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
@@ -41,6 +41,12 @@ test('enemy and hero respawns, integer levels, admission ceiling and recent cont
         body: JSON.stringify(body)
       })
     )
+  return { db, invoke }
+}
+
+// Drive the same SQLite rules while advancing the game clock across lifetimes.
+test('enemy and hero respawns, integer levels, admission ceiling and recent contributors', async (t) => {
+  const { db, invoke } = clockWorld(t)
   const name = { name: 'Ash', role: 'warden' }
   const hero = await (await invoke('join', name)).json()
   let rev = 0
@@ -69,7 +75,11 @@ test('enemy and hero respawns, integer levels, admission ceiling and recent cont
   while (state.self.hp && rev < 100) state = await act('mark', { target: 'e-9' })
   assert.equal(state.self.hp, 0)
   assert.deepEqual(state.actions, ['rest'])
+  assert.equal(state.tactics.cooldownMs, 3000)
+  assert.deepEqual(state.tactics.legalActions, [])
   t.mock.timers.tick(3000)
+  const ready = await (await invoke('look', {}, hero.token)).json()
+  assert.deepEqual(ready.tactics.legalActions, ['rest'])
   const revived = await act('rest')
   assert.deepEqual(
     [revived.self.x, revived.self.z, revived.self.hp, revived.self.xp],
@@ -98,4 +108,43 @@ test('enemy and hero respawns, integer levels, admission ceiling and recent cont
   assert.equal((await invoke('join', name)).status, 201)
   db.exec('UPDATE population SET n=4096')
   assert.equal((await invoke('join', name)).status, 503)
+})
+
+test('regional bonus follows recent contribution and is earned once per hero per elite', async (t) => {
+  const { db, invoke } = clockWorld(t)
+  const hunt = hunts[0]
+  const join = async (name) => await (await invoke('join', { name, role: 'warden' })).json()
+  const first = await join('First')
+  const second = await join('Second')
+  db.prepare('UPDATE players SET x=?,z=?').run(hunt.x, hunt.z)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM enemies').get().n, 47)
+  for (const elite of hunts) {
+    const row = db.prepare('SELECT id,name,kind,level,x,z FROM enemies WHERE id=?').get(elite.id)
+    for (const key of Object.keys(row)) assert.equal(row[key], elite[key])
+  }
+  // Give the second player a real contribution, then advance past the credit window.
+  const act = async (hero, rev, action) => {
+    const response = await invoke('act', { action, target: hunt.id, rev }, hero.token)
+    assert.equal(response.status, 200)
+    return response.json()
+  }
+  await act(second, 0, 'mark')
+  t.mock.timers.tick(60001)
+  const inspect = async (hero) => await (await invoke('look', {}, hero.token)).json()
+  assert.equal((await inspect(first)).enemies.find((e) => e.id === hunt.id).markedMs, 0)
+  db.prepare('UPDATE enemies SET hp=1 WHERE id=?').run(hunt.id)
+  const won = await act(first, 0, 'strike')
+  assert.equal(won.self.xp, 25 * hunt.level + hunt.bonusXp)
+  assert.equal(won.enemies.find((e) => e.id === hunt.id).respawnMs, 20000)
+  assert.equal((await inspect(second)).self.xp, 0)
+  assert.equal((await inspect(second)).hunts[0].earned, false)
+  t.mock.timers.tick(20001)
+  const respawn = await inspect(first)
+  assert.equal(respawn.enemies.find((e) => e.id === hunt.id).respawnMs, 0)
+  await act(first, 1, 'mark')
+  db.prepare('UPDATE enemies SET hp=1 WHERE id=?').run(hunt.id)
+  await act(second, 1, 'strike')
+  assert.equal((await inspect(first)).self.xp, 50 * hunt.level + hunt.bonusXp)
+  assert.equal((await inspect(second)).self.xp, 25 * hunt.level + hunt.bonusXp)
+  assert.equal((await inspect(second)).hunts[0].earned, true)
 })

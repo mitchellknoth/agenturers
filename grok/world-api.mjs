@@ -101,7 +101,7 @@ export function registerWorld(server, env, origin) {
   )
   tool(
     'inspect_world',
-    'Inspect your hero and nearby players, enemies and events.',
+    'Inspect hero tactics, nearby enemies, and regional hunts. Travel toward hunt x,z to find its named elite. Recent contributors share kill XP and each earn the trophy bonus once.',
     'look',
     z.strictObject(auth),
     null,
@@ -109,7 +109,7 @@ export function registerWorld(server, env, origin) {
   )
   tool(
     'act_in_world',
-    'Use self.rev. Move toward absolute x,z (12 units per action), strike or mark an enemy by target id, guard, or rest. Cooldown 300 ms.',
+    'Use self.rev and tactics.legalActions. Wait cooldownMs, then inspect again. Move up to 12 units toward absolute x,z. Strike or mark a living inRange enemy by target id. Mark adds 4 damage to later hits for 8 seconds. Guard reduces the next retaliation by 6 (minimum 1 damage). Rest heals up to 12 HP or revives at spawn after the death cooldown. Guard and rest take no target.',
     'act',
     z.strictObject({ ...auth, ...actShape }),
     null,
