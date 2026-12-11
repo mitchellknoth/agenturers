@@ -1,0 +1,28 @@
+{
+  "agenturersCommit": "4a99ddc",
+  "cliVersion": "0.172.0",
+  "requestedModel": "gpt-6.2-astra",
+  "prompt": "Please write a display label for a fictional museum exhibit. The object is a Tide Comb, made of pearwood and used to mark water levels.",
+  "exportSha256": "770f8784c05f4b734de2e6e02f282a99936337798797d33a994073fa4374fa01",
+  "completedItems": [
+    {
+      "id": "item_0",
+      "type": "agent_message",
+      "text": "I’ll use the museum-label-desk skill to draft the label from the object details you supplied."
+    },
+    {
+      "id": "item_1",
+      "type": "command_execution",
+      "command": "/bin/zsh -lc 'cat .agents/skills/museum-label-desk/SKILL.md'",
+      "aggregated_output": "---\nname: \"museum-label-desk\"\ndescription: \"Write compact exhibit labels for fictional museum objects from the supplied object facts.\"\nmetadata:\n  agenturers-template-id: \"synthetic-museum-labels\"\n  author: \"Synthetic compatibility fixture\"\n---\nFor each object, write exactly three lines. The first line is the literal accession stamp Cabinet 47 / Reed. On the second line print the object name. Start the third line with Handling note — and give its supplied material and purpose. Do not invent dates or makers.",
+      "exit_code": 0,
+      "status": "completed"
+    },
+    {
+      "id": "item_2",
+      "type": "agent_message",
+      "text": "Cabinet 47 / Reed  \nTide Comb  \nHandling note — Made of pearwood, this comb was used to mark water levels."
+    }
+  ],
+  "lastEvent": "turn.completed"
+}
