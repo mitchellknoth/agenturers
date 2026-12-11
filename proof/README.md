@@ -4,7 +4,7 @@ Run from the repository root with Node 24. No external credentials, third-party 
 
 ```sh
 npm test
-AGENTURERS_DATA="$(mktemp -d)" AGENTURERS_PORT=4173 npm start
+AGENTURERS_DATA="$(mktemp -d)" AGENTURERS_PORT=4173 npm run start:legacy
 ```
 
 Open http://127.0.0.1:4173 for the browser client. Local server uses one SQLite file per match and per player and a separate practice evidence store. The directory is private test state; do not share it or include it in builds. A local Ed25519 fixture key is created there solely for the practice receipt audience. This is not a production key or a competitive entitlement. The loopback settlement tick is just a local stand-in for the Worker alarm.

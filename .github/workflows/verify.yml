@@ -20,6 +20,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
+      - run: npm run build:grok
       - run: npm test
       - name: Verify the local MCP stdio round-trip
         run: npm run test:mcp

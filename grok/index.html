@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#080b0f" />
+    <title>Agenturers · The Hollow King</title>
+    <link rel="icon" href="data:," />
+    <!-- CSS -->
+  </head>
+  <body>
+    <main id="arena">
+      <canvas
+        id="scene"
+        aria-label="The Hollow King floats above a ruined cathedral. Drag to turn the view."
+      ></canvas>
+      <div id="flare"></div>
+      <header>
+        <div class="brand">
+          <svg viewBox="0 0 48 54" aria-hidden="true">
+            <path
+              d="M24 2 4 45l20-12 20 12L24 2Zm0 10L14 35l10-7 10 7L24 12ZM2 19l22 32 22-32-22 21Z"
+              fill-rule="evenodd"
+            /></svg
+          >Agenturers
+        </div>
+        <div class="utilities">
+          <button id="grok" aria-label="Grok Bot" title="Grok Bot">
+            <svg viewBox="0 0 24 24"><path d="M12 1q0 11 11 11-11 0-11 11Q12 12 1 12 12 12 12 1Z" /></svg
+            ><span>Grok Bot</span>
+          </button>
+          <button id="sound" title="Enable sound" aria-label="Enable sound" aria-pressed="false">
+            <svg viewBox="0 0 24 24">
+              <path d="M3 9h4l5-5v16l-5-5H3Z" />
+              <path id="waves" d="m16 10 5 5m0-5-5 5" />
+            </svg>
+          </button>
+          <button id="help" aria-label="How to play" title="How to play">?</button>
+        </div>
+      </header>
+      <section class="enemy" aria-label="Enemy">
+        <div class="place">Hollow Meridian</div>
+        <h1>The Hollow King</h1>
+        <div class="bar"><i id="boss"></i></div>
+        <div class="forecast"><strong id="bossLife"></strong><span id="attack"></span></div>
+      </section>
+      <div id="hit" aria-hidden="true"></div>
+      <div class="hud">
+        <div id="message" role="status"></div>
+        <div class="turn">
+          <span id="turn"></span><span id="pips" aria-hidden="true"><i></i><i></i></span
+          ><span id="remaining"></span>
+        </div>
+        <div class="deck">
+          <section class="hero" aria-label="Player">
+            <div class="portrait"></div>
+            <div class="identity">
+              <h2 id="hero">Ashen Knight</h2>
+              <div class="bar"><i id="life"></i></div>
+              <div class="stats"><strong id="hp"></strong><span id="shield"></span></div>
+            </div>
+          </section>
+          <div class="actions">
+            <button data-move="strike">
+              <kbd>1</kbd><i></i><b>Strike</b><small id="power">3 damage</small>
+            </button>
+            <button data-move="guard"><kbd>2</kbd><i></i><b>Guard</b><small>5 shield</small></button>
+            <button data-move="mark"><kbd>3</kbd><i></i><b>Mark</b><small>+4 next strike</small></button>
+          </div>
+          <button id="end">End turn <span>›</span></button>
+        </div>
+      </div>
+      <dialog id="panel" aria-labelledby="heading">
+        <button id="close" aria-label="Close">×</button>
+        <h2 id="heading"></h2>
+        <div id="copy"></div>
+        <button id="primary"></button><button id="secondary"></button>
+        <div id="notice" role="status"></div>
+      </dialog>
+    </main>
+    <!-- GAME -->
+  </body>
+</html>
