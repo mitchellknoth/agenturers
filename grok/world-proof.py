@@ -119,7 +119,7 @@ with sync_playwright() as pw:
         foe = next(e for e in state['enemies'] if e['id'] == state['hunts'][0]['id'])
         finishing = foe['forecast']['strikeDamage'] == foe['hp']
         if finishing:
-            expect(forecast).to_have_text('Finishing strike · No counter')
+            expect(forecast).to_have_text('Strike finishes · Mark risks −8 HP')
         before = state['self']['hp']
         state = tap_move('strike')
         if state["hunts"][0]["earned"]:

@@ -1,4 +1,5 @@
 import './world.css'
+import { counterWarning } from './forecast.mjs'
 import { stage } from './stage.mjs'
 import { place } from './land.mjs'
 import { drawMap, huntList } from './atlas.mjs'
@@ -169,18 +170,9 @@ function showForecast(enemy) {
   const warning = $('forecast')
   warning.hidden = !f
   if (f) {
-    const guarded = snapshot.tactics?.guarding
-    const finish = f.strikeDamage >= enemy.hp
-    const loss = guarded ? f.guardedDamage : f.incomingDamage
-    warning.className = finish ? 'finish' : guarded ? 'guarded' : f.charged ? 'charged' : ''
-    warning.textContent = finish
-      ? 'Finishing strike · No counter'
-      : (f.charged ? 'Charged · ' : '') +
-        f.moveName +
-        ' · −' +
-        loss +
-        ' HP' +
-        (loss >= snapshot.self.hp ? ' · Lethal' : guarded ? ' · Guarded' : '')
+    const { text, tone } = counterWarning(enemy, snapshot.self.hp, snapshot.tactics?.guarding)
+    warning.className = tone
+    warning.textContent = text
   }
   const amounts = f && {
     strike: f.strikeDamage,
