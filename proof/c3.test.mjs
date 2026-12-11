@@ -66,3 +66,23 @@ test('offer window counts actual command dispatch independently of response drai
   assert.equal(late.offeredPerSecond,1)
   assert.equal(late.late,1)
 })
+
+test('a setup failure reports consumed traffic and starts zero matches',async t=>{
+  const {createServer}=await import('node:http')
+  const server=createServer((req,res)=>{
+    if (req.url==='/guest') {
+      res.writeHead(200,{'set-cookie':'guest=private'})
+      res.end(JSON.stringify({playerId:'prepared'}))
+    } else { res.writeHead(503); res.end() }
+  })
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  t.after(()=>new Promise(resolve=>server.close(resolve)))
+  const report=await measure({origin:'http://127.0.0.1:'+server.address().port,region:'test',
+    matches:2,rate:1,waveSize:1,maxInFlight:1})
+  assert.equal(report.phase,'setup-incomplete')
+  assert.equal(report.acceptance.correct,false)
+  assert.equal(report.httpCount,2)
+  assert.deepEqual(report.requests.card.statuses,{'503':1})
+  assert.equal(report.requests.create,undefined)
+  assert.ok(!JSON.stringify(report).includes('private'))
+})

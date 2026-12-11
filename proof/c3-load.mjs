@@ -69,45 +69,66 @@ export async function measure({origin,matches,rate,waveSize,maxInFlight,region,s
     } catch(error) { m.errors++; throw error }
   }
   const startedAt=new Date().toISOString()
-  const load=await runLoad({matches,actionsPerMatch:11,actionsPerSecond:rate,waveSize,maxInFlight,
-    mode:origin===staging?'staging':'loopback',
-    async createMatch(i) {
-      const session={actions:i%2?loss:win,expectedAward:i%2?0:1,accepted:[]}
-      const guest=await request('guest','/guest',session,'POST')
-      session.playerId=guest.playerId
-      session.startProgress=guest.progress
-      const {copyId,combatRevision}=await request('card','/cards',session,'POST',{
-        revision:'c'.repeat(64),primaryClass:'Defense',rulesVersion:'hollow-card-v1'})
-      session.selection={copyId,combatRevision}
-      session.backgroundSequence=i%win.length
-      sessions.push(session)
-      return session
-    },
-    async perform(s,{sequence,commandId},due,started) {
-      if (sequence===0) s.matchId=(await request('create','/matches',s,'POST',s.selection)).matchId
-      if (!s.matchId) return {accepted:false,failure:'match unavailable'}
-      const path='/matches/'+s.matchId
-      const cmd={action:s.actions[sequence],expectedSeq:sequence,commandId}
-      const dispatch=performance.now()
-      commandDispatchLag.push(Math.max(0,dispatch-due))
-      dispatchOffsets.push(dispatch-started)
-      const receipt=await request('command',path+'/commands',s,'POST',cmd)
-      if (receipt.seq!==sequence+1 || receipt.commandId!==commandId) return {accepted:false,failure:'receipt mismatch'}
-      s.accepted.push({seq:receipt.seq,action:cmd.action})
-      // Count the unique commit independently of secondary operation failures.
-      try {
-        if (sequence===1) {
-          const retry=await request('retry',path+'/commands',s,'POST',cmd)
-          assert.deepEqual(retry,receipt)
-          const reconnected=await request('reconnect',path+'?after=1',s)
-          assert.deepEqual(reconnected.events,[s.accepted.at(-1)])
-          assert.equal(reconnected.seq,receipt.seq)
-        }
-        if (background && sequence===s.backgroundSequence) await request('background','/passport',sessions[0])
-      } catch { reconciliationErrors++ }
-      return {accepted:true}
+  function requestReport() {
+    const requests={}
+    let errors=0
+    for (const [kind,metric] of Object.entries(metrics)) {
+      const {count,times,statuses}=metric
+      errors+=metric.errors
+      times.sort((a,b)=>a-b)
+      requests[kind]={count,errors:metric.errors,statuses,p95Ms:percentile(times,.95),p99Ms:percentile(times,.99)}
     }
-  })
+    return {requests,httpCount,httpErrorRate:errors/httpCount}
+  }
+  let setupComplete=false
+  let load
+  try {
+    load=await runLoad({matches,actionsPerMatch:11,actionsPerSecond:rate,waveSize,maxInFlight,
+      mode:origin===staging?'staging':'loopback',
+      async createMatch(i) {
+        const session={actions:i%2?loss:win,expectedAward:i%2?0:1,accepted:[]}
+        const guest=await request('guest','/guest',session,'POST')
+        session.playerId=guest.playerId
+        session.startProgress=guest.progress
+        const {copyId,combatRevision}=await request('card','/cards',session,'POST',{
+          revision:'c'.repeat(64),primaryClass:'Defense',rulesVersion:'hollow-card-v1'})
+        session.selection={copyId,combatRevision}
+        session.backgroundSequence=i%win.length
+        sessions.push(session)
+        setupComplete=sessions.length===matches
+        return session
+      },
+      async perform(s,{sequence,commandId},due,started) {
+        if (sequence===0) s.matchId=(await request('create','/matches',s,'POST',s.selection)).matchId
+        if (!s.matchId) return {accepted:false,failure:'match unavailable'}
+        const path='/matches/'+s.matchId
+        const cmd={action:s.actions[sequence],expectedSeq:sequence,commandId}
+        const dispatch=performance.now()
+        commandDispatchLag.push(Math.max(0,dispatch-due))
+        dispatchOffsets.push(dispatch-started)
+        const receipt=await request('command',path+'/commands',s,'POST',cmd)
+        if (receipt.seq!==sequence+1 || receipt.commandId!==commandId) return {accepted:false,failure:'receipt mismatch'}
+        s.accepted.push({seq:receipt.seq,action:cmd.action})
+        // Count the unique commit independently of secondary operation failures.
+        try {
+          if (sequence===1) {
+            const retry=await request('retry',path+'/commands',s,'POST',cmd)
+            assert.deepEqual(retry,receipt)
+            const reconnected=await request('reconnect',path+'?after=1',s)
+            assert.deepEqual(reconnected.events,[s.accepted.at(-1)])
+            assert.equal(reconnected.seq,receipt.seq)
+          }
+          if (background && sequence===s.backgroundSequence) await request('background','/passport',sessions[0])
+        } catch { reconciliationErrors++ }
+        return {accepted:true}
+      }
+    })
+  } catch (error) {
+    if (setupComplete) throw error
+    return {origin,startedAt,finishedAt:new Date().toISOString(),region,ingressColos,envelope,
+      phase:'setup-incomplete',preparedGuests:sessions.length,...requestReport(),load:null,
+      completedMatches:0,outcomes:[],settlement:null,costPerCompletedMatchUsd:null,acceptance:{correct:false}}
+  }
   const outcomes=sessions.filter(s=>s.matchId).map(({matchId,playerId,expectedAward})=>({matchId,playerId,expectedAward}))
   async function observe() {
     if (state) return summarizeEvidence(outcomes,localEvidence(state,outcomes))
@@ -149,24 +170,20 @@ export async function measure({origin,matches,rate,waveSize,maxInFlight,region,s
     } catch { reconciliationErrors++ }
   }))
   const final=await observe()
-  const requests={}
-  for (const [kind,{count,errors,times,statuses}] of Object.entries(metrics)) {
-    times.sort((a,b)=>a-b)
-    requests[kind]={count,errors,statuses,p95Ms:percentile(times,.95),p99Ms:percentile(times,.99)}
-  }
-  const errors=Object.values(requests).reduce((sum,m)=>sum+m.errors,0)
+  const http=requestReport()
+  const {requests}=http
   const correct=completedMatches===matches && reconciliationErrors===0 && load.accepted===envelope.uniqueMoves
   commandDispatchLag.sort((a,b)=>a-b)
   const dispatch=dispatchSummary(dispatchOffsets,envelope)
   return {origin,startedAt,finishedAt:new Date().toISOString(),region,ingressColos,envelope,load,dispatch,
     commandDispatchLagMs:{p95:percentile(commandDispatchLag,.95),p99:percentile(commandDispatchLag,.99)},
-    requests,httpCount,httpErrorRate:errors/httpCount,completedMatches,reconciliationErrors,
+    ...http,completedMatches,reconciliationErrors,
     settlement:{graceMs:settleMs,afterLoad,final},outcomes,costPerCompletedMatchUsd:null,
     acceptance:{correct,storageVerified:final?!afterLoad?.error && final.pending===0 && final.mismatches===0 && outcomes.length===matches:null,
       latency:Number.isFinite(requests.command?.p95Ms) && requests.command.p95Ms<250 && requests.command?.p99Ms<750,
       generatorComplete:load.notStarted===0,offeredRateAchieved:dispatch.achieved,
       unexpectedCommandsBelowTarget:load.unexpected/Math.max(1,load.offered-load.notStarted)<.001,
-      unexpectedHttpBelowTarget:errors/httpCount<.001}}
+      unexpectedHttpBelowTarget:http.httpErrorRate<.001}}
 }
 
 if (import.meta.main) {
