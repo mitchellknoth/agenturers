@@ -36,6 +36,17 @@ export class Coordinator extends DurableObject {
       sql.exec('CREATE TABLE IF NOT EXISTS evidence(step TEXT PRIMARY KEY, time INTEGER, data TEXT)')
       const log=(step,data)=>sql.exec('INSERT INTO evidence VALUES(?,?,?)',step,Date.now(),JSON.stringify(data))
       let stage=await storage.get('stage')??'start'
+      // The first hosted version halted while reading through a just-aborted stub.
+      // Resume validation only with the recorded undo pair and that exact failure.
+      if (stage==='halt' && RELEASE==='old') {
+        const prior=sql.exec("SELECT data FROM evidence WHERE step='failure'").toArray()[0]
+        const failure=prior && JSON.parse(prior.data)
+        if (failure?.stage==='restore' && failure.message==='private C4 recovery' &&
+            (await storage.get('undo'))?.length===2 && !await storage.get('resumedVerification')) {
+          stage='verify'
+          await storage.put({stage,resumedVerification:true})
+        }
+      }
       if (stage==='halt' || stage==='done') return
       if ((stage==='upgrade')!== (RELEASE==='current')) return
       try {
@@ -117,8 +128,14 @@ export class Coordinator extends DurableObject {
           const undo=await Promise.all([room.scheduleRestore(m),guest.scheduleRestore(p)])
           await storage.put({undo,started})
           log('undo',{undo,started})
+          await storage.put('stage','verify')
           const restarted=await Promise.allSettled([room.restartForRestore(),guest.restartForRestore()])
           same(restarted.map(x=>x.status),['rejected','rejected'],'both aborts')
+          next='verify'
+        }else if(stage==='verify'){
+          // A new tick gets fresh stubs after both aborts. Only read until reconciled.
+          const started=await get('started')
+          const before=JSON.parse(sql.exec("SELECT data FROM evidence WHERE step='before-restore'").one().data)
           const restored=await board(),a=await room.audit()
           same(restored,await get('cut'),'restored board');replay(restored)
           same(a.row.roster,await get('roster'),'restored roster')
@@ -126,7 +143,7 @@ export class Coordinator extends DurableObject {
           const verified=Date.now()
           log('restored',{seq:restored.seq,verified,recoveryMs:verified-started,
             cutToRecoveryStartMs:started-await get('cutTime'),erasedMoves:actions.length-restored.seq,
-            cutToTerminalCommitMs:win.outbox[0].committedAt-await get('cutTime'),outbox:[],receipts:[],progress:baseline})
+            cutToTerminalCommitMs:before.outbox[0].committedAt-await get('cutTime'),outbox:[],receipts:[],progress:baseline})
           next='replay'
         }else if(stage==='replay'){
           const restored=await board()
@@ -141,7 +158,7 @@ export class Coordinator extends DurableObject {
         }
         await storage.put('stage',next)
       }catch(error){
-        log('failure',{stage,message:String(error.message).slice(0,240)})
+        log('failed-'+stage,{stage,message:String(error.message).slice(0,240)})
         await storage.put('stage','halt')
       }
     })

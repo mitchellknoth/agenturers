@@ -1,0 +1,27 @@
+{
+  "driverWorkflowDeleted": true,
+  "driverWorkerDeleted": true,
+  "subdomain": {
+    "enabled": false,
+    "previews_enabled": false
+  },
+  "schedules": {
+    "schedules": []
+  },
+  "versions": [
+    {
+      "version_id": "5848cdc1-afbe-4f46-9c6d-9cd6137e0c55",
+      "percentage": 100
+    }
+  ],
+  "readback": {
+    "observedAt": "2026-12-11T18:29:39.759Z",
+    "driverWorkflowAbsent": true,
+    "driverWorkerAbsent": true,
+    "retainedWorkerSubdomain": {
+      "enabled": false,
+      "previews_enabled": false
+    },
+    "retainedWorkerSchedules": []
+  }
+}

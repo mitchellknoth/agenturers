@@ -45,11 +45,13 @@ That report targets `agenturers-match-local`. Check the Match outbox, Passport r
 
 The C3 operator audit can inspect outbox and receipt rows for a manifest of known outcomes. Its current summary covers delivery and award bits. The C4 proof also verifies replay, ownership and progression. [C3 audit](c3-audit.mjs)
 
-## Hosted work still open
+## Hosted operator considerations
+
+The [disposable hosted rehearsal](c4-hosted/README.md) exercised the compatible starter rollback, a paired Match/Passport restore, and post-restore reconciliation. The considerations below still apply when designing a broader release procedure.
 
 1. **Application rollback.** Identify an actual compatible deployed version and its bindings. Wrangler's rollback command takes a Worker version ID. Cloudflare leaves attached data in place and restricts rollback across Durable Object class lifecycle changes. Rehearse active clients and their asset versions during propagation, including a guest retrying a move. [Cloudflare Worker rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
 2. **Consistent recovery point.** Identify all affected Match and Passport objects, determine how to quiesce new commands, settlement and alarms, and capture each object's bookmark plus a manifest of guest/match ownership, sequence and expected outcomes. Independent per-object timestamps do not establish an atomic cross-object cut. Keep an undo point for every affected object.
 3. **Restore capability and permissions.** Cloudflare documents per-object SQLite point-in-time recovery within 30 days. The runtime can schedule a bookmark for the next object session and restart the object. Local workerd lacks the hosted change log. This repository exposes no guest or operator route for those operations. Establish an authorized operator workflow and verify access, retention, undo and alarm behavior in an isolated hosted rehearsal. A per-object database export is useful for inspection. [Cloudflare SQLite recovery and export](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#pitr-point-in-time-recovery-api)
 4. **Post-restore reconciliation.** Before admitting writes, check both sides of every affected outcome, restored sequences, exact-copy XP, eligibility and retry identity. Validate old and new clients against the restored deployment. Measure the actual recovery time and lost-work window, and identify who can pause admission, monitor reconciliation and reopen service.
 
-This rehearsal produces local compatibility and recovery evidence. Hosted recovery, admission decisions and the C4 release verdict remain open. [Delivery spec](https://github.com/mitchellknoth/agenturers/issues/11)
+This local rehearsal and the separate hosted result cover specific synthetic encounters. Admission decisions and the C4 release verdict remain open. [Delivery spec](https://github.com/mitchellknoth/agenturers/issues/11)
