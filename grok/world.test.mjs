@@ -157,6 +157,9 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
     await post('act', { action: 'strike', rev: lastRev, ...target }, token)
   ).json()
   assert.deepEqual(retry.self, hero.self)
+  const eliteAfterRestart = retry.enemies.find((e) => e.id === hunt.id)
+  assert.equal(eliteAfterRestart.hp, 0)
+  assert.ok(eliteAfterRestart.respawnMs > 0)
   for (const secret of [token, ally.token]) {
     const observed = await (await post('look', {}, secret)).json()
     assert.deepEqual(
