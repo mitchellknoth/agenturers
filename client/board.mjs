@@ -27,3 +27,13 @@ export function meters(s) {
   return 'Turn '+s.turn+' · Boss '+s.boss+'/20 · Party '+s.hp+'/11 · Shield '+s.shield+
     ' · '+(s.mark?'Marked':'Unmarked')+' · Incoming '+[5,7,4][(s.turn-1)%3]
 }
+
+export function showTurnResult(element, state) {
+  let message = ''
+  if (state) {
+    const outcome = state.boss === 0 ? 'Victory. ' : state.hp === 0 ? 'Defeat. ' : ''
+    message = outcome + 'Turn ' + state.turn + '. ' + state.message
+  }
+  // Busy states and receipt retries repaint the same snapshot.
+  if (element.textContent !== message) element.textContent = message
+}
