@@ -98,9 +98,12 @@ export async function measure({origin,matches,rate,waveSize,maxInFlight,region,s
         setupComplete=sessions.length===matches
         return session
       },
-      async perform(s,{sequence,commandId},due,started) {
-        if (sequence===0) s.matchId=(await request('create','/matches',s,'POST',s.selection)).matchId
-        if (!s.matchId) return {accepted:false,failure:'match unavailable'}
+      async perform(s,{commandId},due,started) {
+        // A skipped offer never reached the room. Advance from its confirmed head.
+        const sequence=s.accepted.length
+        if (s.unconfirmed) return {accepted:false,failure:'prior operation unconfirmed'}
+        s.unconfirmed=true
+        if (!s.matchId) s.matchId=(await request('create','/matches',s,'POST',s.selection)).matchId
         const path='/matches/'+s.matchId
         const cmd={action:s.actions[sequence],expectedSeq:sequence,commandId}
         const dispatch=performance.now()
@@ -109,6 +112,7 @@ export async function measure({origin,matches,rate,waveSize,maxInFlight,region,s
         const receipt=await request('command',path+'/commands',s,'POST',cmd)
         if (receipt.seq!==sequence+1 || receipt.commandId!==commandId) return {accepted:false,failure:'receipt mismatch'}
         s.accepted.push({seq:receipt.seq,action:cmd.action})
+        s.unconfirmed=false
         // Count the unique commit independently of secondary operation failures.
         try {
           if (sequence===1) {

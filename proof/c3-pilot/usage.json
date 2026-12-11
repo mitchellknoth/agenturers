@@ -1,0 +1,76 @@
+{
+  "fromUtc": "2026-12-11T18:03:06Z",
+  "untilUtc": "2026-12-11T18:03:45Z",
+  "worker": "agenturers-c1-staging",
+  "version": "1cad0669-d192-4828-84ee-30555c0b8a0b",
+  "namespaces": {
+    "MatchRoom": "1d0136be222646d8a13adf30a0a09059",
+    "Passport": "f70f0067aa114896a6b644340f050a1e"
+  },
+  "durableObjectsInvocationsAdaptiveGroups": [
+    {
+      "dimensions": {
+        "coloCode": "DFW",
+        "namespaceId": "f70f0067aa114896a6b644340f050a1e"
+      },
+      "sum": {
+        "errors": 0,
+        "requests": 311
+      }
+    },
+    {
+      "dimensions": {
+        "coloCode": "DFW",
+        "namespaceId": "1d0136be222646d8a13adf30a0a09059"
+      },
+      "sum": {
+        "errors": 0,
+        "requests": 243
+      }
+    }
+  ],
+  "durableObjectsPeriodicGroups": [
+    {
+      "dimensions": {
+        "namespaceId": "1d0136be222646d8a13adf30a0a09059"
+      },
+      "sum": {
+        "duration": 0.674518912,
+        "rowsRead": 520,
+        "rowsWritten": 340
+      }
+    },
+    {
+      "dimensions": {
+        "namespaceId": "f70f0067aa114896a6b644340f050a1e"
+      },
+      "sum": {
+        "duration": 0.575913728,
+        "rowsRead": 2037,
+        "rowsWritten": 513
+      }
+    }
+  ],
+  "workersInvocationsAdaptive": [
+    {
+      "dimensions": {
+        "coloCode": "DFW"
+      },
+      "sum": {
+        "cpuTimeUs": 491420,
+        "errors": 0,
+        "requests": 280
+      }
+    },
+    {
+      "dimensions": {
+        "coloCode": "BOS"
+      },
+      "sum": {
+        "cpuTimeUs": 3826,
+        "errors": 0,
+        "requests": 2
+      }
+    }
+  ]
+}

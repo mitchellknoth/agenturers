@@ -1,0 +1,107 @@
+{
+  "scanStarted": "2026-12-11 18:03:58 UTC",
+  "scanEnded": "2026-12-11 18:05:08 UTC",
+  "method": "One staging script settings read and two outcome-filtered SELECT queries per match",
+  "rows": [
+    {
+      "matchId": "829b1250-ad47-4c86-8642-e219b3478794",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "47f354ab-58b8-413b-b53b-d1193f057cbc",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "d691dae8-8fee-4774-8267-24b4a8dfbba0",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "346ac222-8d95-4c30-b29b-f6eff23dbce5",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "f2d4abf8-be3d-4606-87e0-9d1bfbb69eeb",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "77134aeb-64bf-4a16-b016-cd10c0cef1af",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "96c9d584-1bcb-4d8b-bfcd-dd291d36e2c3",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "e3fe99ba-c19c-448a-aaa3-840416bd783a",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "a7c61a92-f02d-47c4-8d48-0e2b2886b674",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "78a91da5-6d36-4061-8afb-23b23a9eb587",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "f5543bae-89f9-4d41-b0e9-257fd8664f71",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "00cdb0a7-35ff-43f5-bc8b-9402fa8122f1",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "3ce691ea-1410-4db7-b945-efcce21c7537",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "176bc9bf-af3a-4db5-b76e-b65993b80cb6",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "5ec23013-5f53-4ad0-bec4-606017f73a70",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "c19b3743-45b5-4dc4-beab-33d9703931f7",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "d83210c4-a264-4bc4-bd18-e99a2c0c96b6",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "6b567a34-d2bf-4534-884f-a33da7bc7ee9",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "a64cb78d-a3cc-4b9b-ab52-7c7e605826dd",
+      "outbox": [],
+      "receipts": []
+    },
+    {
+      "matchId": "6ffe3c87-5ac6-4fe9-af50-c57302ad3d58",
+      "outbox": [],
+      "receipts": []
+    }
+  ]
+}
