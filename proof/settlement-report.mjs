@@ -5,8 +5,8 @@ import { DatabaseSync } from 'node:sqlite'
 
 const outcomePattern = /^match-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
-function visitObjects(root, type, visit) {
-  const dir = join(root,'v3','do','agenturers-match-local-'+type)
+export function visitObjects(root, type, visit, script='agenturers-match-local') {
+  const dir = join(root,'v3','do',script+'-'+type)
   for (const entry of readdirSync(dir,{withFileTypes:true})) {
     if (!entry.isFile() || !/^[0-9a-f]{64}\.sqlite$/.test(entry.name)) continue
     const db = new DatabaseSync(join(dir,entry.name),{readOnly:true})

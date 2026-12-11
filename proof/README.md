@@ -71,3 +71,5 @@ It reads the Chromium accessibility tree for the turn announcement and watches
 for animation and transition events under reduced motion. Spoken output with
 assistive technology, physical mobile devices and the profiled performance
 budgets require separate observations.
+
+For regional authenticated traffic, reconnects, settlement audits and proposed request budgets, see the [C3 load measurement](c3.md).

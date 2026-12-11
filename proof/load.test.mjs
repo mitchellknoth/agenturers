@@ -20,3 +20,15 @@ test('does not hide saturation and failures in successful latency',async()=>{
   assert.equal(r.errorRate,1);
   assert.equal(r.successfulLatencyMs.p95,null);
 });
+
+test('waves finish rooms during the offer window and include a partial last wave',async()=>{
+  const commands=[]
+  const r=await runLoad({matches:3,actionsPerMatch:2,actionsPerSecond:100,waveSize:2,
+    createMatch:async i=>i, perform:async (i,c)=>{
+      commands.push([i,c.sequence])
+      return {accepted:true}
+    }})
+  assert.deepEqual(commands,[[0,0],[1,0],[0,1],[1,1],[2,0],[2,1]])
+  assert.equal(r.peakInFlight,1)
+  assert.equal(r.offered,r.throughput.reduce((sum,bucket)=>sum+bucket.offered,0))
+})
