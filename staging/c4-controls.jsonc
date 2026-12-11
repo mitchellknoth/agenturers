@@ -1,0 +1,65 @@
+{
+  "name": "agenturers-c4-controls-1211",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-10-01",
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "MATCHES",
+        "class_name": "MatchRoom"
+      },
+      {
+        "name": "PASSPORTS",
+        "class_name": "Passport"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "MatchRoom",
+        "Passport"
+      ]
+    }
+  ],
+  "vars": {
+    "GUEST_ADMISSIONS": "paused",
+    "GUEST_ADMISSION_CAP": "3"
+  },
+  "ratelimits": [
+    {
+      "name": "SOURCE_RATE",
+      "namespace_id": "12110431",
+      "simple": {
+        "limit": 120,
+        "period": 60
+      }
+    },
+    {
+      "name": "SIGNUP_RATE",
+      "namespace_id": "12110432",
+      "simple": {
+        "limit": 12,
+        "period": 60
+      }
+    },
+    {
+      "name": "PLAYER_RATE",
+      "namespace_id": "12110433",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    },
+    {
+      "name": "MATCH_CREATE_RATE",
+      "namespace_id": "12110434",
+      "simple": {
+        "limit": 1,
+        "period": 60
+      }
+    }
+  ]
+}
