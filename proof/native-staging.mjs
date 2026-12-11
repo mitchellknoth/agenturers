@@ -156,3 +156,41 @@ test('source limit applies before authentication and session allocation', async 
   assert.equal(rejected.status,429)
   assert.equal(rejected.headers.get('set-cookie'),null)
 })
+
+test('a persisted beta deadline rejects the same cookie and bearer after expiry', async t => {
+  const {worker} = await betaFixture(t)
+  const start = Date.now()
+  const signup = await worker.request('/guest','POST')
+  const cookie = signup.headers.get('set-cookie').split(';')[0]
+  const match = await worker.request('/matches','POST',undefined,cookie)
+  const {matchId} = await match.json()
+  assert.ok(matchId)
+  const path = '/matches/'+matchId
+  const bearerRead = () => fetch(worker.origin+path,{
+    headers:{authorization:'Bearer '+cookie.slice(cookie.indexOf('=')+1)}
+  })
+  assert.equal((await bearerRead()).status,200)
+  await worker.stop()
+  const {DatabaseSync} = await import('node:sqlite')
+  const dir = join(worker.stateDirectory,'v3/do/agenturers-c1-staging-Passport')
+  let sessions = 0
+  for (const file of await readdir(dir)) {
+    if (!/^[0-9a-f]{64}\.sqlite$/.test(file)) continue
+    const db = new DatabaseSync(join(dir,file))
+    try {
+      const session = db.prepare('SELECT expiresAt FROM guest_session').get()
+      if (!session) continue
+      const lifetime = 7 * 24 * 60 * 60 * 1000
+      assert.ok(session.expiresAt >= start+lifetime && session.expiresAt <= Date.now()+lifetime)
+      db.exec('UPDATE guest_session SET expiresAt=0')
+      sessions++
+    } finally { db.close() }
+  }
+  assert.equal(sessions,1)
+  await worker.restart()
+  assert.equal((await worker.request('/passport','GET',undefined,cookie)).status,401)
+  assert.equal((await bearerRead()).status,401)
+  assert.equal((await worker.request(path+'/commands','POST',{
+    commandId:'expired',expectedSeq:0,action:'guard'
+  },cookie)).status,401)
+})
