@@ -77,3 +77,5 @@ For regional authenticated traffic, reconnects, settlement audits and proposed r
 ## Rollback and restore
 
 The [C4 runbook](c4-recovery.md) includes a disposable native rehearsal, the criteria for reconciling restored outcomes, and the remaining hosted operator steps.
+
+The [C4 operator beta-readiness record](c4-beta-record.md) summarizes tested profiles, pause criteria, operator roles and outstanding decisions.
