@@ -1,19 +1,12 @@
+import { weatherFloor } from './wilderness.mjs'
+import { monument } from './monuments.mjs'
 import * as T from 'three'
 import slate from './art/slate.jpg'
 import horizon from './art/meridian.jpg'
 import { furnish, sigil, hearth } from './ornaments.mjs'
+import { landmarks } from './regions.mjs'
 const tau = 2 * Math.PI
-export const landmarks = [
-  ['Cinderwatch', 0, 0],
-  ['The Pale Keep', 0, -45],
-  ['Blackfen', -54, 1],
-  ['The Red Choir', 55, -30],
-  ['Sunken Abbey', -35, 54],
-  ['Ashfall', 55, 56],
-  ['Frostward', -68, -68],
-  ['Crowspire', 75, -81],
-  ['Saints’ Rest', -77, 79],
-]
+export { landmarks }
 export function place(x, z) {
   return landmarks.reduce((a, b) =>
     Math.hypot(x - b[1], z - b[2]) < Math.hypot(x - a[1], z - a[2]) ? b : a,
@@ -132,7 +125,9 @@ export function landscape(scene) {
       Math.abs(x + z) * 0.64,
     )
     color.set(x < -22 ? 0x516d5c : z > 25 ? 0x6a4449 : 0x495871)
-    color.lerp(new T.Color(0x868282), Math.max(0, 1 - road / 3)).multiplyScalar(0.59 + rand() * 0.48)
+    color
+      .lerp(new T.Color(0x868282), Math.max(0, 1 - road / 3))
+      .multiplyScalar(0.59 + rand() * 0.48)
     colors.push(...color.toArray())
   }
   ground.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
@@ -155,8 +150,11 @@ export function landscape(scene) {
       envMapIntensity: 0.52,
     }),
   )
+  weatherFloor(floor.material)
   scene.add(floor)
   const shapes = {
+    ice: new T.OctahedronGeometry(0.55),
+    halo: new T.TorusGeometry(1, 0.036, 6, 56),
     shrub: new T.OctahedronGeometry(0.58),
     flame: new T.OctahedronGeometry(0.55),
     block: new T.BoxGeometry(),
@@ -239,18 +237,32 @@ export function landscape(scene) {
     add('crystal', 0xe79350, x, y + h + w * 0.62, z + 0.74, 0.44, 1.09, 0.43)
   }
   for (const [name, x, z] of landmarks.slice(1)) {
-    const tall = name === 'The Pale Keep'
+    if (name !== 'The Pale Keep') {
+      monument([name, x, z], add, elevation, random(913 + x * 33 + z))
+      continue
+    }
     for (let i = -2; i <= 2; i++) {
-      const h = (tall ? 17 : 10) - Math.abs(i) * 2.9 + rand() * 2.5
+      const h = 17 - Math.abs(i) * 2.9 + rand() * 2.5
       turret(x + i * 4, z - 6 + Math.abs(i) * 3, i === 0 ? 5 : 3, h, x > 0)
     }
     arch(x, z + 4, 3, 6)
+    for (const s of [-1, 1])
+      for (let j = 0; j < 5; j++) {
+        const v = z + 2 + j * 4,
+          h = 4 + j * 0.3
+        add('tower', 0xc7caef, x + s * 6, h / 2 - 1, v, 1, h + 2, 1)
+        add('tower', rim, x + s * 6, h, v, 1.5, 0.21, 1.5)
+        add('crystal', 0x559ccf, x + s * 6, h + 1, v, 1, 2, 1)
+        add('flame', 0x98efff, x + s * 6, h + 1, v, 1.08, 1.23, 1.08)
+      }
   }
   arch(-3, -16, 3.4, 7)
   arch(11, 12, 2.9, 5)
+  const outer = landmarks.slice(1)
   for (let i = 0; i < 740; i++) {
     const x = rand() * 216 - 108,
       z = rand() * 216 - 108
+    if (outer.some(([, a, b]) => Math.hypot(x - a, z - b) < 13)) continue
     if (Math.abs(x) < 5 || Math.abs(z) < 5 || Math.abs(x + z) < 4 || Math.hypot(x, z) < 12) continue
     const y = elevation(x, z),
       h = 1.7 + rand() ** 2 * 7
@@ -341,7 +353,14 @@ export function landscape(scene) {
   for (const [type, items] of Object.entries(batches)) {
     const mat = ['light', 'flame'].includes(type)
       ? new T.MeshBasicMaterial()
-      : new T.MeshLambertMaterial({ map: grit, flatShading: true })
+      : type === 'ice'
+        ? new T.MeshStandardMaterial({
+            flatShading: true,
+            emissive: 0x124c6c,
+            roughness: 0.23,
+            metalness: 0.24,
+          })
+        : new T.MeshLambertMaterial({ map: grit, flatShading: true })
     // Cut away scenery along the sightline when the camera passes through ruins.
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.focusPoint = focus
@@ -355,7 +374,8 @@ export function landscape(scene) {
        vec2 offset=instanceMatrix[3].xz-cameraPosition.xz;
        vec2 ray=focusPoint.xz-cameraPosition.xz;
        float weight=clamp(dot(offset,ray)/max(.01,dot(ray,ray)),0.,1.);
-       float radius=min(1.7,max(length(instanceMatrix[0].xyz),length(instanceMatrix[2].xyz))*.5);
+       float width=max(length(instanceMatrix[0].xyz),length(instanceMatrix[2].xyz));
+       float radius=min(3.,max(width,length(instanceMatrix[1].xz))*.55);
        vec2 sight=foePoint.xz-cameraPosition.xz;
        float t=clamp(dot(offset,sight)/max(.01,dot(sight,sight)),0.,1.);
        if(cutaway>0. && min(length(offset-weight*ray),length(offset-t*sight))<radius+.84) {
@@ -454,7 +474,10 @@ export function landscape(scene) {
     update(camera, dt, preview, player, enemy) {
       const red = Math.min(1, Math.max(0, (player.x - 8) / 26))
       const frost = Math.min(1, Math.max(0, (-player.z - 12) / 45))
-      scene.fog.color.set(0x445776).lerp(new T.Color(0x874446), red).lerp(new T.Color(0x82bcb7), frost)
+      scene.fog.color
+        .set(0x445776)
+        .lerp(new T.Color(0x874446), red)
+        .lerp(new T.Color(0x82bcb7), frost)
       moon.color.set(0x92caff).lerp(new T.Color(0xff663a), red)
       key.position.copy(player).add(new T.Vector3(7, 11, 12))
       cold.position.copy(player).add(new T.Vector3(-1, 3, -2))

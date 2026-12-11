@@ -4,7 +4,9 @@ import { strikeEffects } from './actors/strikes.mjs'
 import { contact } from './ornaments.mjs'
 import { createActor } from './actors.mjs'
 import { landscape, elevation } from './land.mjs'
+import { hunts } from './regions.mjs'
 
+const eliteNames = new Map(hunts.map((h) => [h.id, h.name]))
 const V = (...a) => new T.Vector3(...a)
 const { clamp, damp } = T.MathUtils
 const motion = matchMedia('(prefers-reduced-motion:reduce)')
@@ -45,6 +47,7 @@ export function stage(canvas, labels, onPoint) {
     yaw = 0,
     desiredYaw = 0,
     pitch = 0.34,
+    lift = 0,
     zoom = 10,
     drag,
     start,
@@ -84,7 +87,8 @@ export function stage(canvas, labels, onPoint) {
     }
     const a = actors.get(data.id)
     a.data = data
-    a.tag.textContent = (data.kind ? data.kind : data.name) + ' · ' + data.level
+    a.tag.textContent = (eliteNames.get(data.id) || data.kind || data.name) + ' · ' + data.level
+    a.tag.classList.toggle('elite', eliteNames.has(data.id))
     return a
   }
   function roster(role, name) {
@@ -306,7 +310,20 @@ export function stage(canvas, labels, onPoint) {
       )
       camera.position.y = Math.max(camera.position.y, elevation(camera.position.x, camera.position.z) + 0.9)
       if (shake > 0.001) camera.position.x += Math.sin(now * 0.07) * shake
-      camera.lookAt(center)
+      // Keep tall elites in view uphill without changing the orbit or zoom.
+      // Limit the adjustment to protect the space above the action bar.
+      const foe = actors.get(target)
+      let rise = 0
+      if (foe && !foe.dead && eliteNames.has(target)) {
+        const ground = foe.root.position
+        const height = foe.data.kind === 'king' ? 4.5 : 3.2
+        const separation = ground.distanceTo(player.root.position)
+        const excess = height + ground.y - center.y + separation * Math.sin(pitch) -
+          (zoom + separation * Math.cos(pitch)) * 0.31
+        rise = clamp(excess * 0.63 + 0.16, 0, zoom * 0.084)
+      }
+      lift = reduced ? rise : damp(lift, rise, 7, dt)
+      camera.lookAt(center.x, center.y + lift, center.z)
       if (actors.has(target)) ring.position.copy(actors.get(target).root.position).y += 0.09
     }
     ring.visible = !preview && !!actors.get(target)?.data.hp
@@ -330,7 +347,8 @@ export function stage(canvas, labels, onPoint) {
     for (const a of [...actors.values()].sort(
       (a, b) => Number(b.data.id === target) - Number(a.data.id === target),
     )) {
-      const [x, y, out] = project(a.root.position.clone().add(V(0, a.data.kind === 'king' ? 4.6 : 2.65, 0)))
+      const height = a.data.kind === 'king' ? 4.6 : a.data.kind === 'golem' ? 3.35 : 2.65
+      const [x, y, out] = project(a.root.position.clone().add(V(0, height, 0)))
       a.tag.hidden =
         x < 42 ||
         x > canvas.clientWidth - 42 ||

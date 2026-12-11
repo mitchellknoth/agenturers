@@ -88,6 +88,54 @@ with sync_playwright() as pw:
         player.locator('#next').tap()
         player.locator('#join').tap()
     assert event.value.json()['self']['id'] == progress['id']
-    assert not errors, errors
     print("Touch, roster, map, combat, resume passed")
+    player.locator('#ledger').tap()
+    expect(player.locator('.hunt')).to_have_count(8)
+    player.locator('.hunt').first.tap()
+    expect(player.locator('#target')).to_contain_text("Ivory Castellan", timeout=30000)
+    expect(player.locator('#stop')).to_be_hidden()
+    for _ in range(10):
+        with player.expect_response('**/world/act') as event:
+            player.locator('[data-act=strike]').tap()
+        state = event.value.json()
+        assert event.value.ok and state["self"]["id"] == progress["id"]
+        if state["hunts"][0]["earned"]:
+            break
+    assert state["self"]["xp"] == 100 and state["hunts"][0]["earned"]
+    expect(player.locator('#ledger')).to_have_text('Hunts · 1 / 8')
+    expect(player.locator('#level')).to_have_text('3')
+    # The next visitor arrives during the same elite's 20-second recovery.
+    visitor = browser.new_page(viewport={"width": 520, "height": 640}, reduced_motion="reduce")
+    visitor.on('pageerror', lambda err: errors.append(str(err)))
+    visitor.goto(url)
+    visitor.locator('#join').click()
+    visitor.locator('#ledger').click()
+    visitor.locator('.hunt').first.click()
+    expect(visitor.locator('#readout')).to_contain_text("Ivory Castellan returns", timeout=15000)
+    expect(visitor.locator('[data-act=strike]')).to_be_disabled()
+    # Reproduce an observer missing the entire interval between a co-op
+    # award and respawn. Overlay only the late award on the real return poll.
+    def late_award(route):
+        response = route.fetch()
+        data = response.json()
+        if any(e['id'] == data['hunts'][0]['id'] and e['hp'] for e in data['enemies']):
+            data['hunts'][0]['earned'] = True
+            data['self'].update(xp=100, level=3, kills=1)
+        route.fulfill(response=response, json=data)
+    visitor.route('**/world/look', late_award)
+    spectator = browser.new_page(viewport={"width":1280,"height":720})
+    spectator.on('pageerror', lambda err: errors.append(str(err)))
+    spectator.goto(url + '/?watch=' + progress['id'])
+    spectator.locator('#ledger').click()
+    expect(spectator.locator('.hunt.earned')).to_have_count(1)
+    expect(spectator.locator('button.hunt')).to_have_count(0)
+    expect(spectator.locator('#action')).to_be_hidden()
+    expect(visitor.locator('#target')).to_contain_text('Ivory Castellan', timeout=25000)
+    # These must be updated by this response, not the next 2.2-second poll.
+    expect(visitor.locator('#notice')).to_contain_text('Trophy earned', timeout=900)
+    expect(visitor.locator('[data-act=strike]')).to_be_enabled(timeout=900)
+    expect(visitor.locator('#ledger')).to_have_text('Hunts · 1 / 8', timeout=900)
+    expect(visitor.locator('#readout')).to_contain_text('Victory · +100 XP')
+    assert not errors, errors
+    print("Touch pursuit, first trophy, XP and read-only hunt list passed")
     browser.close()

@@ -4,9 +4,9 @@
 
 ## Send your Bot on an expedition
 
-In Grok Bot, add the **Agenturers** remote HTTPS connector at `https://agenturers-grok.mitchellknoth.workers.dev/mcp`. No custom headers are needed. Select a pilot in the browser and choose **Play with Grok Bot** to prepare a quest for the primary Bot. For a different Bot, copy the quest to its chat. You decide when to send it.
+In Grok Bot, add the **Agenturers World** remote HTTPS connector at `https://agenturers-grok.mitchellknoth.workers.dev/mcp?world=v1`. Use this address if the original Agenturers connection still lists only the duel. No custom headers are needed. Select a pilot in the browser and choose **Play with Grok Bot** to prepare a quest for the primary Bot. For a different Bot, copy the quest to its chat. You decide when to send it.
 
-> Use Agenturers only. Enter the world as Marshal, a warden, or resume your existing Marshal with inspect_world. Keep your private token out of chat. Share the watch link. Explore, choose your own actions with act_in_world, and win two fights within 24 actions. Show me your progress with view_world.
+> Use only Agenturers World. Enter the world as Marshal, a warden, or resume your existing Marshal with inspect_world. Keep your private token out of chat. Share the watch link. Check hunts for unearned trophies and tactics for legal moves. Explore, choose your own actions with act_in_world, and win two fights within 24 actions. Show me your progress with view_world.
 
 Grok chooses each move during the requested run. An open card observes the Bot through read-only watch_world calls. New expeditions require available Grok usage and an active conversation. The connector runs no background AI. The Bot needs the private hero token from enter_world for subsequent inspect_world, act_in_world and view_world calls. A public name does not recover a hero. A new enter_world creates another one.
 
@@ -17,6 +17,9 @@ Grok chooses each move during the requested run. An open card observes the Bot t
 - Drag to look, scroll to zoom, use WASD or tap ground to travel. Use the map to set a long destination. Escape stops travel.
 - Tap an enemy to focus it. Strike, Mark, Guard and Rest use keys 1–4. Rest revives a fallen adventurer at Cinderwatch. A mark lasts eight seconds. Guard absorbs up to six points of the next retaliation, leaving at least one damage.
 - Warden, Seer and Ranger reach 10, 14 and 18 units. Recent contributors share full XP when the foe falls. Enemies return after 20 seconds.
+- Open **Hunts** for the atlas. Choose a named foe to travel until you reach attack range. Use Stop or Escape to cancel. You choose when to attack. Spectators can inspect trophies and follow a hunt.
+- Defeat an elite for 25 XP per enemy level plus the listed bonus on your first victory. For example, the level-two Ivory Castellan awards 50 XP for the win and another 50 for the first trophy. Up to 32 recent contributors within the last minute can share a kill. Trophies belong to the hero and survive reconnects.
+- For Bot play, each world snapshot includes `hunts` with home coordinates and trophy status, `tactics` with reach, cooldown and guard state, and enemy distance, `inRange`, mark and respawn times. Use the current `self.rev` for each action. After a conflict call `inspect_world` before choosing again.
 - The original single-encounter [Hollow King duel](https://agenturers-grok.mitchellknoth.workers.dev/duel) remains available through play_agenturers.
 
 ## Pilot and verification
@@ -27,7 +30,7 @@ Run `node grok/pilot-link.mjs /path/to/persona-catalog.json http://127.0.0.1:417
 
 Run `npm test` for the rules and SDK integration. Run `python3 grok/world-proof.py` with Playwright and Chromium against a fresh local server for the two-encounter spectator and touch test. Set WORLD_URL for another localhost port. The separate duel test is `python3 grok/browser-proof.py`.
 
-The pilot uses one SQLite-backed Durable Object with 39 enemies, a maximum of 4,096 persisted heroes and up to 32 nearby peers per snapshot. The cap counts saved heroes. Concurrent capacity has to be measured independently. New joins are throttled. There is no account recovery or cross-world transfer.
+The pilot uses one SQLite-backed Durable Object with 39 roaming enemies and eight regional elites, a maximum of 4,096 persisted heroes and up to 32 nearby peers per snapshot. The cap counts saved heroes. Concurrent capacity has to be measured independently. New joins are throttled. There is no account recovery or cross-world transfer.
 
 ## Earlier local prototype
 

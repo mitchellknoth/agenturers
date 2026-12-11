@@ -22,5 +22,7 @@ test('pilot mapping admits known active seats once and keeps names and instructi
   for (const pilot of pilots) {
     assert.ok(expedition(pilot).length <= 1000)
     assert.match(expedition(pilot), /act_in_world/)
+    assert.match(expedition(pilot), /Agenturers World/)
+    assert.match(expedition(pilot), /hunts.*inRange/)
   }
 })

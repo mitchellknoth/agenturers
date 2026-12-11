@@ -1,6 +1,7 @@
 import './world.css'
 import { stage } from './stage.mjs'
-import { landmarks, place } from './land.mjs'
+import { place } from './land.mjs'
+import { drawMap, huntList } from './atlas.mjs'
 import { pilots, expedition } from './pilots.mjs'
 
 const $ = (id) => document.getElementById(id)
@@ -19,6 +20,7 @@ let roster = pilots,
   ready = 0
 let timer,
   pending,
+  tracked,
   keys = new Set(),
   noticeTimer
 const storage = {
@@ -118,8 +120,8 @@ $('launch').onclick = () => {
   dialog(
     'Play with Grok Bot',
     'Your primary Bot will choose its own moves. Send the prepared quest in Grok Bot. To use another Bot, copy the quest to its chat.',
-    'The Agenturers connector must be enabled. In Connect apps, add a Remote HTTPS connector with this URL.',
-    'https://agenturers-grok.mitchellknoth.workers.dev/mcp',
+    'In Connect apps, enable Agenturers World. If you only see the duel, add Agenturers World as a Remote HTTPS connector at this address.',
+    'https://agenturers-grok.mitchellknoth.workers.dev/mcp?world=v1',
   )
   const a = document.createElement('a')
   a.href = 'grokbot://app/v1/prompt?text=' + encodeURIComponent(prompt)
@@ -146,14 +148,15 @@ function current() {
   return enemies().find((e) => e.id === focus)
 }
 function range() {
-  return { warden: 10, seer: 14, ranger: 18 }[snapshot.self.role]
+  return snapshot.tactics?.reach ?? { warden: 10, seer: 14, ranger: 18 }[snapshot.self.role]
 }
 function setTarget(d, aim, rendered = false) {
   focus = d?.id || ''
   $('focus').hidden = !d
   if (d) {
     const n = Math.ceil(distance(d))
-    $('target').textContent = d.name + '  ·  Lv ' + d.level + '  ·  ' + d.hp + ' HP  ·  ' + n + 'm  ›'
+    $('target').textContent =
+      d.name + '  ·  Lv ' + d.level + '  ·  ' + d.hp + ' HP  ·  ' + n + 'm  ›'
     $('enemy').max = d.maxHp
     $('enemy').value = d.hp
     if (aim) world?.aim(d)
@@ -162,8 +165,17 @@ function setTarget(d, aim, rendered = false) {
 }
 function update(s) {
   const before = snapshot?.self
+  const previousHunts = snapshot?.hunts
   const { self, players, enemies: foes, events } = s
-  snapshot = { self, players, enemies: foes, events, actions: s.actions }
+  snapshot = {
+    self,
+    players,
+    enemies: foes,
+    events,
+    actions: s.actions,
+    hunts: s.hunts ?? [],
+    tactics: s.tactics,
+  }
   const fresh = before ? events.filter((e) => Number(e.id) > lastEvent) : []
   lastEvent = Math.max(lastEvent, ...events.map((e) => Number(e.id)))
   $('select').hidden = true
@@ -177,7 +189,8 @@ function update(s) {
   $('xp').value = self.xp % 50
   $('progress').textContent = (self.xp % 50) + ' / 50 XP · ' + self.kills + ' slain'
   $('zone').textContent = place(self.x, self.z)
-  $('near').textContent = players.length + ' nearby · ' + Math.round(self.x) + ', ' + Math.round(self.z)
+  $('near').textContent =
+    players.length + ' nearby · ' + Math.round(self.x) + ', ' + Math.round(self.z)
   $('action').hidden = !!watch
   $('exit').hidden = parentCard
   $('share').hidden = parentCard
@@ -187,16 +200,32 @@ function update(s) {
       ? 'Tap to travel · Drag to look · Map to explore'
       : 'Rest to revive at Cinderwatch'
   const aimed = watch && fresh.findLast((e) => e.actor === self.id && e.target !== self.id)
-  const chosen = (aimed && foes.find((e) => e.id === aimed.target && e.hp)) || current() || enemies()[0]
+  const quarry = tracked && foes.find((e) => e.id === tracked.id)
+  // Elites orbit their home by one unit. Stop inside that margin, even while
+  // the quarry is respawning, so it cannot walk out of reach before the next turn.
+  const arrived = quarry && distance(tracked) <= range() - 1 + 0.001
+  if (arrived && pending === tracked) {
+    pending = null
+    $('stop').hidden = true
+  }
+  const acquired = arrived && quarry.hp && focus !== quarry.id
+  const chosen = arrived
+    ? quarry.hp
+      ? quarry
+      : undefined
+    : (aimed && foes.find((e) => e.id === aimed.target && e.hp)) || current() || enemies()[0]
   focus = chosen?.id || ''
   world?.setWorld(snapshot, focus, fresh)
   setTarget(
     chosen,
-    !before || !!(watch && fresh.some((e) => e.actor === self.id && e.action === 'strike')),
+    acquired ||
+      !before ||
+      !!(watch && fresh.some((e) => e.actor === self.id && e.action === 'strike')),
     true,
   )
   const own = fresh.filter((e) => e.actor === self.id || e.target === self.id)
-  if (!before) $('readout').textContent = watch ? 'Watching ' + self.name : 'Find a foe in the Marches'
+  if (!before)
+    $('readout').textContent = watch ? 'Watching ' + self.name : 'Find a foe in the Marches'
   if (own.length) {
     const lines = own
       .filter((e) => e.action !== 'move')
@@ -212,15 +241,40 @@ function update(s) {
       )
     $('readout').textContent = lines.join('   /   ') || place(self.x, self.z)
   }
+  // A delayed poll may include both a new trophy and a respawn. Resolve
+  // the arrival before dropping its route and give the reward text priority.
+  if (acquired) $('readout').textContent = tracked.region
   if (before && self.xp > before.xp) {
     const level = self.level > before.level
     $('readout').textContent =
       'Victory · +' + (self.xp - before.xp) + ' XP' + (level ? ' · Level ' + self.level : '')
     if (level) world?.cue('level')
   }
-  if (!self.hp) $('readout').textContent = 'Fallen in ' + place(self.x, self.z)
-  drawMap($('radar'), false)
-  if ($('atlas')) drawMap($('atlas'), true)
+  const prize =
+    previousHunts &&
+    snapshot.hunts.find(
+      (h) => h.earned && previousHunts.some((old) => old.id === h.id && !old.earned),
+    )
+  if (prize) {
+    notice('Trophy earned · ' + prize.name + ' · +' + prize.bonusXp + ' XP bonus')
+    if (prize.id === tracked?.id) cancelTravel()
+  }
+  if (tracked && arrived && !quarry.hp)
+    $('readout').textContent =
+      tracked.name + ' returns in ' + Math.ceil(quarry.respawnMs / 1000) + 's'
+  if (!self.hp) {
+    cancelTravel()
+    $('readout').textContent = 'Fallen in ' + place(self.x, self.z)
+  }
+  const earned = snapshot.hunts.filter((h) => h.earned).length
+  $('ledger').textContent = 'Hunts · ' + earned + ' / ' + snapshot.hunts.length
+  $('ledger').hidden = !snapshot.hunts.length
+  if (tracked && pending) $('stop').textContent = 'Stop · ' + Math.ceil(distance(tracked)) + 'm'
+  drawMap($('radar'), false, snapshot, tracked)
+  if ($('panel').open && $('atlas')) {
+    drawMap($('atlas'), true, snapshot, tracked)
+    if (prize || Boolean(before?.hp) !== Boolean(self.hp)) showHunts()
+  }
   controls()
 }
 function controls() {
@@ -280,7 +334,7 @@ $('join').onclick = enter
 $('exit').onclick = () => {
   clearTimeout(timer)
   generation++
-  pending = null
+  cancelTravel()
   keys.clear()
   snapshot = null
   token = ''
@@ -336,7 +390,7 @@ async function act(action, params = {}) {
     poll()
   } catch (err) {
     if (g !== generation) return
-    pending = null
+    cancelTravel()
     notice(err.message)
     try {
       await refresh()
@@ -352,7 +406,7 @@ async function act(action, params = {}) {
 }
 function fight(type) {
   if (!snapshot || watch) return
-  pending = null
+  cancelTravel()
   const d = current()
   if (type === 'strike' || type === 'mark') {
     if (!d) return
@@ -367,11 +421,19 @@ function fight(type) {
 }
 for (const b of buttons) b.onclick = () => fight(b.dataset.act)
 $('target').onclick = () => {
+  cancelTravel()
   const list = enemies()
   setTarget(list[(list.findIndex((e) => e.id === focus) + 1) % list.length], true)
 }
+function cancelTravel() {
+  tracked = null
+  pending = null
+  $('stop').hidden = true
+}
+$('stop').onclick = cancelTravel
 function onPoint(d) {
   if (!snapshot || !snapshot.self.hp) return
+  cancelTravel()
   if (d.kind) {
     setTarget(d, true)
     if (distance(d) < range()) {
@@ -393,11 +455,11 @@ document.onkeydown = (e) => {
   if (directions.includes(k)) {
     e.preventDefault()
     keys.add(k)
-    pending = null
+    cancelTravel()
   }
   if (!e.repeat && /^[1-4]$/.test(k)) buttons[Number(k) - 1].click()
   if (k === 'm') $('map').click()
-  if (k === 'escape') pending = null
+  if (k === 'escape') cancelTravel()
 }
 document.onkeyup = (e) => keys.delete(e.key.toLowerCase())
 window.onblur = () => keys.clear()
@@ -420,65 +482,58 @@ setInterval(() => {
     const a = world?.yaw || 0,
       c = Math.cos(a),
       s = Math.sin(a)
-    if (u || v) act('move', { x: limit(p.x + 4 * (u * c + v * s)), z: limit(p.z + 4 * (v * c - u * s)) })
+    if (u || v)
+      act('move', { x: limit(p.x + 4 * (u * c + v * s)), z: limit(p.z + 4 * (v * c - u * s)) })
   } else if (pending) {
     const dist = distance(pending)
     if (dist < 0.05) {
       pending = null
+      $('stop').hidden = true
       return
     }
-    const t = Math.min(1, 5 / dist)
+    const remaining = tracked ? Math.max(0, dist - (range() - 1)) : dist
+    if (remaining < 0.001) {
+      pending = null
+      $('stop').hidden = true
+      return
+    }
+    const t = Math.min(remaining, 5) / dist
     act('move', { x: p.x + (pending.x - p.x) * t, z: p.z + (pending.z - p.z) * t })
   }
 }, 70)
-function drawMap(el, big) {
-  const ctx = el.getContext('2d'),
-    w = el.width
-  const p = snapshot.self,
-    span = big ? 218 : 80
-  const scale = (v, base) => ((v - (big ? 0 : base)) / span + 0.5) * w
-  const x = (a) => scale(a, p.x),
-    z = (b) => scale(b, p.z)
-  ctx.fillStyle = '#101821'
-  ctx.fillRect(0, 0, w, w)
-  ctx.strokeStyle = '#3d4547'
-  ctx.lineWidth = 1
-  for (let j = -100; j <= 100; j += 10) {
-    ctx.beginPath()
-    ctx.moveTo(x(j), z(-100))
-    ctx.lineTo(x(j), z(100))
-    ctx.moveTo(x(-100), z(j))
-    ctx.lineTo(x(100), z(j))
-    ctx.stroke()
-  }
-  function dot(a, b, r, c) {
-    ctx.fillStyle = c
-    ctx.beginPath()
-    ctx.arc(x(a), z(b), r, 0, 2 * Math.PI)
-    ctx.fill()
-  }
-  ctx.textAlign = 'center'
-  ctx.font = '21px Garamond'
-  for (const [name, a, b] of landmarks) {
-    dot(a, b, 7, '#c69b5a')
-    if (big) ctx.fillText(name, x(a), z(b) + 27)
-  }
-  for (const e of snapshot.enemies) if (e.hp) dot(e.x, e.z, e.kind === 'king' ? 11 : 7, '#ff664a')
-  for (const e of snapshot.players) dot(e.x, e.z, 6, '#63d6ff')
-  dot(p.x, p.z, 10, '#fff9ca')
-  ctx.fillStyle = '#ffdaa4'
-  ctx.fillText('N', w / 2, 22)
+function showHunts() {
+  $('hunts')?.remove()
+  if (!snapshot.hunts.length) return
+  huntList($('charts'), snapshot, watch, (h) => {
+    $('panel').close()
+    keys.clear()
+    tracked = pending = h
+    $('stop').hidden = false
+    $('stop').textContent = 'Stop · ' + Math.ceil(distance(h)) + 'm'
+    world?.aim(h)
+    if (distance(h) <= range() - 1 + 0.001) update(snapshot)
+  })
+}
+$('ledger').onclick = () => {
+  $('map').click()
+  $('hunts')?.scrollIntoView({ block: 'nearest' })
 }
 $('map').onclick = () => {
   dialog(
     'The Ashen Marches',
-    watch ? 'Following ' + snapshot.self.name : 'Tap a destination to travel. Press Escape to stop.',
+    watch
+      ? 'Following ' + snapshot.self.name + ' · First victories earn trophies.'
+      : 'Tap the map or choose a hunt to travel. Each trophy grants bonus XP once.',
   )
   const map = document.createElement('canvas')
   map.id = 'atlas'
   map.width = map.height = 720
-  $('copy').append(map)
-  drawMap(map, true)
+  const charts = document.createElement('div')
+  charts.id = 'charts'
+  $('copy').append(charts)
+  charts.append(map)
+  showHunts()
+  drawMap(map, true, snapshot, tracked)
   map.onclick = (e) => {
     if (watch) return
     const r = map.getBoundingClientRect()
@@ -488,6 +543,7 @@ $('map').onclick = () => {
     })
     $('panel').close()
   }
+  if (watch) map.style.cursor = 'default'
   option('Return to world', () => $('panel').close())
 }
 $('share').onclick = async () => {
