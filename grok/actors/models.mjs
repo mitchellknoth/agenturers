@@ -106,6 +106,48 @@ export function buildModel(kind, pilot) {
       gem(knee, steel, [0, -0.03, 0.055], [stone ? 0.21 : 0.12, 0.14, 0.14])
       rod(knee, iron, [0, -0.08, 0], [0, -0.43, 0.01], stone ? 0.19 : 0.117, stone ? 0.2 : 0.075)
       gem(knee, steel, [0, -0.438, 0.084], [stone ? 0.23 : 0.12, 0.115, stone ? 0.28 : 0.205])
+      if (!stone) {
+        // Overlapping sabatons follow the knee through a walking stride.
+        for (let i = 0; i < 3; i++) {
+          const h = -0.18 - i * 0.095
+          rod(
+            knee,
+            steel,
+            [0, h - 0.075, 0],
+            [0, h + 0.025, 0],
+            0.105 - i * 0.006,
+            0.127 - i * 0.006,
+            false,
+            10,
+          )
+          rod(
+            knee,
+            trim,
+            [0, h + 0.018, 0],
+            [0, h + 0.03, 0],
+            0.127 - i * 0.006,
+            0.128 - i * 0.006,
+            false,
+            10,
+          )
+          gem(knee, trim, [0, h, 0.113 - i * 0.006], [0.022, 0.029, 0.016])
+        }
+        for (const [height, width, depth, color] of [
+          [-0.492, 0.219, 0.38, iron],
+          [-0.464, 0.223, 0.388, trim],
+          [-0.428, 0.208, 0.36, steel],
+        ]) {
+          workshop.add(knee, new T.BoxGeometry(1, 1, 1), color, [0, height, 0.09], [width, 0.046, depth])
+        }
+        for (let i = 0; i < 3; i++)
+          rod(
+            knee,
+            trim,
+            [-0.087, -0.373 - i * 0.015, 0.13 + i * 0.051],
+            [0.087, -0.373 - i * 0.015, 0.13 + i * 0.051],
+            0.011,
+          )
+      }
       rod(knee, trim, [0, -0.08, 0.147], [0, -0.33, 0.094], 0.021, 0.008)
     }
     const arm = joint(chest, 'arm' + s, s * (breadth + 0.07), 0.56, 0)
@@ -134,7 +176,12 @@ export function buildModel(kind, pilot) {
       )
     }
     gem(hand, steel, [0, -0.12, 0], [stone ? 0.21 : 0.1, 0.19, stone ? 0.2 : 0.108])
-    gem(hand, iron, [0, -0.27, 0.01], [stone ? 0.245 : 0.094, stone ? 0.22 : 0.105, stone ? 0.21 : 0.095])
+    gem(
+      hand,
+      iron,
+      [0, -0.27, 0.01],
+      [stone ? 0.245 : 0.094, stone ? 0.22 : 0.105, stone ? 0.21 : 0.095],
+    )
     const palm = joint(hand, 'grip' + s, 0, -0.26, 0.03)
     if (kind === 'warden' && s === 1 && !pilot?.replaceShield) {
       const face = [
@@ -316,7 +363,8 @@ export function buildModel(kind, pilot) {
   if (ghost || kind === 'seer') {
     ring(head, trim, [0, 0.13, -0.17], ghost ? 0.32 : 0.275, 0.014)
     if (ghost)
-      for (const s of [-1, 1]) rod(head, steel, [s * 0.13, 0.21, -0.04], [s * 0.29, 0.47, -0.13], 0.05, 0)
+      for (const s of [-1, 1])
+        rod(head, steel, [s * 0.13, 0.21, -0.04], [s * 0.29, 0.47, -0.13], 0.05, 0)
   }
   if (!stone && !ghost)
     plate(
@@ -450,7 +498,8 @@ export function buildModel(kind, pilot) {
           0.012,
         )
     }
-    for (let i = 0; i < 2; i++) gem(chest, 0x744e34, [-0.24 + i * 0.14, 0.025, 0.15], [0.069, 0.083, 0.061])
+    for (let i = 0; i < 2; i++)
+      gem(chest, 0x744e34, [-0.24 + i * 0.14, 0.025, 0.15], [0.069, 0.083, 0.061])
     const bow = chest.getObjectByName('grip1')
     bow.rotation.z = -0.38
     for (const side of [-1, 1]) {
@@ -525,7 +574,11 @@ export function buildModel(kind, pilot) {
       }
       for (let i = 0; i < 5; i++) {
         const x = side * (0.055 + i * 0.06)
-        ring(chest, trim, [x, 0.44 + i * i * 0.009, 0.255 - i * 0.015], 0.035, 0.008, [0, side * 0.23, 0])
+        ring(chest, trim, [x, 0.44 + i * i * 0.009, 0.255 - i * 0.015], 0.035, 0.008, [
+          0,
+          side * 0.23,
+          0,
+        ])
       }
       const shoulder = chest.getObjectByName('arm' + side)
       for (let i = 0; i < 3; i++)

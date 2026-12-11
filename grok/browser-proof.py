@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
-html = Path(__file__).with_name("dist").joinpath("index.html").read_text()
+html = Path(__file__).with_name("dist").joinpath("duel.html").read_text()
 host = """
 <iframe sandbox="allow-scripts" style="width:100%;height:560px;border:0"></iframe>
 <script>

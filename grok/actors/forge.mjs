@@ -118,5 +118,5 @@ export function forge() {
         bone.add(new T.Mesh(mergeGeometries(geometries), materials[surface]))
       }
   }
-  return { gem, rod, ring, plate, shell, finish }
+  return { add, gem, rod, ring, plate, shell, finish }
 }
