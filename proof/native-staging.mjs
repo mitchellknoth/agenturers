@@ -7,7 +7,10 @@ import { startNativeWorker } from './native-worker.mjs'
 test('staging serves the C1 client module graph and authenticated match API on one origin', async t => {
   const worker = await startNativeWorker(t,undefined,'staging/wrangler.jsonc')
   const seen = new Set()
-  async function asset(path) {
+  async function asset(reference, base=worker.origin) {
+    const resolved = new URL(reference,base)
+    assert.equal(resolved.origin,worker.origin,'external asset '+resolved.href)
+    const path = resolved.pathname+resolved.search
     if (seen.has(path)) return
     seen.add(path)
     const response = await worker.request(path)
@@ -18,12 +21,12 @@ test('staging serves the C1 client module graph and authenticated match API on o
     if (path === '/' || path.endsWith('.html')) {
       assert.match(response.headers.get('content-type'),/text\/html/)
       for (const [,src] of source.matchAll(/<(?:script|link)\b[^>]*(?:src|href)="([^"]+)"/g)) {
-        await asset(new URL(src,url).pathname)
+        await asset(src,url)
       }
     } else if (path.endsWith('.mjs')) {
       assert.match(response.headers.get('content-type'),/javascript/,path)
-      for (const [,src] of source.matchAll(/\bfrom\s+['"](\.[^'"]+)['"]/g)) {
-        await asset(new URL(src,url).pathname)
+      for (const [,src] of source.matchAll(/^\s*(?:import\s*(?:[^;'"\n]*?\bfrom\s*)?|export\s+[^;'"\n]*?\bfrom\s*)['"]([^'"]+)['"]/gm)) {
+        await asset(src,url)
       }
     } else assert.match(response.headers.get('content-type'),/text\/css/,path)
   }
