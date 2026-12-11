@@ -13,13 +13,13 @@ export function joint(parent, name, x = 0, y = 0, z = 0) {
 export function forge() {
   const parts = new Map()
   const materials = {
-    armor: new T.MeshPhongMaterial({
+    armor: new T.MeshStandardMaterial({
       vertexColors: true,
-      specular: 0x777d89,
-      shininess: 42,
-      flatShading: true,
+      metalness: 0.43,
+      roughness: 0.34,
       side: T.DoubleSide,
     }),
+    textile: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, side: T.DoubleSide }),
     light: new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
   }
   const matrix = new T.Matrix4()
@@ -31,21 +31,29 @@ export function forge() {
     geometry.applyMatrix4(matrix)
     const surface = geometry.index ? geometry.toNonIndexed() : geometry
     surface.deleteAttribute('uv')
-    surface.computeVertexNormals()
+    if (!surface.hasAttribute('normal')) surface.computeVertexNormals()
     const rgb = new T.Color(color)
     const colors = new Float32Array(surface.attributes.position.count * 3)
     for (let i = 0; i < colors.length; i += 3) rgb.toArray(colors, i)
     surface.setAttribute('color', new T.BufferAttribute(colors, 3))
-    if (!parts.has(parent)) parts.set(parent, { armor: [], light: [] })
-    parts.get(parent)[lit ? 'light' : 'armor'].push(surface)
+    if (!parts.has(parent)) parts.set(parent, { armor: [], light: [], textile: [] })
+    parts.get(parent)[lit === 'textile' ? 'textile' : lit ? 'light' : 'armor'].push(surface)
   }
   const gem = (p, c, pos, size, rotation, lit) =>
     add(p, new T.SphereGeometry(1, 8, 5), c, pos, size, rotation, lit)
-  function rod(p, c, start, end, r0, r1 = r0, lit = false, sides = 6) {
+  function rod(p, c, start, end, r0, r1 = r0, lit = false, sides = 6, open = false) {
     const dir = new T.Vector3(...end).sub(new T.Vector3(...start))
     const middle = new T.Vector3(...start).addScaledVector(dir, 0.5)
     const quat = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), dir.clone().normalize())
-    add(p, new T.CylinderGeometry(r1, r0, dir.length(), sides), c, middle.toArray(), [1, 1, 1], quat, lit)
+    add(
+      p,
+      new T.CylinderGeometry(r1, r0, dir.length(), sides, 1, open),
+      c,
+      middle.toArray(),
+      [1, 1, 1],
+      quat,
+      lit,
+    )
   }
   function ring(p, c, pos, radius, tube, rotation, lit = false, arc = Math.PI * 2) {
     add(p, new T.TorusGeometry(radius, tube, 4, 32, arc), c, pos, [1, 1, 1], rotation, lit)
@@ -66,6 +74,25 @@ export function forge() {
     geo.setAttribute('position', new T.Float32BufferAttribute(xyz, 3))
     add(p, geo, c, [0, 0, 0], [1, 1, 1], null, lit)
   }
+  // A sampled shell carries continuous normals across the rigid bone's baked batch.
+  function shell(parent, color, columns, rows, point, textile = false) {
+    const vertices = [],
+      indices = []
+    for (let j = 0; j <= rows; j++) {
+      for (let i = 0; i <= columns; i++) {
+        vertices.push(...point(i / columns, j / rows))
+        if (i === columns || j === rows) continue
+        const a = j * (columns + 1) + i,
+          b = a + columns + 1
+        indices.push(a, b, a + 1, a + 1, b, b + 1)
+      }
+    }
+    const geometry = new T.BufferGeometry()
+    geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
+    geometry.setIndex(indices)
+    geometry.computeVertexNormals()
+    add(parent, geometry, color, [0, 0, 0], [1, 1, 1], null, textile ? 'textile' : false)
+  }
   function finish() {
     // Accessories are authored in convenient local frames, then flattened into their bone.
     for (const [frame, batches] of [...parts]) {
@@ -77,8 +104,8 @@ export function forge() {
         transform.premultiply(bone.matrix)
         bone = bone.parent
       }
-      if (!parts.has(bone)) parts.set(bone, { armor: [], light: [] })
-      for (const surface of ['armor', 'light'])
+      if (!parts.has(bone)) parts.set(bone, { armor: [], light: [], textile: [] })
+      for (const surface of ['armor', 'light', 'textile'])
         for (const geometry of batches[surface]) {
           geometry.applyMatrix4(transform)
           parts.get(bone)[surface].push(geometry)
@@ -91,5 +118,5 @@ export function forge() {
         bone.add(new T.Mesh(mergeGeometries(geometries), materials[surface]))
       }
   }
-  return { gem, rod, ring, plate, finish }
+  return { gem, rod, ring, plate, shell, finish }
 }
