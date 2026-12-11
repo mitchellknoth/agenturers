@@ -1,0 +1,128 @@
+import { z } from 'zod'
+import { joinSchema, actSchema, actShape, watchSchema, tokenSchema } from './world.mjs'
+
+const empty = z.strictObject({})
+const schemas = { join: joinSchema, look: empty, act: actSchema, watch: watchSchema }
+const worldUri = 'ui://agenturers/world.html'
+const privateHeaders = { 'cache-control': 'no-store' }
+
+async function invoke(env, op, body, token) {
+  const parsed = schemas[op].safeParse(body)
+  if (!parsed.success)
+    return Response.json({ error: 'Invalid ' + op + ' parameters.' }, { status: 400 })
+  if (['look', 'act'].includes(op) && !tokenSchema.safeParse(token).success) {
+    return Response.json({ error: 'A valid bearer is required.' }, { status: 401 })
+  }
+  const stub = env.WORLD.get(env.WORLD.idFromName('frontier-v1'))
+  return stub.fetch('https://world.internal/' + op, {
+    method: 'POST',
+    headers: token ? { authorization: 'Bearer ' + token } : {},
+    body: JSON.stringify(parsed.data)
+  })
+}
+
+export async function browserWorld(req, env, url) {
+  const op = url.pathname.slice('/world/'.length)
+  if (!Object.hasOwn(schemas, op)) return new Response(null, { status: 404 })
+  if (req.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } })
+  const origin = req.headers.get('origin')
+  if (origin && origin !== url.origin) return new Response(null, { status: 403 })
+  if (req.headers.get('content-type')?.split(';')[0].trim() !== 'application/json')
+    return new Response(null, { status: 415 })
+  const reader = req.body?.getReader()
+  if (!reader) return new Response(null, { status: 400 })
+  const chunks = []
+  let size = 0
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    size += value.length
+    if (size > 2048) {
+      await reader.cancel()
+      return new Response(null, { status: 413 })
+    }
+    chunks.push(value)
+  }
+  let body
+  try {
+    body = JSON.parse(await new Blob(chunks).text())
+  } catch {
+    return new Response(null, { status: 400 })
+  }
+  const token = /^Bearer ([0-9a-f]{64})$/i.exec(req.headers.get('authorization') || '')?.[1]
+  const response = await invoke(env, op, body, token)
+  return new Response(response.body, {
+    status: response.status,
+    headers: { ...privateHeaders, 'content-type': 'application/json' }
+  })
+}
+
+export function registerWorld(server, env, origin) {
+  const auth = {
+    token: tokenSchema.describe(
+      'Private bearer from enter_world. Keep it out of messages and share links.'
+    )
+  }
+  function tool(name, description, op, schema, ui, readOnlyHint) {
+    server.registerTool(
+      name,
+      {
+        description,
+        inputSchema: schema,
+        annotations: { readOnlyHint },
+        ...(ui ? { _meta: { ui } } : {})
+      },
+      async (args) => {
+        const { token, ...body } = args
+        const response = await invoke(env, op, body, token)
+        const data = await response.json()
+        if (!response.ok)
+          return {
+            isError: true,
+            content: [{ type: 'text', text: response.status + ' ' + data.error }]
+          }
+        const share = new URL('/', origin)
+        share.searchParams.set('watch', data.self.id)
+        return {
+          structuredContent: data,
+          content: [{ type: 'text', text: 'Spectate ' + share.href }]
+        }
+      }
+    )
+  }
+  const card = { resourceUri: worldUri }
+  tool(
+    'enter_world',
+    'Create a persistent hero. Save the private token for future actions and inspections.',
+    'join',
+    joinSchema,
+    card,
+    false
+  )
+  tool(
+    'inspect_world',
+    'Inspect your hero and nearby players, enemies and events.',
+    'look',
+    z.strictObject(auth),
+    null,
+    true
+  )
+  tool(
+    'act_in_world',
+    'Use self.rev. Move toward absolute x,z (12 units per action), strike or mark an enemy by target id, guard, or rest. Cooldown 300 ms.',
+    'act',
+    z.strictObject({ ...auth, ...actShape }),
+    null,
+    false
+  )
+  tool('view_world', 'Render your current world card.', 'look', z.strictObject(auth), card, true)
+  tool(
+    'watch_world',
+    'Follow a public hero without a bearer.',
+    'watch',
+    watchSchema,
+    { visibility: ['app'] },
+    true
+  )
+  return worldUri
+}
