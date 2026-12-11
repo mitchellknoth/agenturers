@@ -5,17 +5,24 @@
     "node": "24.x"
   },
   "scripts": {
-    "start": "node proof/serve-local.mjs",
+    "start": "npm run build:grok && node grok/serve.mjs",
     "test": "node --test",
     "test:mcp": "node --test portable/mcp/sdk-roundtrip.mjs",
     "dev:native": "wrangler dev --local --config match-server/wrangler.jsonc",
     "test:native": "node --test --test-concurrency=1 proof/native-runtime.mjs proof/native-settlement.mjs proof/native-card.mjs proof/native-staging.mjs proof/native-c3.mjs proof/native-restore.mjs",
-    "test:restore": "node --test proof/native-restore.mjs"
+    "test:restore": "node --test proof/native-restore.mjs",
+    "build:grok": "node grok/build.mjs",
+    "start:legacy": "node proof/serve-local.mjs"
   },
   "devDependencies": {
     "wrangler": "4.171.0"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.32.2"
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/eb-garamond": "^5.3.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0",
+    "zod": "^4.6.7"
   }
 }
