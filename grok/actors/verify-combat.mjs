@@ -73,3 +73,28 @@ for (const [kind, style] of [
 console.log(
   'Class poses, release timing, single impacts, effect retirement and supporting-foot contact passed.',
 )
+
+// Translate the root at the stage's maximum hunt pace and measure each ankle
+// across consecutive grounded frames, including at least one plant by each leg.
+const runner = createActor('warden')
+const last = [null, null],
+  contacts = [0, 0]
+for (let i = 0; i < 180; i++) {
+  const dt = 1 / 120,
+    dz = 16 * dt
+  runner.root.position.z += dz
+  runner.update(dt, true, dz)
+  for (const [j, name] of ['ankle1', 'ankle-1'].entries()) {
+    const foot = runner.root.getObjectByName(name).getWorldPosition(new Vector3())
+    if (last[j] && Math.abs(foot.y - 0.115) < 0.0002 && Math.abs(last[j].y - 0.115) < 0.0002) {
+      assert.ok(Math.abs(foot.z - last[j].z) < 0.002, 'grounded sprint ankle slides')
+      contacts[j]++
+    }
+    last[j] = foot
+  }
+}
+assert.ok(
+  contacts.every((n) => n > 6),
+  'both sprint stance periods sampled',
+)
+runner.dispose()
