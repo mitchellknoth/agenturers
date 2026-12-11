@@ -1,0 +1,357 @@
+{
+  "floors": {
+    "guest": 505,
+    "card": 178,
+    "create": 392,
+    "command": 161,
+    "background": 67,
+    "finalBoard": 523
+  },
+  "report": {
+    "origin": "http://127.0.0.1:65405",
+    "startedAt": "2026-12-11T18:09:52.914Z",
+    "finishedAt": "2026-12-11T18:10:19.081Z",
+    "region": "timed-loopback",
+    "ingressColos": {},
+    "envelope": {
+      "matches": 10,
+      "rate": 11,
+      "waveSize": 10,
+      "maxInFlight": 10,
+      "background": true,
+      "uniqueMoves": 110,
+      "offerSeconds": 10,
+      "maxWorkerRequests": 190,
+      "operatorAuditRequests": 21,
+      "expectedWins": 5,
+      "expectedLosses": 5
+    },
+    "load": {
+      "mode": "loopback",
+      "waveSize": 10,
+      "peakInFlight": 10,
+      "maxInFlight": 10,
+      "eventLoopUtilization": 0.03764553411012002,
+      "throughput": [
+        {
+          "second": 0,
+          "offered": 11,
+          "started": 11,
+          "accepted": 5
+        },
+        {
+          "second": 1,
+          "offered": 11,
+          "started": 11,
+          "accepted": 9
+        },
+        {
+          "second": 2,
+          "offered": 11,
+          "started": 10,
+          "accepted": 17
+        },
+        {
+          "second": 3,
+          "offered": 11,
+          "started": 11,
+          "accepted": 11
+        },
+        {
+          "second": 4,
+          "offered": 11,
+          "started": 12,
+          "accepted": 11
+        },
+        {
+          "second": 5,
+          "offered": 11,
+          "started": 10,
+          "accepted": 11
+        },
+        {
+          "second": 6,
+          "offered": 11,
+          "started": 11,
+          "accepted": 11
+        },
+        {
+          "second": 7,
+          "offered": 11,
+          "started": 11,
+          "accepted": 11
+        },
+        {
+          "second": 8,
+          "offered": 11,
+          "started": 11,
+          "accepted": 11
+        },
+        {
+          "second": 9,
+          "offered": 11,
+          "started": 11,
+          "accepted": 11
+        },
+        {
+          "second": 10,
+          "offered": 0,
+          "started": 0,
+          "accepted": 1
+        }
+      ],
+      "matches": 10,
+      "actionsPerMatch": 11,
+      "targetActionsPerSecond": 11,
+      "offered": 110,
+      "accepted": 109,
+      "unexpected": 0,
+      "notStarted": 1,
+      "failureKinds": {
+        "not-started: prior same-match command in flight": 1
+      },
+      "drainMs": 74.94525000000431,
+      "setupMs": 6888.08,
+      "elapsedSeconds": 10.075,
+      "observedActionsPerSecond": 10.82,
+      "errorRate": 0.00909090909090909,
+      "successfulLatencyMs": {
+        "p50": 164.5,
+        "p95": 852.53,
+        "p99": 853.93
+      },
+      "generatorLagMs": {
+        "p95": 2.17,
+        "p99": 2.45
+      }
+    },
+    "dispatch": {
+      "inWindow": 109,
+      "late": 0,
+      "offeredPerSecond": 10.9,
+      "seconds": [
+        {
+          "second": 0,
+          "count": 8
+        },
+        {
+          "second": 1,
+          "count": 14
+        },
+        {
+          "second": 2,
+          "count": 10
+        },
+        {
+          "second": 3,
+          "count": 11
+        },
+        {
+          "second": 4,
+          "count": 12
+        },
+        {
+          "second": 5,
+          "count": 10
+        },
+        {
+          "second": 6,
+          "count": 11
+        },
+        {
+          "second": 7,
+          "count": 11
+        },
+        {
+          "second": 8,
+          "count": 11
+        },
+        {
+          "second": 9,
+          "count": 11
+        }
+      ],
+      "achieved": false
+    },
+    "commandDispatchLagMs": {
+      "p95": 395.2,
+      "p99": 396.88
+    },
+    "requests": {
+      "guest": {
+        "count": 10,
+        "errors": 0,
+        "statuses": {
+          "201": 10
+        },
+        "p95Ms": 508.72,
+        "p99Ms": 508.72
+      },
+      "card": {
+        "count": 10,
+        "errors": 0,
+        "statuses": {
+          "200": 10
+        },
+        "p95Ms": 181.77,
+        "p99Ms": 181.77
+      },
+      "create": {
+        "count": 10,
+        "errors": 0,
+        "statuses": {
+          "200": 10
+        },
+        "p95Ms": 395.3,
+        "p99Ms": 395.3
+      },
+      "command": {
+        "count": 109,
+        "errors": 0,
+        "statuses": {
+          "200": 109
+        },
+        "p95Ms": 165.13,
+        "p99Ms": 165.42
+      },
+      "background": {
+        "count": 10,
+        "errors": 0,
+        "statuses": {
+          "200": 10
+        },
+        "p95Ms": 70.83,
+        "p99Ms": 70.83
+      },
+      "retry": {
+        "count": 10,
+        "errors": 0,
+        "statuses": {
+          "200": 10
+        },
+        "p95Ms": 164.93,
+        "p99Ms": 164.93
+      },
+      "reconnect": {
+        "count": 10,
+        "errors": 0,
+        "statuses": {
+          "200": 10
+        },
+        "p95Ms": 527.21,
+        "p99Ms": 527.21
+      },
+      "finalBoard": {
+        "count": 10,
+        "errors": 0,
+        "statuses": {
+          "200": 10
+        },
+        "p95Ms": 528.03,
+        "p99Ms": 528.03
+      },
+      "finalPassport": {
+        "count": 9,
+        "errors": 0,
+        "statuses": {
+          "200": 9
+        },
+        "p95Ms": 69.72,
+        "p99Ms": 69.72
+      }
+    },
+    "httpCount": 188,
+    "httpErrorRate": 0,
+    "completedMatches": 9,
+    "reconciliationErrors": 1,
+    "settlement": {
+      "graceMs": 8000,
+      "afterLoad": {
+        "pending": 9,
+        "oldestPending": {
+          "outcomeId": "match-2a684dab-343f-4e64-95e1-77fb8ef7682b",
+          "committedAt": 1797012608900,
+          "ageMs": 984
+        },
+        "oldestPendingReward": {
+          "outcomeId": "match-2a684dab-343f-4e64-95e1-77fb8ef7682b",
+          "committedAt": 1797012608900,
+          "ageMs": 984
+        },
+        "rewarded": 0,
+        "unrewarded": 0,
+        "mismatches": 10
+      },
+      "final": {
+        "pending": 0,
+        "oldestPending": null,
+        "oldestPendingReward": null,
+        "rewarded": 5,
+        "unrewarded": 4,
+        "mismatches": 1
+      }
+    },
+    "outcomes": [
+      {
+        "matchId": "2a684dab-343f-4e64-95e1-77fb8ef7682b",
+        "playerId": "9de1842c-5084-42d1-9176-f01703650492",
+        "expectedAward": 1
+      },
+      {
+        "matchId": "dbdf98fb-5b0a-4251-bfba-df491e8baec0",
+        "playerId": "9c2ea38a-9dd0-4812-80d2-9751282635a3",
+        "expectedAward": 0
+      },
+      {
+        "matchId": "573c8d98-c0f6-4a80-82c1-30c9c71452cf",
+        "playerId": "e45841d4-00c6-4309-ac14-83c6ef9560da",
+        "expectedAward": 1
+      },
+      {
+        "matchId": "9b7bacaf-2dd1-4e22-8eb4-3e72e04c229c",
+        "playerId": "0ea96ee4-402c-4f28-bc4f-923b89381b64",
+        "expectedAward": 0
+      },
+      {
+        "matchId": "b1f6f91e-5ad3-4e3d-b3fb-5edf5a4c63f0",
+        "playerId": "746b324e-0e72-48e1-bd3b-3ec93c799fa0",
+        "expectedAward": 1
+      },
+      {
+        "matchId": "e2cdbaa3-e80b-40ac-88ef-8f6fd1deb19a",
+        "playerId": "d3095e90-81ed-4ebb-b1e9-7bad8cda200b",
+        "expectedAward": 0
+      },
+      {
+        "matchId": "e8f8aa07-60b6-4879-a6aa-46aafc4ca7ee",
+        "playerId": "dc89f09a-7b2b-4082-abe4-b833c7d9bfcd",
+        "expectedAward": 1
+      },
+      {
+        "matchId": "2a9c0d13-2cd9-40e3-9055-a75b9d6774f8",
+        "playerId": "6a47a832-5f6b-4f86-9252-3df3f04037dd",
+        "expectedAward": 0
+      },
+      {
+        "matchId": "2d88d60a-1fae-4ac1-ac7a-1505b4fbc7b8",
+        "playerId": "9d837854-4b0a-42ce-b1c3-473658427421",
+        "expectedAward": 1
+      },
+      {
+        "matchId": "43f738b8-a6b7-4c90-bb13-bae20ad64670",
+        "playerId": "3e3623c4-1fa5-4cee-9bd4-39ac24888705",
+        "expectedAward": 0
+      }
+    ],
+    "costPerCompletedMatchUsd": null,
+    "acceptance": {
+      "correct": false,
+      "storageVerified": false,
+      "latency": true,
+      "generatorComplete": false,
+      "offeredRateAchieved": false,
+      "unexpectedCommandsBelowTarget": true,
+      "unexpectedHttpBelowTarget": true
+    }
+  }
+}

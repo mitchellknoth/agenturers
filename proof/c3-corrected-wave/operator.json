@@ -1,0 +1,172 @@
+{
+  "scanStart": "2026-12-11 18:12:47 UTC",
+  "scanEnd": "2026-12-11 18:13:22 UTC",
+  "operatorCalls": 23,
+  "rows": [
+    {
+      "matchId": "7ab8e241-ced1-477b-9a10-01c48134dd67",
+      "expectedAward": 1,
+      "outbox": [
+        [
+          1,
+          1797012739509
+        ]
+      ],
+      "receipts": [
+        [
+          1
+        ]
+      ]
+    },
+    {
+      "matchId": "8fc859be-62f3-4474-b61c-b6e2e93c9147",
+      "expectedAward": 0,
+      "outbox": [
+        [
+          1,
+          1797012739594
+        ]
+      ],
+      "receipts": [
+        [
+          0
+        ]
+      ]
+    },
+    {
+      "matchId": "5524e473-45fa-47ee-a18c-041551bc83c9",
+      "expectedAward": 1,
+      "outbox": [
+        [
+          1,
+          1797012739690
+        ]
+      ],
+      "receipts": [
+        [
+          1
+        ]
+      ]
+    },
+    {
+      "matchId": "376c1308-1939-4b6e-8a60-ba067340b305",
+      "expectedAward": 0,
+      "outbox": [
+        [
+          1,
+          1797012739783
+        ]
+      ],
+      "receipts": [
+        [
+          0
+        ]
+      ]
+    },
+    {
+      "matchId": "c3a92ae8-42fd-435c-9ffd-d37a429af28c",
+      "expectedAward": 1,
+      "outbox": [
+        [
+          1,
+          1797012739868
+        ]
+      ],
+      "receipts": [
+        [
+          1
+        ]
+      ]
+    },
+    {
+      "matchId": "db011a18-7fa3-4f4c-9ee8-8a9f3bf00fec",
+      "expectedAward": 0,
+      "outbox": [
+        [
+          1,
+          1797012739959
+        ]
+      ],
+      "receipts": [
+        [
+          0
+        ]
+      ]
+    },
+    {
+      "matchId": "05c10a84-fda1-4c6b-81eb-a20cb5b77edc",
+      "expectedAward": 1,
+      "outbox": [
+        [
+          1,
+          1797012740059
+        ]
+      ],
+      "receipts": [
+        [
+          1
+        ]
+      ]
+    },
+    {
+      "matchId": "250d7f05-5713-4ada-9ecc-e249321793b0",
+      "expectedAward": 0,
+      "outbox": [
+        [
+          1,
+          1797012740155
+        ]
+      ],
+      "receipts": [
+        [
+          0
+        ]
+      ]
+    },
+    {
+      "matchId": "b9a69f19-cf2c-4b5f-98dc-774d2e902f79",
+      "expectedAward": 1,
+      "outbox": [
+        [
+          1,
+          1797012740236
+        ]
+      ],
+      "receipts": [
+        [
+          1
+        ]
+      ]
+    },
+    {
+      "matchId": "5476efeb-d637-43e1-a8e5-c14fc230775c",
+      "expectedAward": 0,
+      "outbox": [
+        [
+          1,
+          1797012740324
+        ]
+      ],
+      "receipts": [
+        [
+          0
+        ]
+      ]
+    },
+    {
+      "matchId": "63ca8396-94f9-49ff-a627-810009d2857d",
+      "expectedAward": 1,
+      "outbox": [
+        [
+          1,
+          1797012740418
+        ]
+      ],
+      "receipts": [
+        [
+          1
+        ]
+      ]
+    }
+  ]
+}
