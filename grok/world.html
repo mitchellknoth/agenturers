@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Agenturers · The Ashen Marches</title>
+    <link rel="icon" href="data:," />
+    <!-- CSS -->
+  </head>
+  <body>
+    <main id="realm">
+      <canvas id="view" aria-label="The Ashen Marches. Drag to rotate the view."></canvas>
+      <div id="labels"></div>
+      <div class="vignette"></div>
+      <header>
+        <div class="brand">
+          <svg viewBox="0 0 48 54" aria-hidden="true">
+            <path
+              d="M24 2 4 45l20-12 20 12L24 2Zm0 10L14 35l10-7 10 7L24 12ZM2 19l22 32 22-32-22 21Z"
+              fill-rule="evenodd"
+            /></svg
+          >Agenturers
+        </div>
+        <div class="tools">
+          <button id="roster">Adventurers</button><a href="/duel">Duel</a
+          ><button id="help" aria-label="How to play">?</button>
+        </div>
+      </header>
+      <section id="select">
+        <div class="title">
+          <small>Grok Bot</small>
+          <h1>The Ashen Marches</h1>
+        </div>
+        <div class="choose">
+          <small id="class"></small>
+          <div class="pick">
+            <button aria-label="Previous adventurer" id="prev">‹</button>
+            <h2 id="name"></h2>
+            <button id="next" aria-label="Next adventurer">›</button>
+          </div>
+          <p id="style"></p>
+          <div class="buttons">
+            <button class="gold" id="launch">✦ &nbsp; Play with Grok Bot</button
+            ><button id="join">Enter world</button>
+          </div>
+        </div>
+      </section>
+      <section id="game" hidden>
+        <div id="status">
+          <strong id="level"></strong>
+          <div>
+            <h2 id="hero"></h2>
+            <span id="health"></span><meter id="life"></meter><meter id="xp" max="50"></meter
+            ><span id="progress"></span>
+          </div>
+        </div>
+        <div id="region">
+          <small id="zone"></small>
+          <div id="near"></div>
+        </div>
+        <button id="map" title="World map" aria-label="World map">
+          <canvas width="300" height="300" id="radar"></canvas>
+        </button>
+        <div id="battle">
+          <div id="focus">
+            <button id="target" aria-label="Cycle targets"></button><meter id="enemy"></meter>
+          </div>
+          <div id="readout" role="status"></div>
+          <div id="action">
+            <button data-act="strike"><kbd>1</kbd>Strike</button
+            ><button data-act="mark"><kbd>2</kbd>Mark</button
+            ><button data-act="guard"><kbd>3</kbd>Guard</button
+            ><button data-act="rest"><kbd>4</kbd>Rest</button>
+          </div>
+          <p id="hint"></p>
+        </div>
+        <div id="nav"><button id="share">Watch link</button><button id="exit">Roster</button></div>
+      </section>
+      <div id="notice" role="status" hidden></div>
+      <dialog id="panel" aria-labelledby="heading">
+        <button id="close" aria-label="Close">×</button>
+        <h2 id="heading"></h2>
+        <div id="copy"></div>
+      </dialog>
+    </main>
+    <!-- GAME -->
+  </body>
+</html>

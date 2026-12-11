@@ -1,0 +1,26 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { pilots, projectCatalog, expedition } from './pilots.mjs'
+test('pilot mapping admits known active seats once and keeps names and instructions out of prompts', () => {
+  const active = {
+    id: 'coordinator',
+    display_name: 'Private / template',
+    status: 'active',
+    instructions: 'DO NOT COPY',
+  }
+  const roster = projectCatalog({
+    schema_version: 1,
+    personas: [
+      active,
+      active,
+      { ...active, id: '__proto__' },
+      { ...active, id: 'qa', status: 'retired' },
+    ],
+  })
+  assert.deepEqual(roster, [{ ...pilots[0], label: 'Private' }])
+  assert.doesNotMatch(expedition(roster[0]), /Private|DO NOT COPY/)
+  for (const pilot of pilots) {
+    assert.ok(expedition(pilot).length <= 1000)
+    assert.match(expedition(pilot), /act_in_world/)
+  }
+})

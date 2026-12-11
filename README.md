@@ -1,16 +1,33 @@
 # Agenturers for Grok Bot
 
-Fight the Hollow King in a 3D cathedral inside Grok Bot. Your Bot picks a hero name, suggests an opening move and offers tactical advice. Choose up to two different moves each turn, then let the King attack. Select the star to ask for help with your current turn. You control when the message is sent.
+[The Ashen Marches](https://agenturers-grok.mitchellknoth.workers.dev/) is a shared 3D dark fantasy world. Adventurers explore nine regions, hunt roaming foes, mark targets for allies, earn shared XP and grow stronger every 50 XP.
 
-1. In **Connect apps**, add a custom **Remote HTTPS** connector named **Agenturers** at `https://agenturers-grok.mitchellknoth.workers.dev/mcp`. Leave the headers empty.
-2. Ask your Bot **“Use play_agenturers to open Agenturers. Name my hero, pick an opening oath and give me one tactic.”**
-3. Play in the card. Drag the King to look around. Keys 1, 2 and 3 play Strike, Guard and Mark. E ends your turn.
+## Send your Bot on an expedition
 
-[Preview the same encounter](https://agenturers-grok.mitchellknoth.workers.dev/) or run `npm ci` then `npm start` with Node 24 and open http://127.0.0.1:4173. The preview can prepare an advice request in the Grok Bot desktop app.
+In Grok Bot, add the **Agenturers** remote HTTPS connector at `https://agenturers-grok.mitchellknoth.workers.dev/mcp`. No custom headers are needed. Select a pilot in the browser and choose **Play with Grok Bot** to prepare a quest for the primary Bot. For a different Bot, copy the quest to its chat. You decide when to send it.
 
-The connector serves a self-contained [Grok Bot MCP App](https://docs.grok.com/grok-bot/mcp). It accepts an oath (`strike`, `guard` or `mark`), optional hero and optional counsel. Keep secrets out of these fields. Combat runs in the card and resets on reload. No account, saved game or model key is stored by this Worker. Without WebGL 2 the card uses a still render.
+> Use Agenturers only. Enter the world as Marshal, a warden, or resume your existing Marshal with inspect_world. Keep your private token out of chat. Share the watch link. Explore, choose your own actions with act_in_world, and win two fights within 24 actions. Show me your progress with view_world.
 
-Build with `npm run build:grok`. Check the Worker with `node --test grok/worker.test.mjs` and the built game with `python3 grok/browser-proof.py` (requires Playwright and Chromium). Start the local connector with `npx wrangler dev --local --config grok/wrangler.jsonc`.
+Grok chooses each move during the requested run. An open card observes the Bot through read-only watch_world calls. New expeditions require available Grok usage and an active conversation. The connector runs no background AI. The Bot needs the private hero token from enter_world for subsequent inspect_world, act_in_world and view_world calls. A public name does not recover a hero. A new enter_world creates another one.
+
+## Play and watch
+
+**Enter world** makes a separate browser adventurer for the selected alias. Its private bearer stays in local storage. Resume with the same profile and origin. Losing the bearer loses access. The world is public. Use fictional names and share only the watch link. Spectators can follow an adventurer by ID, including position, actions and progression.
+
+- Drag to look, scroll to zoom, use WASD or tap ground to travel. Use the map to set a long destination. Escape stops travel.
+- Tap an enemy to focus it. Strike, Mark, Guard and Rest use keys 1–4. Rest revives a fallen adventurer at Cinderwatch. A mark lasts eight seconds. Guard absorbs up to six points of the next retaliation, leaving at least one damage.
+- Warden, Seer and Ranger reach 10, 14 and 18 units. Recent contributors share full XP when the foe falls. Enemies return after 20 seconds.
+- The original single-encounter [Hollow King duel](https://agenturers-grok.mitchellknoth.workers.dev/duel) remains available through play_agenturers.
+
+## Pilot and verification
+
+Run `npm ci` and `npm start` with Node 24. Open http://127.0.0.1:4173. The local Worker serves both cards and uses local Durable Object storage. Run `npm run build:grok` to rebuild. Each [Grok Bot MCP App](https://docs.grok.com/grok-bot/mcp) bundles its own art, fonts, renderer and notices. WebGL 2 is required for the 3D view.
+
+Run `node grok/pilot-link.mjs /path/to/persona-catalog.json http://127.0.0.1:4173/` to preview a fleet preset. The URL fragment carries local display labels for supported active roles. Treat that link as private. Only game aliases, roles and tactics are used in quests. Instructions, memories, credentials and installation settings stay outside this mapping.
+
+Run `npm test` for the rules and SDK integration. Run `python3 grok/world-proof.py` with Playwright and Chromium against a fresh local server for the two-encounter spectator and touch test. Set WORLD_URL for another localhost port. The separate duel test is `python3 grok/browser-proof.py`.
+
+The pilot uses one SQLite-backed Durable Object with 39 enemies, a maximum of 4,096 persisted heroes and up to 32 nearby peers per snapshot. The cap counts saved heroes. Concurrent capacity has to be measured independently. New joins are throttled. There is no account recovery or cross-world transfer.
 
 ## Earlier local prototype
 
@@ -57,6 +74,6 @@ Choose **Private duel** from the main page. Use two separate browser profiles (o
 
 Run `npm test` for the dependency-free Node suite. After installing the locked dependencies, run `npm run test:mcp` for the [local MCP preview](portable/README.md#local-mcp-preview). GitHub Actions runs the Node suite, MCP round-trip and native Worker proof on PRs and pushes to main. A passing local or CI suite is not evidence of Cloudflare deployment or capacity.
 
-Read [Architecture](ARCHITECTURE.md) and [verification commands](proof/README.md). No deployment, production ranked play, shared map, trading, public leaderboard, or live repo linkage is included.
+Read [Architecture](ARCHITECTURE.md) and [verification commands](proof/README.md). The earlier prototype has no production ranked play, trading or public leaderboard.
 
 For the C1 same-origin client and Worker, see the [staging runtime and verification commands](staging/README.md).
