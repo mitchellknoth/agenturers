@@ -26,7 +26,7 @@ export function localEvidence(state, outcomes) {
 }
 
 export function summarizeEvidence(outcomes, observations, now=Date.now()) {
-  let pending=0, rewarded=0, unrewarded=0, mismatches=0, oldestPending=null
+  let pending=0, rewarded=0, unrewarded=0, mismatches=0, oldestPending=null, oldestPendingReward=null
   for (const {matchId,expectedAward} of outcomes) {
     const id='match-'+matchId
     const evidence=observations.get(id)
@@ -35,8 +35,10 @@ export function summarizeEvidence(outcomes, observations, now=Date.now()) {
     if (![0,1].includes(delivered) || !Number.isSafeInteger(committedAt) || committedAt<0) { mismatches++; continue }
     if (delivered===0) {
       pending++
-      if (!oldestPending || committedAt<oldestPending.committedAt) {
-        oldestPending={outcomeId:id,committedAt,ageMs:Math.max(0,(evidence.observedAt??now)-committedAt)}
+      const entry={outcomeId:id,committedAt,ageMs:Math.max(0,(evidence.observedAt??now)-committedAt)}
+      if (!oldestPending || committedAt<oldestPending.committedAt) oldestPending=entry
+      if (expectedAward && (!oldestPendingReward || committedAt<oldestPendingReward.committedAt)) {
+        oldestPendingReward=entry
       }
     }
     if (evidence.receipts.length===1 && evidence.receipts[0]===expectedAward) {
@@ -44,5 +46,5 @@ export function summarizeEvidence(outcomes, observations, now=Date.now()) {
       else unrewarded++
     } else mismatches++
   }
-  return {pending,oldestPending,rewarded,unrewarded,mismatches}
+  return {pending,oldestPending,oldestPendingReward,rewarded,unrewarded,mismatches}
 }

@@ -17,13 +17,14 @@ test('C3 envelopes bound HTTP traffic and reject external targets before I/O',as
 })
 
 test('storage reconciliation detects missing and duplicate receipts and ranks pending commits',()=>{
-  const outcomes=['a','b','c'].map(matchId=>({matchId,expectedAward:1}))
+  const outcomes=['a','b','c'].map(matchId=>({matchId,expectedAward:matchId==='b'?0:1}))
   const records=new Map([
     ['match-a',{outbox:[{delivered:0,committedAt:20}],receipts:[]}],
-    ['match-b',{outbox:[{delivered:0,committedAt:10}],receipts:[1]}],
+    ['match-b',{outbox:[{delivered:0,committedAt:10}],receipts:[0]}],
     ['match-c',{outbox:[{delivered:1,committedAt:5}],receipts:[1,1]}]
   ])
-  assert.deepEqual(summarizeEvidence(outcomes,records,50),{pending:2,rewarded:1,unrewarded:0,mismatches:2,
+  assert.deepEqual(summarizeEvidence(outcomes,records,50),{pending:2,rewarded:0,unrewarded:1,mismatches:2,
+    oldestPendingReward:{outcomeId:'match-a',committedAt:20,ageMs:30},
     oldestPending:{outcomeId:'match-b',committedAt:10,ageMs:40}})
 })
 
