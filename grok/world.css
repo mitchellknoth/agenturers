@@ -467,6 +467,10 @@ kbd {
 #labels .foe {
   color: #ffc0a5;
 }
+#labels .elite {
+  color: #ffda90;
+  max-width: min(44vw, 225px);
+}
 #labels .selected {
   box-shadow: 0 0 0 1px #fc9154;
 }

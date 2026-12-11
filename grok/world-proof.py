@@ -104,6 +104,15 @@ with sync_playwright() as pw:
     assert state["self"]["xp"] == 100 and state["hunts"][0]["earned"]
     expect(player.locator('#ledger')).to_have_text('Hunts · 1 / 8')
     expect(player.locator('#level')).to_have_text('3')
+    # The next visitor arrives during the same elite's 20-second recovery.
+    visitor = browser.new_page(viewport={"width": 520, "height": 640}, reduced_motion="reduce")
+    visitor.on('pageerror', lambda err: errors.append(str(err)))
+    visitor.goto(url)
+    visitor.locator('#join').click()
+    visitor.locator('#ledger').click()
+    visitor.locator('.hunt').first.click()
+    expect(visitor.locator('#readout')).to_contain_text("Ivory Castellan returns", timeout=15000)
+    expect(visitor.locator('[data-act=strike]')).to_be_disabled()
     spectator = browser.new_page(viewport={"width":1280,"height":720})
     spectator.on('pageerror', lambda err: errors.append(str(err)))
     spectator.goto(url + '/?watch=' + progress['id'])
@@ -111,6 +120,8 @@ with sync_playwright() as pw:
     expect(spectator.locator('.hunt.earned')).to_have_count(1)
     expect(spectator.locator('button.hunt')).to_have_count(0)
     expect(spectator.locator('#action')).to_be_hidden()
+    expect(visitor.locator('#target')).to_contain_text('Ivory Castellan', timeout=25000)
+    expect(visitor.locator('[data-act=strike]')).to_be_enabled()
     assert not errors, errors
     print("Touch pursuit, first trophy, XP and read-only hunt list passed")
     browser.close()
