@@ -44,3 +44,5 @@ Choose **Private duel** from the main page. Use two separate browser profiles (o
 Run `npm test` for the dependency-free Node suite. GitHub Actions runs both the Node suite and native Worker proof on PRs and pushes to main. A passing local or CI suite is not evidence of Cloudflare deployment or capacity.
 
 Read [Architecture](ARCHITECTURE.md) and [verification commands](proof/README.md). No deployment, production ranked play, shared map, trading, public leaderboard, or live repo linkage is included.
+
+For the C1 same-origin client and Worker, see the [staging runtime and verification commands](staging/README.md).
