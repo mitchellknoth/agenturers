@@ -1,0 +1,305 @@
+import { z } from 'zod'
+
+const roles = {
+  warden: { hp: 90, reach: 10, hit: 12 },
+  seer: { hp: 65, reach: 14, hit: 10 },
+  ranger: { hp: 75, reach: 18, hit: 9 }
+}
+const coord = z.number().min(-100).max(100)
+const rev = z.number().int().min(0)
+const id = z.string().regex(/^p-[0-9a-f-]{36}$/)
+export const tokenSchema = z.string().regex(/^[0-9a-f]{64}$/)
+export const joinSchema = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(40)
+    .regex(/^[^\p{Cc}<>]+$/u),
+  role: z.enum(['warden', 'seer', 'ranger'])
+})
+export const watchSchema = z.strictObject({ id })
+export const actShape = {
+  action: z.enum(['move', 'strike', 'guard', 'mark', 'rest']),
+  rev,
+  x: coord.optional(),
+  z: coord.optional(),
+  target: z
+    .string()
+    .regex(/^e-\d{1,2}$/)
+    .optional()
+}
+export const actSchema = z.strictObject(actShape).refine((a) => {
+  const move = a.action === 'move'
+  const combat = ['strike', 'mark'].includes(a.action)
+  return (
+    (a.x !== undefined) === move &&
+    (a.z !== undefined) === move &&
+    (a.target !== undefined) === combat
+  )
+})
+const actions = ['move', 'strike', 'guard', 'mark', 'rest']
+const fields = 'id,name,role,x,z,hp,maxHp,xp,level,kills,rev'
+const cell = (n) => Math.floor((n + 100) / 25)
+const hex = (bytes) => Array.from(bytes, (v) => v.toString(16).padStart(2, '0')).join('')
+const digest = async (key) =>
+  hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))))
+export class WorldError extends Error {
+  constructor(status, message) {
+    super(message)
+    this.status = status
+  }
+}
+function enemyAt(e, now) {
+  const phase = now / 15000 + Number(e.id.slice(2))
+  return {
+    id: e.id,
+    name: e.name,
+    kind: e.kind,
+    x: e.x + Math.cos(phase),
+    z: e.z + Math.sin(phase),
+    hp: e.until && e.until <= now ? e.maxHp : e.hp,
+    maxHp: e.maxHp,
+    level: e.level
+  }
+}
+
+export class WorldRoom {
+  constructor(ctx) {
+    this.storage = ctx.storage
+    this.sql = ctx.storage.sql
+    this.sql
+      .exec(`CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY, secret TEXT UNIQUE, name TEXT, role TEXT, x REAL,z REAL,cx INTEGER,cz INTEGER,hp INTEGER,maxHp INTEGER,xp INTEGER,level INTEGER,kills INTEGER,rev INTEGER,guard INTEGER DEFAULT 0,ready INTEGER DEFAULT 0,seen INTEGER);
+      CREATE INDEX IF NOT EXISTS presence ON players(cx,cz,seen DESC);
+      CREATE TABLE IF NOT EXISTS enemies(id TEXT PRIMARY KEY,name TEXT,kind TEXT,x REAL,z REAL,hp INTEGER,maxHp INTEGER,level INTEGER,until INTEGER DEFAULT 0,marked INTEGER DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS hits(enemy TEXT,player TEXT,time INTEGER,PRIMARY KEY(enemy,player));
+      CREATE TABLE IF NOT EXISTS receipts(player TEXT,rev INTEGER,body TEXT,PRIMARY KEY(player,rev));
+      CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,actor TEXT,target TEXT,action TEXT,amount INTEGER,x REAL,z REAL);
+      CREATE TABLE IF NOT EXISTS population(n INTEGER, nextSlot INTEGER);
+    `)
+    if (!this.first('SELECT n FROM population'))
+      this.storage.transactionSync(() => {
+        this.sql.exec('INSERT INTO population VALUES(0,0)')
+        const points = [
+          [6, -5],
+          [15, -14],
+          [-14, 4]
+        ]
+        for (const x of [-80, -48, -16, 16, 48, 80])
+          for (const z of [-80, -48, -16, 16, 48, 80]) points.push([x, z])
+        points.forEach(([x, z], i) => {
+          const kind =
+            i < 3
+              ? ['wraith', 'golem', 'wraith'][i]
+              : i % 9 === 0
+                ? 'king'
+                : i % 2
+                  ? 'wraith'
+                  : 'golem'
+          const level = 1 + Math.floor(Math.hypot(x, z) / 32) + (kind === 'king' ? 2 : 0)
+          const hp = (kind === 'king' ? 40 : kind === 'golem' ? 24 : 18) * level
+          this.sql.exec(
+            'INSERT INTO enemies(id,name,kind,x,z,hp,maxHp,level) VALUES(?,?,?,?,?,?,?,?)',
+            'e-' + i,
+            kind + ' ' + (i + 1),
+            kind,
+            x,
+            z,
+            hp,
+            hp,
+            level
+          )
+        })
+      })
+  }
+  rows(sql, ...args) {
+    return this.sql.exec(sql, ...args).toArray()
+  }
+  first(sql, ...args) {
+    return this.rows(sql, ...args)[0]
+  }
+  async fetch(req) {
+    const op = new URL(req.url).pathname.slice(1)
+    const body = await req.json()
+    const token =
+      op === 'join'
+        ? hex(crypto.getRandomValues(new Uint8Array(32)))
+        : req.headers.get('authorization')?.slice(7)
+    const hash = token ? await digest(token) : null
+    try {
+      const data = this.storage.transactionSync(() => {
+        const now = Date.now()
+        if (op === 'join') {
+          const capacity = this.first('SELECT n,nextSlot FROM population')
+          if (capacity.n >= 4096) throw new WorldError(503, 'World admission capacity reached.')
+          if (capacity.nextSlot > now + 310000)
+            throw new WorldError(429, 'World admissions cooling down.')
+          const player = 'p-' + crypto.randomUUID()
+          const hp = roles[body.role].hp
+          this.sql.exec(
+            'INSERT INTO players(id,secret,name,role,x,z,cx,cz,hp,maxHp,xp,level,kills,rev,seen) VALUES(?,?,?,?,0,0,4,4,?,?,0,1,0,0,?)',
+            player,
+            hash,
+            body.name,
+            body.role,
+            hp,
+            hp,
+            now
+          )
+          this.sql.exec(
+            'UPDATE population SET n=n+1,nextSlot=?',
+            Math.max(now, capacity.nextSlot) + 10000
+          )
+          return { ...this.snapshot(player, now), token }
+        }
+        if (op === 'watch') return this.snapshot(body.id, now)
+        const p = this.first('SELECT * FROM players WHERE secret=?', hash)
+        if (!p) throw new WorldError(401, 'Invalid bearer.')
+        if (op === 'act') this.act(p, body, now)
+        if (now - p.seen > 30000) this.sql.exec('UPDATE players SET seen=? WHERE id=?', now, p.id)
+        return this.snapshot(p.id, now)
+      })
+      return Response.json(data, { status: op === 'join' ? 201 : 200 })
+    } catch (e) {
+      if (!(e instanceof WorldError)) throw e
+      return Response.json({ error: e.message }, { status: e.status })
+    }
+  }
+  snapshot(id, now) {
+    const self = this.first('SELECT ' + fields + ' FROM players WHERE id=?', id)
+    if (!self) throw new WorldError(404, 'Unknown hero.')
+    const nearby = []
+    for (let x = cell(self.x) - 1; x <= cell(self.x) + 1; x++)
+      for (let z = cell(self.z) - 1; z <= cell(self.z) + 1; z++) {
+        nearby.push(
+          ...this.rows(
+            'SELECT ' +
+              fields +
+              ' FROM players WHERE cx=? AND cz=? AND seen>? AND id!=? ORDER BY seen DESC LIMIT 32',
+            x,
+            z,
+            now - 300000,
+            id
+          )
+        )
+      }
+    const distance = (e) => Math.hypot(self.x - e.x, self.z - e.z)
+    const players = nearby.sort((a, b) => distance(a) - distance(b)).slice(0, 32)
+    const enemies = this.rows('SELECT * FROM enemies')
+      .map((e) => enemyAt(e, now))
+      .filter((e) => distance(e) <= 48)
+    const ids = new Set([id, ...players.map((p) => p.id), ...enemies.map((e) => e.id)])
+    const events = this.rows('SELECT * FROM events ORDER BY id DESC LIMIT 64')
+      .filter((e) => ids.has(e.actor) && ids.has(e.target))
+      .reverse()
+      .map((e) => ({ ...e, id: String(e.id) }))
+    return { self, players, enemies, events, actions: self.hp ? actions : ['rest'] }
+  }
+  event(actor, target, action, amount, x, z) {
+    this.sql.exec(
+      'INSERT INTO events(actor,target,action,amount,x,z) VALUES(?,?,?,?,?,?)',
+      actor,
+      target,
+      action,
+      amount,
+      x,
+      z
+    )
+    this.sql.exec('DELETE FROM events WHERE id <= (SELECT MAX(id)-128 FROM events)')
+  }
+  act(p, a, now) {
+    const key = JSON.stringify([a.action, a.x, a.z, a.target])
+    if (p.rev !== a.rev) {
+      if (
+        this.first('SELECT body FROM receipts WHERE player=? AND rev=?', p.id, a.rev)?.body === key
+      )
+        return
+      throw new WorldError(409, 'Revision conflict. Inspect current state.')
+    }
+    if (p.ready > now) throw new WorldError(429, 'Action cooling down.')
+    if (!p.hp && a.action !== 'rest') throw new WorldError(409, 'Rest to respawn.')
+    if (a.action === 'move') {
+      const dx = a.x - p.x,
+        dz = a.z - p.z,
+        length = Math.hypot(dx, dz)
+      const step = Math.min(1, 12 / (length || 1))
+      p.x += dx * step
+      p.z += dz * step
+      this.event(p.id, p.id, 'move', length * step, p.x, p.z)
+    } else if (a.action === 'guard') {
+      p.guard = 1
+      this.event(p.id, p.id, 'guard', 0, p.x, p.z)
+    } else if (a.action === 'rest') {
+      const old = p.hp
+      if (!old) {
+        p.x = 0
+        p.z = 0
+        p.hp = p.maxHp
+      } else p.hp = Math.min(p.maxHp, p.hp + 12)
+      this.event(p.id, p.id, 'rest', p.hp - old, p.x, p.z)
+    } else this.fight(p, a, now)
+    this.sql.exec(
+      'UPDATE players SET x=?,z=?,cx=?,cz=?,hp=?,guard=?,ready=?,seen=?,rev=rev+1 WHERE id=?',
+      p.x,
+      p.z,
+      cell(p.x),
+      cell(p.z),
+      p.hp,
+      p.guard,
+      now + (p.hp ? 300 : 3000),
+      now,
+      p.id
+    )
+    this.sql.exec('INSERT INTO receipts VALUES(?,?,?)', p.id, a.rev, key)
+    this.sql.exec('DELETE FROM receipts WHERE player=? AND rev<=?', p.id, a.rev - 16)
+  }
+  fight(p, a, now) {
+    const row = this.first('SELECT * FROM enemies WHERE id=?', a.target)
+    if (!row) throw new WorldError(404, 'Unknown enemy.')
+    const e = enemyAt(row, now)
+    if (!e.hp || Math.hypot(p.x - e.x, p.z - e.z) > roles[p.role].reach)
+      throw new WorldError(409, 'Enemy unavailable or out of range.')
+    const mark = a.action === 'mark'
+    const hit = Math.min(
+      e.hp,
+      (mark ? 3 : roles[p.role].hit) + (p.level - 1) + (row.marked > now ? 4 : 0)
+    )
+    const hp = e.hp - hit
+    this.sql.exec(
+      'UPDATE enemies SET hp=?,until=?,marked=? WHERE id=?',
+      hp,
+      hp ? 0 : now + 20000,
+      hp ? (mark ? now + 8000 : row.marked) : 0,
+      e.id
+    )
+    this.sql.exec('INSERT OR REPLACE INTO hits VALUES(?,?,?)', e.id, p.id, now)
+    this.sql.exec(
+      'DELETE FROM hits WHERE enemy=? AND player NOT IN (SELECT player FROM hits WHERE enemy=? ORDER BY (player=?) DESC,time DESC,player LIMIT 32)',
+      e.id,
+      e.id,
+      p.id
+    )
+    this.event(p.id, e.id, a.action, hit, e.x, e.z)
+    if (hp) {
+      const damage = Math.min(p.hp, Math.max(1, e.level * 4 - (p.guard ? 6 : 0)))
+      p.guard = 0
+      p.hp -= damage
+      this.event(e.id, p.id, 'strike', damage, p.x, p.z)
+      return
+    }
+    for (const { player } of this.rows(
+      'SELECT player FROM hits WHERE enemy=? AND time>=?',
+      e.id,
+      now - 60000
+    )) {
+      const reward = 25 * e.level
+      this.sql.exec(
+        'UPDATE players SET xp=xp+?,level=1+CAST((xp+?)/50 AS INTEGER),kills=kills+1 WHERE id=?',
+        reward,
+        reward,
+        player
+      )
+    }
+    this.sql.exec('DELETE FROM hits WHERE enemy=?', e.id)
+  }
+}
