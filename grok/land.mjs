@@ -374,7 +374,8 @@ export function landscape(scene) {
        vec2 offset=instanceMatrix[3].xz-cameraPosition.xz;
        vec2 ray=focusPoint.xz-cameraPosition.xz;
        float weight=clamp(dot(offset,ray)/max(.01,dot(ray,ray)),0.,1.);
-       float radius=min(1.7,max(length(instanceMatrix[0].xyz),length(instanceMatrix[2].xyz))*.5);
+       float width=max(length(instanceMatrix[0].xyz),length(instanceMatrix[2].xyz));
+       float radius=min(3.,max(width,length(instanceMatrix[1].xz))*.55);
        vec2 sight=foePoint.xz-cameraPosition.xz;
        float t=clamp(dot(offset,sight)/max(.01,dot(sight,sight)),0.,1.);
        if(cutaway>0. && min(length(offset-weight*ray),length(offset-t*sight))<radius+.84) {

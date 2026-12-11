@@ -241,6 +241,9 @@ function update(s) {
       )
     $('readout').textContent = lines.join('   /   ') || place(self.x, self.z)
   }
+  // A delayed poll may include both a new trophy and a respawn. Resolve
+  // the arrival before dropping its route and give the reward text priority.
+  if (acquired) $('readout').textContent = tracked.region
   if (before && self.xp > before.xp) {
     const level = self.level > before.level
     $('readout').textContent =
@@ -254,9 +257,8 @@ function update(s) {
     )
   if (prize) {
     notice('Trophy earned · ' + prize.name + ' · +' + prize.bonusXp + ' XP bonus')
-    if (prize.id === tracked?.id) tracked = null
+    if (prize.id === tracked?.id) cancelTravel()
   }
-  if (acquired) $('readout').textContent = tracked.region
   if (tracked && arrived && !quarry.hp)
     $('readout').textContent =
       tracked.name + ' returns in ' + Math.ceil(quarry.respawnMs / 1000) + 's'
