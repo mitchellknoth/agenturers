@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Bring an agent · Agenturers</title>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./import.css">
+</head>
+<body>
+<header>✷ Agenturers <nav><a href="./">Meridian gate</a></nav></header>
+<main>
+  <section>
+    <h1>Bring an agent</h1>
+    <p>Review a private recipe in this tab. Leave out credentials, personal details and shared chat history. Tools stay disconnected.</p>
+    <label for="source">Reusable instructions</label>
+    <textarea id="source" rows="4" autocomplete="off" spellcheck="false"></textarea>
+    <button id="paste">Preview paste</button>
+    <button id="sample">Try Paper Finch</button>
+    <label for="file">Choose one file · SKILL.md or Agenturers JSON, up to 64 KiB</label>
+    <input id="file" type="file" accept=".md,.json">
+  </section>
+  <div id="review" hidden>
+    <section id="recipe">
+      <h2>Agent recipe</h2>
+      <label>Name<textarea id="name" rows="1" autocomplete="off" spellcheck="false"></textarea></label>
+      <label>Summary<textarea id="summary" rows="3" autocomplete="off" spellcheck="false"></textarea></label>
+      <label>Primary class<select id="role"><option value="">Suggest from summary</option><option>Utility</option><option>Defense</option><option>Offense</option></select></label>
+      <h3>Instructions</h3><pre id="instructions"></pre>
+      <details><summary>Recipe fields and revision</summary><pre id="manifest"></pre></details>
+    </section>
+    <section id="card" hidden>
+      <h2>Game card</h2><h3 id="card-name"></h3>
+      <p id="class"></p><p id="move"></p><p id="stats"></p>
+    </section>
+    <section id="transfer" hidden>
+      <h2>Transfer details</h2>
+      <dl><dt>Kept</dt><dd id="kept"></dd><dt>Needs setup</dt><dd id="setup"></dd>
+      <dt>Not imported</dt><dd id="unsupported"></dd></dl><p id="activation"></p>
+    </section>
+  </div>
+  <button id="approve" disabled>Approve privately</button>
+  <p id="status" role="status">Approval lasts for this page visit.</p>
+</main>
+<script type="module" src="./import.mjs"></script>
+</body></html>
