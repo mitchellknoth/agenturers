@@ -13,7 +13,7 @@
 
 ## Proposed operator actions
 
-Human owners for every role below are **unassigned**. The roles describe the access needed. A release decision must name a primary, backup, coverage window and escalation channel.
+Human owners for every role below are **unassigned**. The roles describe the access needed. Issue #11 calls for a named monitoring owner and a rollback procedure. A backup, coverage window and escalation channel are proposed for human review.
 
 | Observation | Who acts and what to do |
 |---|---|
