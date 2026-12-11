@@ -82,6 +82,11 @@ test('enemy and hero respawns, integer levels, admission ceiling and recent cont
     contributors.push((await res.json()).self.id)
   }
   // A full contribution ledger at the same timestamp must still credit the finisher.
+  // Sort last so removing the finisher priority deterministically loses its reward.
+  db.prepare('UPDATE players SET id=? WHERE id=?').run(
+    'p-ffffffff-ffff-ffff-ffff-ffffffffffff',
+    hero.self.id
+  )
   const when = Date.now() + 301
   for (const id of contributors) db.prepare('INSERT INTO hits VALUES(?,?,?)').run('e-0', id, when)
   db.exec("UPDATE enemies SET hp=1,until=0 WHERE id='e-0'")
