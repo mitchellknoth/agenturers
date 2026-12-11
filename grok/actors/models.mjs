@@ -11,6 +11,7 @@ const palettes = {
   king: [0x1b202a, 0x49505c, 0xb8874a, 0x50242d, 0xffc65e],
 }
 export const kinds = Object.keys(palettes)
+export const trimColor = (kind) => palettes[kind][2]
 export const runeColor = (kind) => palettes[kind][4]
 
 export function buildModel(kind, design) {

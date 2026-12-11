@@ -1,8 +1,9 @@
 import * as T from 'three'
-import { buildModel, kinds, runeColor } from './actors/models.mjs'
+import { buildModel, kinds, runeColor, trimColor } from './actors/models.mjs'
 import { guardianFor } from './actors/guardians.mjs'
 import { pilotFor } from './actors/pilots.mjs'
 import { technique, timing } from './actors/combat.mjs'
+import { animateSigil, buildSigil, isSigil } from './actors/sigils.mjs'
 import { buildEffects } from './actors/effects.mjs'
 
 const library = new Map()
@@ -28,7 +29,7 @@ export function createActor(kind, alias, id) {
       ? Math.ceil((new T.Box3().setFromObject(template, true).max.y + idleClearance) * 10) / 10
       : undefined
     buildEffects(template, design?.palette[4] ?? runeColor(kind))
-    entry = { template, height, users: 0 }
+    entry = { template, height, sigils: new Map(), users: 0 }
     library.set(key, entry)
   }
   entry.users++
@@ -58,6 +59,26 @@ export function createActor(kind, alias, id) {
     death = -1,
     moveTime = 0,
     disposed = false
+
+  const canEquip = ['warden', 'ranger', 'seer'].includes(kind)
+  let equipped = null,
+    badge,
+    motif
+  function setSigil(type) {
+    if (disposed || !canEquip || type === equipped || (type !== null && !isSigil(type))) return
+    badge?.removeFromParent()
+    equipped = type
+    badge = motif = undefined
+    if (type === null) return
+    if (!entry.sigils.has(type)) {
+      const trim = design?.palette[2] ?? trimColor(kind)
+      entry.sigils.set(type, buildSigil(type, trim))
+    }
+    badge = entry.sigils.get(type).clone(true)
+    motif = badge.getObjectByName('sigil-motif')
+    mantle.add(badge)
+    animateSigil(motif, type, age, 0)
+  }
 
   function play(next) {
     if (disposed || death >= 0) return
@@ -218,6 +239,10 @@ export function createActor(kind, alias, id) {
       seal.rotation.set(-0.18, 0.24, p * 3.8)
       seal.scale.setScalar(0.22 + cast)
     }
+    if (motif && dt > 0 && death < 0) {
+      const power = equipped === 'ember' ? cut : equipped === 'stone' ? Math.max(guard, recoil) : rest
+      animateSigil(motif, equipped, age, power)
+    }
     sparks.visible = hurt < 0.27
     if (sparks.visible) {
       sparks.scale.setScalar(0.16 + 3.2 * hurt)
@@ -239,17 +264,20 @@ export function createActor(kind, alias, id) {
     if (--entry.users === 0) {
       const geometry = new Set(),
         materials = new Set()
-      entry.template.traverse((part) => {
-        if (part.isMesh) {
-          geometry.add(part.geometry)
-          materials.add(part.material)
-        }
-      })
+      for (const asset of [entry.template, ...entry.sigils.values()])
+        asset.traverse((part) => {
+          if (part.isMesh) {
+            geometry.add(part.geometry)
+            materials.add(part.material)
+          }
+        })
       for (const g of geometry) g.dispose()
       for (const m of materials) m.dispose()
       library.delete(key)
     }
   }
   update(0)
-  return guardian ? { root, height: entry.height, update, play, dispose } : { root, update, play, dispose }
+  return guardian
+    ? { root, height: entry.height, update, play, setSigil, dispose }
+    : { root, update, play, setSigil, dispose }
 }
