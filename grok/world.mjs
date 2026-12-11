@@ -6,6 +6,7 @@ const roles = {
   seer: { hp: 65, reach: 14, hit: 10 },
   ranger: { hp: 75, reach: 18, hit: 9 }
 }
+const sigils = ['ember', 'stone', 'bloom']
 const counters = {
   king: ['Royal Riposte', 'Crownfall'],
   wraith: ['Spectral Cut', 'Soul Rend'],
@@ -32,8 +33,9 @@ export const joinSchema = z.strictObject({
 })
 export const watchSchema = z.strictObject({ id })
 export const actShape = {
-  action: z.enum(['move', 'strike', 'guard', 'mark', 'rest']),
+  action: z.enum(['move', 'strike', 'guard', 'mark', 'rest', 'attune']),
   rev,
+  sigil: z.enum(sigils).optional(),
   x: coord.optional(),
   z: coord.optional(),
   target: z
@@ -45,13 +47,14 @@ export const actSchema = z.strictObject(actShape).refine((a) => {
   const move = a.action === 'move'
   const combat = ['strike', 'mark'].includes(a.action)
   return (
+    (a.sigil !== undefined) === (a.action === 'attune') &&
     (a.x !== undefined) === move &&
     (a.z !== undefined) === move &&
     (a.target !== undefined) === combat
   )
 })
 const actions = ['move', 'strike', 'guard', 'mark', 'rest']
-const fields = 'id,name,role,x,z,hp,maxHp,xp,level,kills,rev'
+const fields = 'id,name,role,x,z,hp,maxHp,xp,level,kills,rev,sigil'
 const cell = (n) => Math.floor((n + 100) / 25)
 const hex = (bytes) => Array.from(bytes, (v) => v.toString(16).padStart(2, '0')).join('')
 const digest = async (key) =>
@@ -62,17 +65,31 @@ export class WorldError extends Error {
     this.status = status
   }
 }
+function sigilChoices(hero) {
+  if (hero.level < 2 || !hero.hp || (hero.sigil && hero.hp !== hero.maxHp)) return []
+  return sigils.filter((sigil) => sigil !== hero.sigil)
+}
+
+function restHp(hero) {
+  if (!hero.hp) return hero.maxHp
+  return Math.min(hero.maxHp - hero.hp, hero.sigil === 'bloom' ? 22 : 12)
+}
+
 // Both the snapshot and the transaction use this calculation at their own observation time.
 function forecast(hero, enemy, phase) {
   const charged = phase === 2
   const modifier = hero.level - 1 + (enemy.markedMs > 0 ? 4 : 0)
   const incoming = enemy.level * (charged ? 8 : 4)
   const guarded = charged ? Math.ceil(incoming / 4) : Math.max(1, incoming - 6)
+  const ward = hero.sigil === 'stone' ? 3 : 0
   return {
-    strikeDamage: Math.min(enemy.hp, roles[hero.role].hit + modifier),
+    strikeDamage: Math.min(
+      enemy.hp,
+      roles[hero.role].hit + modifier + (hero.sigil === 'ember' ? 4 : 0)
+    ),
     markDamage: Math.min(enemy.hp, 3 + modifier),
-    incomingDamage: Math.min(hero.hp, incoming),
-    guardedDamage: Math.min(hero.hp, guarded),
+    incomingDamage: Math.min(hero.hp, Math.max(1, incoming - ward)),
+    guardedDamage: Math.min(hero.hp, Math.max(1, guarded - ward)),
     charged,
     moveName: counters[enemy.kind][charged ? 1 : 0]
   }
@@ -99,7 +116,7 @@ export class WorldRoom {
     this.storage = ctx.storage
     this.sql = ctx.storage.sql
     this.sql
-      .exec(`CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY, secret TEXT UNIQUE, name TEXT, role TEXT, x REAL,z REAL,cx INTEGER,cz INTEGER,hp INTEGER,maxHp INTEGER,xp INTEGER,level INTEGER,kills INTEGER,rev INTEGER,guard INTEGER DEFAULT 0,ready INTEGER DEFAULT 0,seen INTEGER);
+      .exec(`CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY, secret TEXT UNIQUE, name TEXT, role TEXT, x REAL,z REAL,cx INTEGER,cz INTEGER,hp INTEGER,maxHp INTEGER,xp INTEGER,level INTEGER,kills INTEGER,rev INTEGER,guard INTEGER DEFAULT 0,ready INTEGER DEFAULT 0,seen INTEGER,sigil TEXT);
       CREATE INDEX IF NOT EXISTS presence ON players(cx,cz,seen DESC);
       CREATE TABLE IF NOT EXISTS enemies(id TEXT PRIMARY KEY,name TEXT,kind TEXT,x REAL,z REAL,hp INTEGER,maxHp INTEGER,level INTEGER,until INTEGER DEFAULT 0,marked INTEGER DEFAULT 0);
       CREATE TABLE IF NOT EXISTS elite_counters(enemy TEXT PRIMARY KEY, phase INTEGER NOT NULL);
@@ -110,6 +127,9 @@ export class WorldRoom {
       CREATE INDEX IF NOT EXISTS hero_history ON events(${eventHero},id DESC);
       CREATE TABLE IF NOT EXISTS population(n INTEGER, nextSlot INTEGER);
     `)
+    if (!this.rows('PRAGMA table_info(players)').some((column) => column.name === 'sigil')) {
+      this.sql.exec('ALTER TABLE players ADD COLUMN sigil TEXT')
+    }
     if (!this.first('SELECT n FROM population'))
       this.storage.transactionSync(() => {
         this.sql.exec('INSERT INTO population VALUES(0,0)')
@@ -278,10 +298,13 @@ export class WorldRoom {
       this.rows('SELECT enemy FROM trophies WHERE player=?', id).map((t) => t.enemy)
     )
     const cooldownMs = Math.max(0, ready - now)
-    const available = self.hp ? actions : ['rest']
+    const choices = sigilChoices(self)
+    const available = choices.length ? [...actions, 'attune'] : self.hp ? actions : ['rest']
     const canAttack = enemies.some((e) => e.inRange && e.hp > 0)
     const tactics = {
       reach,
+      restHp: restHp(self),
+      sigils: choices,
       guarding: Boolean(guard),
       cooldownMs,
       xpToLevel: self.level * 50 - self.xp,
@@ -318,7 +341,10 @@ export class WorldRoom {
     )
   }
   act(p, a, now) {
-    const key = JSON.stringify([a.action, a.x, a.z, a.target])
+    // Keep the original four-field receipt encoding for commands from older releases.
+    const key = JSON.stringify(
+      a.action === 'attune' ? ['attune', a.sigil] : [a.action, a.x, a.z, a.target]
+    )
     if (p.rev !== a.rev) {
       if (
         this.first('SELECT body FROM receipts WHERE player=? AND rev=?', p.id, a.rev)?.body === key
@@ -339,14 +365,19 @@ export class WorldRoom {
     } else if (a.action === 'guard') {
       p.guard = 1
       this.event(p.id, p.id, 'guard', 0, p.x, p.z)
+    } else if (a.action === 'attune') {
+      if (!sigilChoices(p).includes(a.sigil))
+        throw new WorldError(409, 'Sigil unavailable. Inspect tactics.sigils.')
+      this.sql.exec('UPDATE players SET sigil=? WHERE id=?', a.sigil, p.id)
+      this.event(p.id, p.id, 'attune', 0, p.x, p.z)
     } else if (a.action === 'rest') {
-      const old = p.hp
-      if (!old) {
+      const heal = restHp(p)
+      if (!p.hp) {
         p.x = 0
         p.z = 0
-        p.hp = p.maxHp
-      } else p.hp = Math.min(p.maxHp, p.hp + 12)
-      this.event(p.id, p.id, 'rest', p.hp - old, p.x, p.z)
+      }
+      p.hp += heal
+      this.event(p.id, p.id, 'rest', heal, p.x, p.z)
     } else this.fight(p, a, now)
     this.sql.exec(
       'UPDATE players SET x=?,z=?,cx=?,cz=?,hp=?,guard=?,ready=?,seen=?,rev=rev+1 WHERE id=?',
