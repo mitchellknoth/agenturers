@@ -14,3 +14,5 @@ pre { white-space: pre-wrap; font-size: .9rem; }
 dt { font-weight: bold; }
 dd { margin: 0 0 .6rem; }
 @media (max-width: 650px) { #review { grid-template-columns: minmax(0, 1fr); } }
+
+#exports a { display: inline-block; padding: .6rem; color: #f0cc92; }
