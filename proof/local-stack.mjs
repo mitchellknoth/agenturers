@@ -5,11 +5,10 @@ import {openEvidenceService,trialIds,definition} from '../guild-evidence/index.m
 import {join} from 'node:path';
 import {Match} from '../match-server/match.mjs';
 import {Duel,privateDuels} from '../duel-server/duel.mjs';
-import {handle as matchIngress, definitions} from '../match-server/ingress.mjs';
+import {handle as matchIngress} from '../match-server/ingress.mjs';
 import {PassportStore} from '../passport-server/store.mjs';
-import {issueGuest, authenticateGuest} from '../passport-server/ingress.mjs';
+import {authenticateGuest} from '../passport-server/ingress.mjs';
 
-const cookieName='__Host-agenturers';
 const dbId=/^[a-z0-9-]{1,80}$/i;
 const reply=(status,body,headers={})=>Response.json(body,{status,headers:{'cache-control':'no-store',...headers}});
 const cookie=req=>req.headers.get('cookie')?.match(/(?:^|;\s*)__Host-agenturers=([^;]+)/)?.[1];
@@ -86,15 +85,6 @@ export function localStack(dir) {
   return {
     async fetch(req) {
       const url=new URL(req.url);
-      if (url.pathname==='/guest' && req.method==='POST') {
-        if (req.headers.get('origin')!==url.origin || req.body) return reply(400,{error:'same-origin empty request required'});
-        const {credential,...rest}=await issueGuest(env,definitions);
-        return reply(201,rest,{'Set-Cookie':cookieName+'='+credential+'; Path=/; HttpOnly; Secure; SameSite=Lax'});
-      }
-      if (url.pathname==='/passport' && req.method==='GET') {
-        const principal=await authenticateGuest(env,cookie(req));
-        return principal?reply(200,principal):reply(401,{error:'authentication required'});
-      }
       const duelPath=/^\/duels\/([0-9a-f-]{36})(?:\/(join|commands|close))?$/.exec(url.pathname);
       if (url.pathname==='/duels' || duelPath) {
         const method=req.method;

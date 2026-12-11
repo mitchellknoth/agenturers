@@ -11,6 +11,14 @@ Open http://127.0.0.1:4173 for the browser client. Local server uses one SQLite 
 
 The whole journey exercises issued guest credentials, protected reads and writes, an authoritative boss win, disconnection/reopen, and interruption after durable Passport credit but before the match acknowledges it. After retry, the receipt exists, the outbox is clear, and no duplicate badge or XP exists. Practice results are signed; failed submissions yield no receipt and the practice receipt cannot create a Guild match.
 
+## Native Worker
+
+`mise run dev` starts Wrangler on loopback using `match-server/wrangler.jsonc`. Its v1 migration declares both MatchRoom and Passport as SQLite Durable Objects. The HTTP entry point uses the private bindings for guest creation, authentication and commands. Only MatchRoom calls Passport settlement. Keep this development API on loopback.
+
+To play through the API, send an empty `POST /guest` with an Origin matching the Worker URL. Carry the returned cookie and Origin through an empty `POST /matches`. Send `{"expectedSeq":0,"commandId":"first","action":"mark"}` to `POST /matches/{matchId}/commands` and read the snapshot with `GET /matches/{matchId}`. Stop the dev task and restart it with the same state directory and cookie to resume.
+
+`mise run test` installs the locked dependencies, runs the Node suite and then exercises the same routes under workerd. The native test stops Wrangler, starts a new runtime with the same temporary storage, and checks the saved match, Passport and owned copy IDs. It finishes the encounter and waits for the MatchRoom alarm to credit the player, badge and played copies through Passport RPC. It uses an OS-selected port and deletes only the directory it created. Restart covers local process replacement. Forced eviction, interrupted settlement and staging recovery have separate gates in [the release spec](https://github.com/mitchellknoth/agenturers/issues/11).
+
 ## Local load experiment
 
 `node proof/measure-match.mjs 1000 1250` sends 11 ordered requests for each of 1,000 independent matches on one Node process via loopback HTTP. Each match uses a native SQLite file with WAL and FULL sync. It measures gameplay command receipt latency and generator pacing, excluding match creation, guest auth, Passport settlement, edge round-trip, city/leaderboard reads and live trials. The results are not a player-capacity guarantee.

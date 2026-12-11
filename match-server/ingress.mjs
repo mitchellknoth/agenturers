@@ -1,4 +1,4 @@
-import { authenticateGuest } from '../passport-server/ingress.mjs'
+import { authenticateGuest, issueGuest } from '../passport-server/ingress.mjs'
 export const definitions = ['giltwing','vaultback','cinderlance']
 export function selectRoster(copies) {
   const roster = {}
@@ -9,8 +9,8 @@ export function selectRoster(copies) {
   }
   return roster
 }
-const reply = (status,body) => Response.json(body,{status,headers:{'cache-control':'no-store'}})
-async function boundedText(req) {
+const reply = (status,body,headers) => Response.json(body,{status,headers:{'cache-control':'no-store',...headers}})
+async function boundedText(req, limit=4096) {
   if (!req.body) return ''
   const reader=req.body.getReader(), chunks=[]
   let size=0
@@ -18,20 +18,29 @@ async function boundedText(req) {
     const {value,done}=await reader.read()
     if (done) break
     size+=value.length
-    if(size>4096){await reader.cancel(); return null}
+    if(size>limit){await reader.cancel(); return null}
     chunks.push(value)
   }
   return new Response(new Blob(chunks)).text()
 }
 export async function handle(request, env, authenticate=authenticateGuest) {
   const url=new URL(request.url)
+  const cookie=request.headers.get('cookie')?.match(/(?:^|;\s*)__Host-agenturers=([^;]+)/)?.[1]
+  if (url.pathname==='/guest' && request.method==='POST') {
+    if (request.headers.get('origin')!==url.origin || await boundedText(request,0)!=='') return reply(400,{error:'same-origin empty request required'})
+    const {credential,...guest}=await issueGuest(env,definitions)
+    return reply(201,guest,{'set-cookie':'__Host-agenturers='+credential+'; Path=/; HttpOnly; Secure; SameSite=Lax'})
+  }
+  if (url.pathname==='/passport' && request.method==='GET') {
+    const principal=await authenticate(env,cookie)
+    return principal?reply(200,principal):reply(401,{error:'authentication required'})
+  }
   const create=url.pathname==='/matches' && request.method==='POST'
   const route=/^\/matches\/([0-9a-f-]{36})(\/commands)?$/.exec(url.pathname)
   const command=route?.[2] && request.method==='POST'
   if (!create && !command && !(route && !route[2] && request.method==='GET')) return reply(404,{error:'unknown route'})
   const bearer=request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1]
   if (!bearer && request.method==='POST' && request.headers.get('origin')!==url.origin) return reply(403,{error:'origin required'})
-  const cookie=request.headers.get('cookie')?.match(/(?:^|;\s*)__Host-agenturers=([^;]+)/)?.[1]
   const principal=await authenticate(env,bearer || cookie)
   if (!principal) return reply(401,{error:'authentication required'})
   const owner=principal.playerId

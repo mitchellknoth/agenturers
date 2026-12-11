@@ -1,0 +1,22 @@
+[tools]
+node = "24"
+
+[tasks.deps]
+description = "Install the locked Worker development dependencies"
+sources = ["package.json", "package-lock.json"]
+outputs = ["node_modules/.package-lock.json", "node_modules/wrangler/package.json"]
+run = "npm ci --no-audit --no-fund"
+
+[tasks.dev]
+description = "Start the native Match and Passport Worker on loopback"
+depends = ["deps"]
+run = '''
+set -- --ip 127.0.0.1 --port "${AGENTURERS_PORT:-8787}"
+if [ -n "${AGENTURERS_DATA:-}" ]; then set -- "$@" --persist-to "$AGENTURERS_DATA"; fi
+exec npm run dev:native -- "$@"
+'''
+
+[tasks.test]
+description = "Verify the Node suite and native Worker restart and settlement"
+depends = ["deps"]
+run = ["npm test", "npm run test:native"]
