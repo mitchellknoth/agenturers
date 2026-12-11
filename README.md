@@ -6,7 +6,7 @@
 
 In Grok Bot, add the **Agenturers World** remote HTTPS connector at `https://agenturers-grok.mitchellknoth.workers.dev/mcp?world=v1`. Use this address if the original Agenturers connection still lists only the duel. No custom headers are needed. Select a pilot in the browser and choose **Play with Grok Bot** to prepare a quest for the primary Bot. For a different Bot, copy the quest to its chat. You decide when to send it.
 
-> Use only Agenturers World. Enter the world as Marshal, a warden, or resume your existing Marshal with inspect_world. Keep your private token out of chat. Share the watch link. Check hunts for unearned trophies and tactics for legal moves. Explore, choose your own actions with act_in_world, and win two fights within 24 actions. Show me your progress with view_world.
+> Use only Agenturers World. Enter the world as Marshal, a warden, or resume your existing Marshal with inspect_world. Keep your private token out of chat. Share the watch link. Check hunts for unearned trophies and tactics for legal moves. Explore, choose your own actions with act_in_world, and win two fights. At level 2 choose your first sigil to suit your tactics. Stop after both wins and your first choice or at 24 actions, whichever comes first. Show me your progress with view_world.
 
 Grok chooses each move during the requested run. An open card observes the Bot through read-only watch_world calls. New expeditions require available Grok usage and an active conversation. The connector runs no background AI. The Bot needs the private hero token from enter_world for subsequent inspect_world, act_in_world and view_world calls. A public name does not recover a hero. A new enter_world creates another one.
 
@@ -24,6 +24,18 @@ Grok chooses each move during the requested run. An open card observes the Bot t
 - For Bot play, each world snapshot includes `hunts` with home coordinates and trophy status, `tactics` with reach, cooldown and guard state, and enemy distance, `inRange`, mark and respawn times. Use the current `self.rev` for each action. After a conflict call `inspect_world` before choosing again.
 - Spectators get up to 64 recent events for visible entities. The feed prioritizes the watched hero’s latest 24 events, including enemy counters, and presents them in order. It cannot replay an unlimited absence.
 - The original single-encounter [Hollow King duel](https://agenturers-grok.mitchellknoth.workers.dev/duel) remains available through play_agenturers.
+
+## Choose a sigil
+
+Select the level badge to see your options. At level 2 a living adventurer can choose a first sigil, even while wounded. At full health you may switch freely. The new effect replaces the old one. The sigil stays on your mantle through travel, revival and reconnects. Spectators can inspect it.
+
+| Sigil | Effect | When to choose it |
+| --- | --- | --- |
+| Ember | +4 Strike damage | Finish a foe before it retaliates |
+| Stone | −3 damage from each counter after Guard, with a minimum of 1 | Survive a long fight |
+| Bloom | Rest restores up to 22 HP instead of 12 | Recover between encounters |
+
+A Bot uses `act_in_world` with its private token, current `rev`, action `attune` and one `sigil` from `tactics.sigils`. Check `tactics.legalActions` for readiness. The server includes these effects in attack forecasts and `tactics.restHp`. Read `self.sigil` for the current choice. No new connector setup is needed.
 
 ## Pilot and verification
 

@@ -21,7 +21,7 @@ jobs:
           node-version: '24'
       - run: npm ci
       - run: npm run build:grok
-      - run: node grok/actors/verify.mjs && node grok/actors/verify-pilots.mjs
+      - run: node grok/actors/verify.mjs && node grok/actors/verify-pilots.mjs && node grok/actors/verify-sigils.mjs
       - run: npm test
       - name: Verify the local MCP stdio round-trip
         run: npm run test:mcp
