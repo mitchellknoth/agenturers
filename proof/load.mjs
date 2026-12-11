@@ -53,7 +53,7 @@ export async function runLoad({createMatch, perform, closeMatch = async()=>{}, m
       startLags.push(Math.max(0,actual-due));
       const p = Promise.resolve().then(async()=>{
         try {
-          const result = await perform(sessions[m], {sequence:seq,commandId:'load-'+m+'-'+seq},due);
+          const result = await perform(sessions[m], {sequence:seq,commandId:'load-'+m+'-'+seq},due,started);
           if (result?.accepted !== true) {unexpected++;flag(typeof result?.failure==='string'?result.failure:'command rejected');return;}
           accepted++;
           bucket(performance.now()-started).accepted++;
@@ -74,6 +74,7 @@ export async function runLoad({createMatch, perform, closeMatch = async()=>{}, m
       eventLoopUtilization:performance.eventLoopUtilization(utilization).utilization,
       throughput:[...throughput.values()].sort((a,b)=>a.second-b.second), matches, actionsPerMatch, targetActionsPerSecond:actionsPerSecond,
       offered:total, accepted, unexpected, notStarted, failureKinds,
+      drainMs:Math.max(0,elapsedSeconds*1000-total*1000/actionsPerSecond),
       setupMs:Number(setupMs.toFixed(2)), elapsedSeconds:Number(elapsedSeconds.toFixed(3)),
       observedActionsPerSecond:Number((accepted/Math.max(elapsedSeconds,0.001)).toFixed(2)),
       errorRate:(unexpected+notStarted)/total,

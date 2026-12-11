@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { measure,plan } from './c3-load.mjs'
+import { dispatchSummary,measure,plan } from './c3-load.mjs'
 import { summarizeEvidence } from './c3-settlement.mjs'
 import { costPerCompletion,validateManifest } from './c3-audit.mjs'
 
@@ -56,4 +56,13 @@ test('operator audit reads one named room and Passport per outcome and attribute
   assert.equal(result.settlement.mismatches,0)
   assert.equal(result.settlement.unrewarded,1)
   assert.equal(result.costPerCompletedMatchUsd,0.5)
+})
+
+test('offer window counts actual command dispatch independently of response drain',()=>{
+  const envelope={offerSeconds:2,uniqueMoves:3}
+  assert.equal(dispatchSummary([20,1000,1999],envelope).achieved,true)
+  const late=dispatchSummary([20,1000,2000],envelope)
+  assert.equal(late.achieved,false)
+  assert.equal(late.offeredPerSecond,1)
+  assert.equal(late.late,1)
 })

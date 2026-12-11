@@ -10,6 +10,20 @@ const staging='https://agenturers-c1-staging.mitchellknoth.workers.dev'
 const win=['mark','strike','end','guard','strike','end','guard','strike','end','mark','strike']
 const loss=['guard','end','guard','end','guard','end','guard','end','end','strike','end']
 
+export function dispatchSummary(offsets, envelope) {
+  const buckets=new Map()
+  const deadline=envelope.offerSeconds*1000
+  let inWindow=0
+  for (const offset of offsets) {
+    const second=Math.floor(offset/1000)
+    buckets.set(second,(buckets.get(second)??0)+1)
+    if (offset<deadline) inWindow++
+  }
+  return {inWindow,late:offsets.length-inWindow,offeredPerSecond:inWindow/envelope.offerSeconds,
+    seconds:[...buckets].map(([second,count])=>({second,count})),
+    achieved:inWindow===envelope.uniqueMoves}
+}
+
 export function plan({matches,rate,waveSize,maxInFlight,background=true}) {
   for (const [n,limit] of [[matches,10000],[rate,2500],[waveSize,matches],[maxInFlight,2048]]) {
     if (!Number.isSafeInteger(n) || n<1 || n>limit) throw Error('invalid C3 envelope')
@@ -34,7 +48,7 @@ export async function measure({origin,matches,rate,waveSize,maxInFlight,region,s
   if (typeof region!=='string' || !region.trim() || !Number.isFinite(settleMs) || settleMs<0 || settleMs>120000) {
     throw Error('region and bounded settlement grace required')
   }
-  const sessions=[], metrics={}, ingressColos={}, commandDispatchLag=[]
+  const sessions=[], metrics={}, ingressColos={}, commandDispatchLag=[], dispatchOffsets=[]
   let reconciliationErrors=0, completedMatches=0, httpCount=0
   async function request(kind,path,session,method='GET',input) {
     if (++httpCount>envelope.maxWorkerRequests) throw Error('run request budget exceeded')
@@ -69,12 +83,14 @@ export async function measure({origin,matches,rate,waveSize,maxInFlight,region,s
       sessions.push(session)
       return session
     },
-    async perform(s,{sequence,commandId},due) {
+    async perform(s,{sequence,commandId},due,started) {
       if (sequence===0) s.matchId=(await request('create','/matches',s,'POST',s.selection)).matchId
       if (!s.matchId) return {accepted:false,failure:'match unavailable'}
       const path='/matches/'+s.matchId
       const cmd={action:s.actions[sequence],expectedSeq:sequence,commandId}
-      commandDispatchLag.push(Math.max(0,performance.now()-due))
+      const dispatch=performance.now()
+      commandDispatchLag.push(Math.max(0,dispatch-due))
+      dispatchOffsets.push(dispatch-started)
       const receipt=await request('command',path+'/commands',s,'POST',cmd)
       if (receipt.seq!==sequence+1 || receipt.commandId!==commandId) return {accepted:false,failure:'receipt mismatch'}
       s.accepted.push({seq:receipt.seq,action:cmd.action})
@@ -141,13 +157,14 @@ export async function measure({origin,matches,rate,waveSize,maxInFlight,region,s
   const errors=Object.values(requests).reduce((sum,m)=>sum+m.errors,0)
   const correct=completedMatches===matches && reconciliationErrors===0 && load.accepted===envelope.uniqueMoves
   commandDispatchLag.sort((a,b)=>a-b)
-  return {origin,startedAt,finishedAt:new Date().toISOString(),region,ingressColos,envelope,load,
+  const dispatch=dispatchSummary(dispatchOffsets,envelope)
+  return {origin,startedAt,finishedAt:new Date().toISOString(),region,ingressColos,envelope,load,dispatch,
     commandDispatchLagMs:{p95:percentile(commandDispatchLag,.95),p99:percentile(commandDispatchLag,.99)},
     requests,httpCount,httpErrorRate:errors/httpCount,completedMatches,reconciliationErrors,
     settlement:{graceMs:settleMs,afterLoad,final},outcomes,costPerCompletedMatchUsd:null,
-    acceptance:{correct,storageVerified:final?final.pending===0 && final.mismatches===0 && outcomes.length===matches:null,
+    acceptance:{correct,storageVerified:final?!afterLoad?.error && final.pending===0 && final.mismatches===0 && outcomes.length===matches:null,
       latency:Number.isFinite(requests.command?.p95Ms) && requests.command.p95Ms<250 && requests.command?.p99Ms<750,
-      generatorComplete:load.notStarted===0,offeredRateAchieved:load.observedActionsPerSecond>=rate,
+      generatorComplete:load.notStarted===0,offeredRateAchieved:dispatch.achieved,
       unexpectedCommandsBelowTarget:load.unexpected/Math.max(1,load.offered-load.notStarted)<.001,
       unexpectedHttpBelowTarget:errors/httpCount<.001}}
 }
