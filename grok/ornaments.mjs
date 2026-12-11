@@ -279,7 +279,7 @@ export function contact() {
     transparent: true,
     depthWrite: false,
     vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec2 v;void main(){float d=length(v-.5)*2.;gl_FragColor=vec4(.01,.007,.018,.92*(1.-smoothstep(.18,1.,d)));}`,
+    fragmentShader: `varying vec2 v;void main(){float d=length(v-.5)*2.;gl_FragColor=vec4(.01,.007,.018,.68*(1.-smoothstep(.12,1.,d)));}`,
   })
   const mesh = new T.Mesh(new T.PlaneGeometry(2.34, 1.64), mat)
   mesh.rotation.x = -Math.PI / 2

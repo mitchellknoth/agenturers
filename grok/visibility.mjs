@@ -7,7 +7,11 @@ export function visibility() {
   const count = { value: 0 }
   const far = { value: 0 }
   const center = new Vector3()
-  function beginView() {
+  const hero = { value: new Vector3() }
+  const target = { value: new Vector3() }
+  function beginView(player, foe) {
+    hero.value.copy(player)
+    target.value.copy(foe ?? player)
     count.value = far.value = 0
   }
   function reveal(camera, feet, height) {
@@ -29,14 +33,35 @@ export function visibility() {
     far.value = Math.max(far.value, mask.z)
   }
   function compile(shader) {
+    shader.uniforms.heroPoint = hero
+    shader.uniforms.targetPoint = target
     shader.uniforms.revealActors = actors
     shader.uniforms.revealCount = count
     shader.uniforms.revealFar = far
+    // Cull whole instances in the main sightline. A nearby roof can fill the
+    // viewport, leaving disconnected islands if only the ellipses are clear.
     shader.vertexShader =
-      'varying vec3 sight;\n' +
+      `
+      varying vec3 sight;
+      uniform vec3 heroPoint, targetPoint;
+      uniform int revealCount;
+      float pathDistance(vec2 offset, vec2 path) {
+        float t = clamp(dot(offset, path) / max(.01, dot(path, path)), 0., 1.);
+        return length(offset - t * path);
+      }
+    ` +
       shader.vertexShader.replace(
         '#include <project_vertex>',
-        '#include <project_vertex>\nsight = mvPosition.xyz;',
+        `#include <project_vertex>
+      sight = mvPosition.xyz;
+      if (revealCount > 0) {
+        vec2 offset = instanceMatrix[3].xz - cameraPosition.xz;
+        float width = max(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz));
+        float radius = min(3., max(width, length(instanceMatrix[1].xz)) * .55);
+        float heroGap = pathDistance(offset, heroPoint.xz - cameraPosition.xz);
+        float targetGap = pathDistance(offset, targetPoint.xz - cameraPosition.xz);
+        if (min(heroGap, targetGap) < radius + .84) gl_Position = vec4(2., 2., 2., 1.);
+      }`,
       )
     shader.fragmentShader =
       `

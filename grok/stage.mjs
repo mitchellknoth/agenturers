@@ -15,6 +15,7 @@ export function stage(canvas, labels, onPoint) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: true })
   if (!gl) return null
   const renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: true })
+  renderer.shadowMap.enabled = true
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(fieldOfView, 1, 0.08, 300)
   const land = landscape(scene),
@@ -93,6 +94,9 @@ export function stage(canvas, labels, onPoint) {
     if (actors.get(data.id)?.dead && data.hp) remove(data.id)
     if (!actors.has(data.id)) {
       const a = createActor(data.kind || data.role, data.name, data.id)
+      a.root.traverse((part) => {
+        if (part.isMesh && part.material.isMeshStandardMaterial) part.castShadow = true
+      })
       a.tag = document.createElement('span')
       a.shade = shadow.clone()
       a.tag.className = data.kind ? 'foe' : 'friend'
@@ -294,7 +298,13 @@ export function stage(canvas, labels, onPoint) {
         }
       }
       p.y = preview ? 0.1 : elevation(p.x, p.z)
-      a.shade.position.set(p.x, p.y + 0.01, p.z)
+      a.shade.position.set(p.x, p.y + (preview ? 0.01 : 0.06), p.z)
+      if (!preview) {
+        // Tilt the contact patch to the local slope instead of slicing through hills.
+        const dx = elevation(p.x + 0.5, p.z) - elevation(p.x - 0.5, p.z)
+        const dz = elevation(p.x, p.z + 0.5) - elevation(p.x, p.z - 0.5)
+        a.shade.rotation.set(-Math.PI / 2 - Math.atan(dz), -Math.atan(dx), 0)
+      }
       if (a.dying && !fx.pending(a) && !replay.some((v) => v.a === a || v.b === a)) {
         a.play('die')
         a.dying = false
@@ -389,7 +399,7 @@ export function stage(canvas, labels, onPoint) {
       camera,
     )
     const placed = []
-    land.beginView()
+    land.beginView(player.root.position, actors.get(target)?.root.position)
     for (const a of [...actors.values()].sort(
       (a, b) => Number(b.data.id === target) - Number(a.data.id === target),
     )) {

@@ -100,10 +100,24 @@ export function landscape(scene) {
   scene.add(dome)
   const moon = new T.DirectionalLight(0x92caff, 3.4)
   moon.position.set(-15, 22, -10)
+  scene.add(moon.target)
+  moon.castShadow = true
+  moon.shadow.mapSize.set(1024, 1024)
+  Object.assign(moon.shadow.camera, {
+    left: -17,
+    right: 17,
+    top: 17,
+    bottom: -17,
+    near: 1,
+    far: 68,
+  })
+  moon.shadow.camera.updateProjectionMatrix()
+  moon.shadow.normalBias = 0.04
+  moon.shadow.radius = 2.4
   scene.add(moon, new T.HemisphereLight(0xbdcfee, 0x815236, 0.86))
   const key = new T.DirectionalLight(0xffd7af, 1.85)
   key.position.set(6, 9, 10)
-  scene.add(key)
+  scene.add(key, key.target)
   const cold = new T.PointLight(0x53cfff, 24, 7)
   cold.position.set(-1, 3, -2)
   scene.add(cold)
@@ -151,6 +165,7 @@ export function landscape(scene) {
       envMapIntensity: 0.52,
     }),
   )
+  floor.receiveShadow = true
   weatherFloor(floor.material)
   scene.add(floor)
   const shapes = {
@@ -457,8 +472,11 @@ export function landscape(scene) {
         .set(0x445776)
         .lerp(new T.Color(0x874446), red)
         .lerp(new T.Color(0x82bcb7), frost)
+      moon.target.position.copy(player)
+      moon.position.set(player.x - 15, player.y + 22, player.z - 10)
       moon.color.set(0x92caff).lerp(new T.Color(0xff663a), red)
-      key.position.copy(player).add(new T.Vector3(7, 11, 12))
+      key.target.position.copy(player)
+      key.position.set(player.x + 7, player.y + 11, player.z + 12)
       cold.position.copy(player).add(new T.Vector3(-1, 3, -2))
       cold.intensity = preview ? 27 : 7
       for (const batch of terrain) {

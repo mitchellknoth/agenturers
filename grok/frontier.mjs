@@ -182,18 +182,16 @@ function showForecast(enemy) {
         ' HP' +
         (loss >= snapshot.self.hp ? ' · Lethal' : guarded ? ' · Guarded' : '')
   }
-  const saving = f && f.incomingDamage - f.guardedDamage
+  const amounts = f && {
+    strike: f.strikeDamage,
+    mark: f.markDamage,
+    guard: snapshot.tactics?.guarding ? 'Raised' : 'Block ' + (f.incomingDamage - f.guardedDamage),
+    rest: '+' + Math.min(12, snapshot.self.maxHp - snapshot.self.hp),
+  }
   for (const b of buttons) {
     const move = b.dataset.act
-    const amount =
-      f &&
-      {
-        strike: f.strikeDamage,
-        mark: f.markDamage,
-        guard: snapshot.tactics?.guarding ? 'Raised' : 'Block ' + saving,
-        rest: '+' + Math.min(12, snapshot.self.maxHp - snapshot.self.hp),
-      }[move]
     if (f) {
+      const amount = amounts[move]
       b.dataset.amount = amount
       b.setAttribute('aria-label', move + ' · ' + amount + (amount === 'Raised' ? '' : ' HP'))
     } else {

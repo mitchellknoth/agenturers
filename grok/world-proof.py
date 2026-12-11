@@ -114,11 +114,16 @@ with sync_playwright() as pw:
     third = tap_move('strike')
     assert second['self']['hp'] - third['self']['hp'] == 4
     expect(forecast).not_to_contain_text('Charged')
-    for remaining_hit in range(7):
-        if remaining_hit == 3:
+    state = third
+    for _ in range(7):
+        foe = next(e for e in state['enemies'] if e['id'] == state['hunts'][0]['id'])
+        finishing = foe['forecast']['strikeDamage'] == foe['hp']
+        if finishing:
             expect(forecast).to_have_text('Finishing strike · No counter')
+        before = state['self']['hp']
         state = tap_move('strike')
         if state["hunts"][0]["earned"]:
+            assert finishing and state['self']['hp'] == before
             break
     assert state["self"]["xp"] == 100 and state["hunts"][0]["earned"]
     expect(player.locator('#ledger')).to_have_text('Hunts · 1 / 8')
