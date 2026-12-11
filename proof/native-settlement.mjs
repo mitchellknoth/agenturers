@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { startNativeWorker } from './native-worker.mjs'
+import { settlementReport } from './settlement-report.mjs'
 
 async function until(check, description, timeout) {
   const deadline = Date.now()+timeout
@@ -12,7 +13,7 @@ async function until(check, description, timeout) {
   assert.fail(description)
 }
 
-async function verifySettlement(worker, phase) {
+async function verifySettlement(t, worker, phase) {
   const guest = await worker.request('/guest','POST')
   assert.equal(guest.status, 201)
   const cookie = guest.headers.get('set-cookie').split(';')[0]
@@ -50,6 +51,7 @@ async function verifySettlement(worker, phase) {
     })),
     badges:[{id:'hollow-meridian', outcomeId, featuredCopyId:playedIds[0]}]
   }
+  let committedAt
   try {
     // Delivery cannot finish until release, regardless of when the alarm fires.
     const receipt = await Promise.race([move('strike'), delay(15_000, null, {ref:false})])
@@ -63,6 +65,13 @@ async function verifySettlement(worker, phase) {
     const credited = phase === 'after-credit'
     assert.deepEqual((await inspect()).receipts, credited ? receipts : [])
     assert.deepEqual((await json('/passport')).progress, credited ? rewarded : initial)
+    const report = settlementReport(worker.stateDirectory,outcomeId)
+    committedAt = report.trace.outbox.committedAt
+    assert.ok(Number.isSafeInteger(committedAt) && committedAt > 0)
+    assert.equal(report.trace.outbox.acknowledged,false)
+    assert.deepEqual(report.trace.receipts,credited ? [{awarded:1}] : [])
+    assert.ok(report.oldestPending.committedAt <= committedAt)
+    t.diagnostic('B3 held '+phase+' '+JSON.stringify(report))
   } finally {
     await control('release')
   }
@@ -71,10 +80,13 @@ async function verifySettlement(worker, phase) {
   assert.ok(recovered.attempts >= 2, 'Passport received the redelivered RPC')
   assert.deepEqual(recovered.receipts, receipts)
   assert.deepEqual((await json('/passport')).progress, rewarded)
+  const report = settlementReport(worker.stateDirectory,outcomeId)
+  assert.deepEqual(report.trace,{outcomeId,outbox:{committedAt,acknowledged:true},receipts:[{awarded:1}]})
+  t.diagnostic('B3 recovered '+phase+' after redelivery, exact rewards verified '+JSON.stringify(report.trace))
 }
 
 test('native reward settlement', {concurrency:true, timeout:140_000}, async t => {
   const worker = await startNativeWorker(t, 'proof/settlement-worker.mjs')
   await Promise.all(['before-credit','after-credit'].map(phase =>
-    t.test('real alarm recovers delivery interrupted '+phase, () => verifySettlement(worker, phase))))
+    t.test('real alarm recovers delivery interrupted '+phase, t => verifySettlement(t, worker, phase))))
 })

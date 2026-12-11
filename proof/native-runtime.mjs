@@ -65,6 +65,7 @@ test('workerd recovers a lost move receipt after restart, replays the board and 
   const command = {expectedSeq:0, action:'mark', commandId:'move-0'}
   const commands = path+'/commands'
   const receipt = await loseMoveReply(worker.origin+commands, cookie, command)
+  t.diagnostic('B2 injected: dropped the public move response after the Worker returned its committed receipt')
   const snapshot = await json(path)
   assert.deepEqual(snapshot.events, [{seq:1, action:'mark'}])
 
@@ -100,6 +101,7 @@ test('workerd recovers a lost move receipt after restart, replays the board and 
     assert.deepEqual(await json(path), restored)
   }
   assert.equal((await request(path, 'GET', undefined, otherCookie)).status, 403)
+  t.diagnostic('B2 recovered: original receipt after restart, sequence 1, replay matched, conflicts and second guest left the board unchanged')
   assert.deepEqual(await json('/passport'), initial)
 
   const remaining = ['strike','end','guard','strike','end','guard','strike','end','mark','strike']
