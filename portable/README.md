@@ -23,3 +23,34 @@ The `hollow-card-v1` rules assign one existing Hollow Meridian action per class.
 Capability declarations stay in the recipe. The transfer receipt names recognized declarations requiring a new setup (currently calendar), and lists other IDs as unsupported. Every required capability blocks activation in this preview, and active bindings are always empty. The card remains available for private practice.
 
 Provenance records supplied attribution and license text. An empty provenance object conveys no license grant. The repository owner must select the specification license before redistribution. This milestone supplies a preview API and synthetic fixtures. Browser onboarding, Skill export, and native host invocation have separate acceptance gates in [the delivery spec](https://github.com/mitchellknoth/agenturers/issues/11).
+
+## Local MCP preview
+
+The stdio server exposes one tool, `preview_template`. Its implementation calls the same `previewTemplate` function used by private browser review. It returns the normalized `recipe`, current `hollow-card-v1` `card`, and transfer `receipt` as structured content, with a JSON text copy for text-only clients. Success returns the selected recipe's instructions to the calling host. Use reusable material that the owner has explicitly selected for that host.
+
+From the repository root with Node 24:
+
+```sh
+npm ci
+node --test portable/mcp/preview.test.mjs
+```
+
+For a private stdio client, set the command to the absolute path of Node 24 and pass the absolute path of `portable/mcp/server.mjs` as its only argument. Install dependencies in that checkout first. The client starts the process and exchanges MCP messages on stdin and stdout. No server URL or API key is required.
+
+After initialization, call `tools/list`, then explicitly call `preview_template`. For example, the arguments below preview authored synthetic instructions:
+
+```json
+{"format":"paste","name":"paper-finch","summary":"Guard fictional exhibit cards.","text":"Sort the fictional exhibit cards by title."}
+```
+
+Use `format: "json"` or `format: "skill"` with the **contents** of a single selected file in `text`. Only paste accepts optional `name` and `summary`. The application enforces its 64 KiB source limit and checks the normalized recipe. Rejected tool inputs receive a generic error. The tool performs no account reads, storage, publishing, tool activation, or execution of recipe instructions. Host transcripts can retain successful inputs and results.
+
+The SDK proof launches the server as a child process, discovers the single read-only tool, calls it with synthetic text, and calls it again with the resulting recipe exported as JSON and as a native Skill. It compares both returns to the browser parser's recipe, revision, game card and receipt. A separate input exercises unbound calendar setup, an unsupported required capability and blocked activation. The test also checks rejection and continued use of the same connection.
+
+The recovered prototype archive (SHA-256 `15fe3e8908a7a657a4841f0e1f631c48a4fca320f15dba3ab16e4627ba20be16`) demonstrated a single read-only stdio tool with synthetic exhibit data. This implementation uses the current v0.1 formats and combat projection. The archive's experimental demo envelopes and fixture scores remain historical.
+
+### Grok Bot host prerequisites
+
+Grok Bot documents stdio commands running on the **Bot's cloud computer** and being available to all Bots on that account. For a private native trial, an authorized operator needs an isolated disposable account/Bot where that visibility is acceptable, the repo checkout and locked dependencies on that computer, Node 24, and permission to configure the stdio command. A local laptop path is insufficient. No HTTP endpoint is part of this server. [Grok Bot MCP support](https://docs.grok.com/grok-bot/mcp)
+
+To qualify that host, observe it list the tool and explicitly invoke it with a synthetic recipe. Check the returned revision, projection, loss receipt and empty active bindings, then reimport its recipe in Agenturers. Local SDK success covers protocol behavior only. Native Grok Bot installation and invocation remain open. The web file/paste preview and download flow remains available. [Provider acceptance criteria](https://github.com/mitchellknoth/agenturers/issues/3)

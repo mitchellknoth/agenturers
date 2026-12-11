@@ -13,5 +13,8 @@
   },
   "devDependencies": {
     "wrangler": "4.171.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2"
   }
 }
