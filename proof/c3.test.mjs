@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { measure,plan } from './c3-load.mjs'
+import { summarizeEvidence } from './c3-settlement.mjs'
+import { costPerCompletion,validateManifest } from './c3-audit.mjs'
+
+test('C3 envelopes bound HTTP traffic and reject external targets before I/O',async()=>{
+  const config={matches:20,rate:11,waveSize:4,maxInFlight:8}
+  assert.equal(plan(config).offerSeconds,20)
+  assert.equal(plan(config).maxWorkerRequests,380)
+  assert.equal(plan({...config,background:false}).maxWorkerRequests,360)
+  await assert.rejects(measure({...config,origin:'https://example.org',region:'test'}),/dedicated/)
+  assert.throws(()=>plan({...config,matches:0}))
+  assert.equal(costPerCompletion(undefined,2),null)
+  assert.equal(costPerCompletion(0.20,4),0.05)
+  assert.throws(()=>validateManifest({origin:'https://example.org',outcomes:[]}))
+})
+
+test('storage reconciliation detects missing and duplicate receipts and ranks pending commits',()=>{
+  const outcomes=['a','b','c'].map(matchId=>({matchId,expectedAward:1}))
+  const records=new Map([
+    ['match-a',{outbox:[{delivered:0,committedAt:20}],receipts:[]}],
+    ['match-b',{outbox:[{delivered:0,committedAt:10}],receipts:[1]}],
+    ['match-c',{outbox:[{delivered:1,committedAt:5}],receipts:[1,1]}]
+  ])
+  assert.deepEqual(summarizeEvidence(outcomes,records,50),{pending:2,rewarded:1,unrewarded:0,mismatches:2,
+    oldestPending:{outcomeId:'match-b',committedAt:10,ageMs:40}})
+})
+
+test('operator audit reads one named room and Passport per outcome and attributes supplied cost',async()=>{
+  const {audit}=await import('./c3-audit.mjs')
+  const account='f'.repeat(32), room='a'.repeat(32), passport='b'.repeat(32)
+  const matchId=crypto.randomUUID(), playerId=crypto.randomUUID(), calls=[]
+  const report={origin:'https://agenturers-c1-staging.mitchellknoth.workers.dev',completedMatches:1,
+    envelope:{matches:1},outcomes:[{matchId,playerId,expectedAward:0}]}
+  const result=await audit(report,0.5,{account,token:'fixture',pause:async()=>{},request:async(url,options)=>{
+    const path=new URL(url).pathname
+    calls.push(path)
+    let result
+    if (options.method==='GET') {
+      assert.ok(path.endsWith('/workers/scripts/agenturers-c1-staging/settings'))
+      result={bindings:[
+        {name:'MATCHES',class_name:'MatchRoom',type:'durable_object_namespace',namespace_id:room},
+        {name:'PASSPORTS',class_name:'Passport',type:'durable_object_namespace',namespace_id:passport}]}
+    } else {
+      const isRoom=path.endsWith(room+'/query/v2'), body=JSON.parse(options.body)
+      assert.ok(isRoom || path.endsWith(passport+'/query/v2'))
+      assert.equal(body.durable_object_name,isRoom?matchId:playerId)
+      assert.deepEqual(body.queries[0].params,['match-'+matchId])
+      assert.match(body.queries[0].sql,/^SELECT /)
+      result={results:[{rows:isRoom?[[1,123]]:[[0]]}]}
+    }
+    return Response.json({success:true,result})
+  }})
+  assert.equal(calls.length,3)
+  assert.equal(result.settlement.mismatches,0)
+  assert.equal(result.settlement.unrewarded,1)
+  assert.equal(result.costPerCompletedMatchUsd,0.5)
+})
