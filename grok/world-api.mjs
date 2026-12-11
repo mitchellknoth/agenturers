@@ -109,7 +109,7 @@ export function registerWorld(server, env, origin) {
   )
   tool(
     'act_in_world',
-    'Use self.rev and tactics.legalActions. Wait cooldownMs, then inspect again. Move up to 12 units toward absolute x,z. Strike or mark a living inRange enemy by target id. Mark adds 4 damage to later hits for 8 seconds. For a living target compare forecast.strikeDamage and markDamage with its HP. A kill prevents retaliation. Otherwise incomingDamage is your unguarded HP loss, guardedDamage if guarding. The third elite counter is charged: guard before attacking to blunt it. Other attackers can advance the shared sequence. Waiting, resting and guarding do not advance it. Rest heals up to 12 HP or revives at spawn after the death cooldown. Guard and rest take no target.',
+    'Use self.rev and tactics.legalActions. Wait cooldownMs, then inspect again. Move up to 12 units toward absolute x,z. Strike or mark a living inRange enemy by target id. Mark adds 4 damage to later hits for 8 seconds. For a living target compare forecast.strikeDamage and markDamage with its HP. A kill prevents retaliation. Otherwise incomingDamage is your unguarded HP loss, guardedDamage if guarding. The third elite counter is charged: guard before attacking to blunt it. Other attackers can advance the shared sequence. Waiting, resting and guarding do not advance it. Rest restores tactics.restHp or revives at spawn after the death cooldown. At level 2 attune with sigil from tactics.sigils. Ember adds 4 Strike damage, Stone reduces counters by 3 after guard (minimum 1), Bloom heals up to 22 on Rest. First choice requires life, switching requires full HP. Guard and rest take no target.',
     'act',
     z.strictObject({ ...auth, ...actShape }),
     null,

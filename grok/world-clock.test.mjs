@@ -378,3 +378,76 @@ test('offscreen fights cannot crowd visible actions out of the feed', async (t) 
     [[ally.self.id, 'guard']]
   )
 })
+
+test('level-two sigils replace one another and share forecast, combat and rest rules', async (t) => {
+  const { db, invoke, reopen } = clockWorld(t)
+  const { self, token } = await (await invoke('join', { name: 'Moth', role: 'seer' })).json()
+  const hunt = hunts[0]
+  const look = async () => await (await invoke('look', {}, token)).json()
+  let rev = 0
+  async function action(action, extra = {}, status = 200) {
+    t.mock.timers.tick(301)
+    const response = await invoke('act', { action, rev, ...extra }, token)
+    assert.equal(response.status, status)
+    if (status === 200) rev++
+    return response.json()
+  }
+  const attune = (sigil, status) => action('attune', { sigil }, status)
+  const forecast = (s) => s.enemies.find((e) => e.id === hunt.id).forecast
+  await attune('ember', 409)
+  db.prepare('UPDATE players SET xp=50,level=2,hp=maxHp-20,x=?,z=? WHERE id=?').run(
+    hunt.x,
+    hunt.z,
+    self.id
+  )
+  const base = await look()
+  assert.equal(base.tactics.restHp, 12)
+  assert.deepEqual(base.tactics.sigils, ['ember', 'stone', 'bloom'])
+  const fire = await attune('ember')
+  assert.equal(forecast(fire).strikeDamage, forecast(base).strikeDamage + 4)
+  assert.equal(forecast(fire).markDamage, forecast(base).markDamage)
+  assert.equal(fire.events.at(-1).amount, 0)
+  await attune('stone', 409)
+  const struck = await action('strike', { target: hunt.id })
+  assert.equal(
+    struck.enemies.find((e) => e.id === hunt.id).hp,
+    40 * hunt.level - forecast(fire).strikeDamage
+  )
+  while ((await look()).tactics.restHp) await action('rest')
+  const full = await look()
+  assert.deepEqual(full.tactics.sigils, ['stone', 'bloom'])
+  await attune('ember', 409)
+  const stone = await attune('stone')
+  assert.equal(forecast(stone).strikeDamage, forecast(base).strikeDamage)
+  assert.deepEqual([forecast(stone).incomingDamage, forecast(stone).guardedDamage], [5, 1])
+  await action('mark', { target: hunt.id })
+  const guarded = await action('guard')
+  assert.equal(forecast(guarded).charged, true)
+  assert.deepEqual([forecast(guarded).incomingDamage, forecast(guarded).guardedDamage], [13, 1])
+  const heavy = await action('strike', { target: hunt.id })
+  assert.equal(guarded.self.hp - heavy.self.hp, 1)
+  await action('rest')
+  const bloom = await attune('bloom')
+  assert.equal(forecast(bloom).incomingDamage, 8)
+  db.prepare('UPDATE players SET hp=maxHp-28 WHERE id=?').run(self.id)
+  assert.equal((await look()).tactics.restHp, 22)
+  const healed = await action('rest')
+  assert.equal(healed.self.hp, self.maxHp - 6)
+  assert.equal(healed.tactics.restHp, 6)
+  reopen()
+  db.prepare('UPDATE players SET hp=0 WHERE id=?').run(self.id)
+  const dead = await look()
+  assert.equal(dead.tactics.restHp, self.maxHp)
+  assert.deepEqual(dead.tactics.sigils, [])
+  await attune('ember', 409)
+  const revived = await action('rest')
+  assert.deepEqual(
+    [revived.self.hp, revived.self.x, revived.self.z, revived.self.sigil],
+    [self.maxHp, 0, 0, 'bloom']
+  )
+  assert.equal(revived.tactics.restHp, 0)
+  assert.deepEqual(revived.tactics.sigils, ['ember', 'stone'])
+  assert.ok(!revived.tactics.legalActions.includes('attune'))
+  t.mock.timers.tick(301)
+  assert.ok((await look()).tactics.legalActions.includes('attune'))
+})

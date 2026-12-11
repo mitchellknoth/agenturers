@@ -38,6 +38,8 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   assert.ok(!entry.isError, JSON.stringify(entry.content))
   const { self, token } = entry.structuredContent
   assert.equal(self.rev, 0)
+  assert.equal(self.sigil, null)
+  assert.deepEqual(entry.structuredContent.tactics.sigils, [])
   assert.deepEqual(entry.structuredContent.enemies.find((e) => e.id === 'e-0').forecast, {
     strikeDamage: 12,
     markDamage: 3,
@@ -94,7 +96,7 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   const db = new DatabaseSync(join(worker.stateDirectory, save))
   try {
     db.exec(
-      'DROP TABLE IF EXISTS elite_counters; DROP TABLE IF EXISTS trophies; DELETE FROM enemies WHERE CAST(substr(id,3) AS INTEGER)>=39'
+      'ALTER TABLE players DROP COLUMN sigil; DROP TABLE IF EXISTS elite_counters; DROP TABLE IF EXISTS trophies; DELETE FROM enemies WHERE CAST(substr(id,3) AS INTEGER)>=39'
     )
     assert.equal(db.prepare('SELECT count(*) AS n FROM enemies').get().n, 39)
   } finally {
@@ -193,10 +195,44 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   assert.equal(hero.self.xp, 25 + reward)
   assert.equal(hero.hunts[0].earned, true)
   assert.ok(hero.enemies.find((e) => e.id === hunt.id).respawnMs > 0)
+  assert.ok(hero.self.hp < hero.self.maxHp)
+  assert.deepEqual(hero.tactics.sigils, ['ember', 'stone', 'bloom'])
+  assert.ok(!hero.tactics.legalActions.includes('attune'))
+  const attuneRev = hero.self.rev
+  hero = await act(token, hero, 'attune', { sigil: 'ember' })
+  assert.equal(hero.self.sigil, 'ember')
+  assert.deepEqual(hero.tactics.sigils, [])
+  const peer = await look(ally.token)
+  assert.equal(peer.players.find((p) => p.id === hero.self.id).sigil, 'ember')
+  for (const invalid of [
+    { action: 'attune' },
+    { action: 'rest', sigil: 'stone' },
+    { action: 'attune', sigil: 'ember', target: hunt.id }
+  ]) {
+    const rejected = await sdk.callTool({
+      name: 'act_in_world',
+      arguments: { token, rev: hero.self.rev, ...invalid }
+    })
+    assert.equal(rejected.isError, true)
+  }
   await worker.restart()
   const retry = await (
     await post('act', { action: 'strike', rev: lastRev, ...target }, token)
   ).json()
+  const same = await (
+    await post('act', { action: 'attune', sigil: 'ember', rev: attuneRev }, token)
+  ).json()
+  assert.deepEqual(same.self, hero.self)
+  assert.equal(
+    same.events.filter(
+      (e) => e.action === 'attune' && e.actor === hero.self.id && e.target === e.actor
+    ).length,
+    1
+  )
+  assert.equal(
+    (await post('act', { action: 'attune', sigil: 'stone', rev: attuneRev }, token)).status,
+    409
+  )
   assert.deepEqual(retry.self, hero.self)
   const eliteAfterRestart = retry.enemies.find((e) => e.id === hunt.id)
   assert.equal(eliteAfterRestart.hp, 0)
