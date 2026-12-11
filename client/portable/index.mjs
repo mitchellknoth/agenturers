@@ -1,15 +1,11 @@
 // Pure, local preview. The caller owns any file picker, storage, or publication.
+import { combatFields, isCardClass } from './combat-v1.mjs'
 import { basicRecipe, readSkill } from './skill.mjs'
 import { checkText, fail, readJson } from './guards.mjs'
 
 const encoder = new TextEncoder()
 export const maxSourceBytes = 64 * 1024
 const idPattern = /^[a-z0-9][a-z0-9-]{0,79}$/
-const classes = {
-  Offense: {move:'strike', stats:[5,2,3,2,3]},
-  Defense: {move:'guard', stats:[2,5,2,3,3]},
-  Utility: {move:'mark', stats:[2,2,4,4,3]},
-}
 function record(value, keys, field) {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
       Object.keys(value).some(key => !keys.includes(key))) fail('unsupported-fields',field)
@@ -53,7 +49,7 @@ function normalize(raw) {
     if (Object.hasOwn(provenance,key)) normalized.provenance[key] = string(provenance[key],128,'provenance')
   }
   if (Object.hasOwn(raw,'primaryClass')) {
-    if (typeof raw.primaryClass !== 'string' || !Object.hasOwn(classes,raw.primaryClass)) fail('invalid-class','primaryClass')
+    if (!isCardClass(raw.primaryClass)) fail('invalid-class','primaryClass')
     normalized.primaryClass = raw.primaryClass
   }
   normalized.capabilities.sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
@@ -71,14 +67,12 @@ function project(recipe) {
   if (/\b(defend|defense|guard|protect|shield)\b/i.test(description)) suggestion = 'Defense'
   else if (/\b(attack|strike|offense|damage)\b/i.test(description)) suggestion = 'Offense'
   const primaryClass = recipe.primaryClass ?? suggestion
-  const {move,stats} = classes[primaryClass]
   const classReason = recipe.primaryClass ? 'Selected by the creator.' :
     suggestion === 'Defense' ? 'The summary describes protection.' :
     suggestion === 'Offense' ? 'The summary describes direct damage.' : 'Support is the default role.'
   return {
-    templateId:recipe.templateId, revision:recipe.revision, rulesVersion:'hollow-card-v1',
-    name:recipe.name, primaryClass, classReason, move,
-    stats:Object.fromEntries(['power','guard','speed','insight','focus'].map((key,i) => [key,stats[i]])),
+    templateId:recipe.templateId, revision:recipe.revision, name:recipe.name, classReason,
+    ...combatFields(primaryClass),
   }
 }
 export async function previewTemplate({format,text,name = 'Imported agent',summary = 'Reusable instructions.'}) {

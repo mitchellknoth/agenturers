@@ -1,4 +1,7 @@
 import { authenticateGuest, issueGuest } from '../passport-server/ingress.mjs'
+import { slotForMove } from './hollow-v1/fight.mjs'
+import { isSelection, validateCard } from './card.mjs'
+import { readJson } from '../client/portable/guards.mjs'
 export const definitions = ['giltwing','vaultback','cinderlance']
 export function selectRoster(copies) {
   const roster = {}
@@ -35,28 +38,41 @@ export async function handle(request, env, authenticate=authenticateGuest) {
     const principal=await authenticate(env,cookie)
     return principal?reply(200,principal):reply(401,{error:'authentication required'})
   }
+  const approve=url.pathname==='/cards' && request.method==='POST'
   const create=url.pathname==='/matches' && request.method==='POST'
   const route=/^\/matches\/([0-9a-f-]{36})(\/commands)?$/.exec(url.pathname)
   const command=route?.[2] && request.method==='POST'
-  if (!create && !command && !(route && !route[2] && request.method==='GET')) return reply(404,{error:'unknown route'})
+  if (!approve && !create && !command && !(route && !route[2] && request.method==='GET')) return reply(404,{error:'unknown route'})
   const bearer=request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1]
   if (!bearer && request.method==='POST' && request.headers.get('origin')!==url.origin) return reply(403,{error:'origin required'})
   const principal=await authenticate(env,bearer || cookie)
   if (!principal) return reply(401,{error:'authentication required'})
   const owner=principal.playerId
   let result
-  if (create || command) {
+  if (approve || create || command) {
     const text=await boundedText(request)
     if (text===null) return reply(413,{error:'body too large'})
-    if (create) {
-      if(text.length) return reply(400,{error:'body must be empty'})
+    let input
+    if (!create || text.length) {
+      try { input=readJson(text) } catch { return reply(400,{error:'invalid JSON'}) }
+    }
+    if (approve) {
+      const card = await validateCard(input)
+      if (!card) return reply(400,{error:'invalid card projection'})
+      result = await env.PASSPORTS.getByName(owner).approveCard(card)
+    } else if (create) {
       const roster=selectRoster(principal.progress.copies)
       if(!roster) return reply(409,{error:'starter roster incomplete'})
+      let card = null
+      if (text.length) {
+        if (!isSelection(input)) return reply(400,{error:'invalid card selection'})
+        card = await env.PASSPORTS.getByName(owner).ownedCard(input.copyId,input.combatRevision)
+        if (!card) return reply(403,{error:'owned card required'})
+        roster[slotForMove(card.move)] = card.copyId
+      }
       const id=crypto.randomUUID()
-      result=await env.MATCHES.getByName(id).create(id,owner,roster)
+      result=await env.MATCHES.getByName(id).create(id,owner,roster,null,card)
     } else {
-      let input
-      try { input=JSON.parse(text) } catch { return reply(400,{error:'invalid JSON'}) }
       result=await env.MATCHES.getByName(route[1]).command(owner,input)
     }
   } else {

@@ -19,6 +19,7 @@ export class PassportStore {
     db.atomic(() => {
       db.exec('CREATE TABLE IF NOT EXISTS player (singleton INTEGER PRIMARY KEY CHECK(singleton=1), digest TEXT NOT NULL, xp INTEGER NOT NULL CHECK(xp BETWEEN 0 AND 1))')
       db.exec('CREATE TABLE IF NOT EXISTS copies (copyId TEXT PRIMARY KEY, definitionId TEXT NOT NULL, xp INTEGER NOT NULL CHECK(xp BETWEEN 0 AND 1))')
+      db.exec('CREATE TABLE IF NOT EXISTS imported_cards (revision TEXT PRIMARY KEY, copyId TEXT UNIQUE NOT NULL, combatRevision TEXT NOT NULL, card TEXT NOT NULL)')
       db.exec('CREATE TABLE IF NOT EXISTS badges (id TEXT PRIMARY KEY, outcomeId TEXT NOT NULL, featuredCopyId TEXT)')
       db.exec('CREATE TABLE IF NOT EXISTS receipts (outcomeId TEXT PRIMARY KEY, payload TEXT NOT NULL, awarded INTEGER NOT NULL CHECK(awarded IN (0,1)))')
     })
@@ -46,6 +47,26 @@ export class PassportStore {
     if (!player) throw new Error('unknown guest')
     return {playerXp:player.xp, badges:this.db.exec('SELECT * FROM badges ORDER BY id'),
       copies:this.db.exec('SELECT * FROM copies ORDER BY rowid')}
+  }
+
+  // The authenticated ingress supplies a server-derived card. One copy per recipe revision per guest.
+  approveCard(card) {
+    return this.db.atomic(() => {
+      const [prior] = this.db.exec('SELECT copyId,combatRevision FROM imported_cards WHERE revision=?',card.revision)
+      if (prior) return prior.combatRevision === card.combatRevision ? {status:200,...prior} :
+        {status:409,error:'revision already bound to another projection'}
+      const [{count}] = this.db.exec('SELECT COUNT(*) AS count FROM imported_cards')
+      if (count >= 32) return {status:409,error:'guest card inventory full'}
+      const copyId = crypto.randomUUID()
+      this.db.exec('INSERT INTO copies VALUES(?,?,0)',copyId,'import-'+card.revision)
+      this.db.exec('INSERT INTO imported_cards VALUES(?,?,?,?)',card.revision,copyId,card.combatRevision,JSON.stringify(card))
+      return {status:200,copyId,combatRevision:card.combatRevision}
+    })
+  }
+
+  ownedCard(copyId, combatRevision) {
+    const [row] = this.db.exec('SELECT card FROM imported_cards WHERE copyId=? AND combatRevision=?',copyId,combatRevision)
+    return row ? {...JSON.parse(row.card),copyId} : null
   }
 
   settle(event) {
