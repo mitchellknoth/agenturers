@@ -88,6 +88,29 @@ with sync_playwright() as pw:
         player.locator('#next').tap()
         player.locator('#join').tap()
     assert event.value.json()['self']['id'] == progress['id']
-    assert not errors, errors
     print("Touch, roster, map, combat, resume passed")
+    player.locator('#ledger').tap()
+    expect(player.locator('.hunt')).to_have_count(8)
+    player.locator('.hunt').first.tap()
+    expect(player.locator('#target')).to_contain_text("Ivory Castellan", timeout=30000)
+    expect(player.locator('#stop')).to_be_hidden()
+    for _ in range(10):
+        with player.expect_response('**/world/act') as event:
+            player.locator('[data-act=strike]').tap()
+        state = event.value.json()
+        assert event.value.ok and state["self"]["id"] == progress["id"]
+        if state["hunts"][0]["earned"]:
+            break
+    assert state["self"]["xp"] == 100 and state["hunts"][0]["earned"]
+    expect(player.locator('#ledger')).to_have_text('Hunts · 1 / 8')
+    expect(player.locator('#level')).to_have_text('3')
+    spectator = browser.new_page(viewport={"width":1280,"height":720})
+    spectator.on('pageerror', lambda err: errors.append(str(err)))
+    spectator.goto(url + '/?watch=' + progress['id'])
+    spectator.locator('#ledger').click()
+    expect(spectator.locator('.hunt.earned')).to_have_count(1)
+    expect(spectator.locator('button.hunt')).to_have_count(0)
+    expect(spectator.locator('#action')).to_be_hidden()
+    assert not errors, errors
+    print("Touch pursuit, first trophy, XP and read-only hunt list passed")
     browser.close()

@@ -648,3 +648,121 @@ kbd {
     font-size: 24px;
   }
 }
+
+#itinerary {
+  position: absolute;
+  right: 3%;
+  top: calc(clamp(115px, 12vw, 180px) + 30px);
+  display: grid;
+  gap: 6px;
+}
+#itinerary button {
+  border-radius: 24px;
+  color: var(--gold);
+  font-size: 16px;
+}
+#itinerary #stop {
+  color: #fff2df;
+  background: #602322;
+}
+#panel:has(#charts) {
+  width: min(96vw, 970px);
+  max-height: 94dvh;
+  padding: 24px 30px;
+}
+#panel:has(#charts) h2 {
+  margin-bottom: 6px;
+}
+#panel:has(#charts) p {
+  margin: 5px 0 14px;
+  color: #ebdbc4;
+  font-size: 17px;
+}
+#charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(295px, 0.78fr);
+  gap: 24px;
+  margin: 0 0 12px;
+}
+#charts #atlas {
+  align-self: center;
+  border: 1px solid #8f7954;
+}
+#hunts {
+  display: flex;
+  flex-direction: column;
+}
+#hunts h3 {
+  font: 16px Cinzel;
+  color: var(--gold);
+  margin: 0;
+  padding: 4px 0 10px;
+  letter-spacing: 0.06em;
+}
+#hunts .hunt {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr auto;
+  justify-items: start;
+  align-items: center;
+  text-align: left;
+  gap: 1px 5px;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid #b8915b52;
+  padding: 5px 10px;
+  font-size: 17px;
+  min-height: 47px;
+}
+#hunts button.hunt {
+  background: transparent;
+}
+#hunts button.hunt:hover {
+  background: #95713b38;
+}
+.hunt span {
+  grid-row: 2;
+  color: #bdd0d9;
+  font-size: 14px;
+}
+.hunt em {
+  grid-area: 1/2/3/3;
+  color: var(--gold);
+  font: 14px Cinzel;
+}
+.hunt.earned em {
+  color: #9eebd7;
+}
+@media (max-width: 900px) {
+  #itinerary {
+    top: 125px;
+  }
+  #itinerary button {
+    padding: 0 10px;
+    min-height: 38px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 730px) {
+  #panel:has(#charts) {
+    padding: 22px 15px;
+  }
+  #charts {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  #charts #atlas {
+    max-width: 455px;
+  }
+  #itinerary {
+    top: 110px;
+  }
+  #panel:has(#charts) h2 {
+    font-size: 19px;
+  }
+  #panel:has(#charts) p {
+    font-size: 16px;
+    margin-right: 30px;
+  }
+}
