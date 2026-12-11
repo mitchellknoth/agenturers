@@ -1,4 +1,5 @@
-import {clearDownloads, showDownloads} from './downloads.mjs'
+import {openGuestMatch} from './guest-match.mjs'
+import {clearDownloads, showDownloads, keepMatchDownload} from './downloads.mjs'
 import {clearPractice, selectPracticeCard} from './practice.mjs'
 import {describeMove} from './board.mjs'
 import { maxSourceBytes, previewTemplate } from './portable/index.mjs'
@@ -24,6 +25,8 @@ export function getApprovedCard() {
 }
 
 function invalidate() {
+  byId('hosted').hidden = true
+  byId('retain').checked = false
   clearDownloads()
   clearPractice()
   approvedCard = null
@@ -123,8 +126,18 @@ for (const id of ['name', 'summary', 'role']) byId(id).oninput = correct
 byId('approve').onclick = () => {
   if (!current) return
   approvedCard = current.card
+  byId('hosted').hidden = false
   selectPracticeCard(getApprovedCard())
   showDownloads(current.recipe, current.receipt)
   byId('approve').disabled = true
   say('Approved privately for this page visit. No tools connected.')
+}
+
+byId('open-match').onclick = () => {
+  if (!approvedCard) return
+  try {
+    openGuestMatch(approvedCard, byId('retain').checked ? current.recipe : null)
+    keepMatchDownload(current.recipe)
+  }
+  catch (error) { say(error.message) }
 }

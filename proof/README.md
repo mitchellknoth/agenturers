@@ -43,3 +43,19 @@ The command opens the configured local MatchRoom and Passport SQLite files read-
 `node proof/measure-match.mjs 750 2500` intentionally tests the burst limit. The runner counts a not-started command when the earlier command in the same match is still running; later skipped-sequence conflicts are separately recorded, not counted as independent primary failures. Compare that with independent process partitioning and a distributed runtime before selecting a release capacity.
 
 Do not run these against real production or external services. The benchmark binds loopback and uses authored fixture commands only.
+
+## Reviewed guest browser proof
+
+Point `QUEST_URL` at a same-origin client and native Match/Passport Worker. Run
+`python client/tests/hosted_card.py` with Playwright and Chromium installed.
+Set `CHROMIUM_BIN` to use an existing Chromium executable. For the local
+`agenturers-match-local` Wrangler configuration, set `AGENTURERS_NATIVE_STATE`
+to its persist directory and use Node 24 on PATH to check the acknowledged
+outbox and receipt for both browser outcomes.
+
+The proof opens two fresh guest sessions. It changes the original review
+after launch, drops an accepted command response, reloads, retries the same
+command, finishes the match, and downloads the launched revision. One guest
+chooses to retain the recipe in the match tab and then forgets it. The other
+exports from the original review tab. The proof checks request bodies,
+URLs, console text, and the XP of each owned copy.

@@ -42,6 +42,15 @@
   </div>
   <button id="approve" disabled>Approve privately</button>
   <button id="play" hidden>Try this card</button>
+  <section id="hosted" hidden>
+    <h2>Guest match</h2>
+    <p>Open a match in a new tab. The server receives the card revision, class and rules version. The card name stays in the match tab. This review tab keeps a download of each launched recipe until you remove it or leave the page.</p>
+    <label><input type="checkbox" id="retain">Keep the recipe in the match tab for export after refresh</label>
+    <button id="open-match">Open guest match</button>
+  </section>
+  <section id="launched" hidden>
+    <h2>Match recipe downloads</h2><ul id="launched-list"></ul>
+  </section>
   <section id="practice" hidden>
     <h2>Hollow Meridian practice</h2>
     <p>Play up to two different cards each turn. Reduce the boss to 0 before your party falls.</p>

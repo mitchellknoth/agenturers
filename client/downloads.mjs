@@ -54,3 +54,26 @@ export async function showDownloads(recipe, receipt) {
   }
   byId('exports').hidden = false
 }
+
+// Each launched revision stays downloadable in this document across later edits.
+export function keepMatchDownload(recipe) {
+  const list = byId('launched-list')
+  if (list.querySelector('[data-revision="'+recipe.revision+'"]')) return
+  const row = document.createElement('li')
+  row.dataset.revision = recipe.revision
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(recipe)], {type:'application/json'}))
+  link.download = 'agenturers-'+recipe.templateId+'.json'
+  link.textContent = 'Download match JSON · '+recipe.name+' · '+recipe.revision.slice(0,8)
+  const remove = document.createElement('button')
+  remove.textContent = 'Remove'
+  remove.setAttribute('aria-label','Remove match download for '+recipe.name+' '+recipe.revision.slice(0,8))
+  remove.onclick = () => {
+    URL.revokeObjectURL(link.href)
+    row.remove()
+    byId('launched').hidden = !list.childElementCount
+  }
+  row.append(link, remove)
+  list.append(row)
+  byId('launched').hidden = false
+}

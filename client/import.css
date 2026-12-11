@@ -16,3 +16,7 @@ dd { margin: 0 0 .6rem; }
 @media (max-width: 650px) { #review { grid-template-columns: minmax(0, 1fr); } }
 
 #exports a { display: inline-block; padding: .6rem; color: #f0cc92; }
+
+#retain { display: inline; width: auto; }
+
+#launched a { color: #f0cc92; }
