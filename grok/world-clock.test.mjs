@@ -8,7 +8,7 @@ function clockWorld(t) {
   t.mock.timers.enable({ apis: ['Date'], now: 1000000 })
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
-  const room = new WorldRoom({
+  const context = {
     storage: {
       sql: {
         exec(sql, ...args) {
@@ -32,7 +32,8 @@ function clockWorld(t) {
         }
       }
     }
-  })
+  }
+  let room = new WorldRoom(context)
   const invoke = async (op, body, token) =>
     room.fetch(
       new Request('https://room/' + op, {
@@ -41,7 +42,13 @@ function clockWorld(t) {
         body: JSON.stringify(body)
       })
     )
-  return { db, invoke }
+  return {
+    db,
+    invoke,
+    reopen: () => {
+      room = new WorldRoom(context)
+    }
+  }
 }
 
 // Drive the same SQLite rules while advancing the game clock across lifetimes.
@@ -148,3 +155,88 @@ test('regional bonus follows recent contribution and is earned once per hero per
   assert.equal((await inspect(second)).self.xp, 25 * hunt.level + hunt.bonusXp)
   assert.equal((await inspect(second)).hunts[0].earned, true)
 })
+
+test('an elite charge survives waiting, retries and reload until one attacker draws it', async (t) => {
+  const { db, invoke, reopen } = clockWorld(t)
+  const hunt = hunts[0]
+  const create = async (name) => (await (await invoke('join', { name, role: 'seer' })).json()).token
+  const a = await create('First'),
+    b = await create('Second')
+  db.prepare('UPDATE players SET x=?,z=?').run(hunt.x, hunt.z)
+  const look = async (token) => await (await invoke('look', {}, token)).json()
+  const foe = (s) => s.enemies.find((e) => e.id === hunt.id)
+  async function act(token, rev, action) {
+    const targeted = ['mark', 'strike'].includes(action)
+    const res = await invoke('act', { rev, action, ...(targeted && { target: hunt.id }) }, token)
+    assert.equal(res.status, 200)
+    return res.json()
+  }
+  const first = await act(a, 0, 'strike')
+  assert.equal(foe(first).forecast.charged, false)
+  const second = await act(b, 0, 'mark')
+  const charged = foe(second).forecast
+  assert.equal(charged.charged, true)
+  assert.equal(charged.moveName, 'Crownfall')
+  assert.equal(charged.incomingDamage, 16)
+  assert.equal(charged.guardedDamage, 4)
+  assert.equal(foe(await act(b, 0, 'mark')).hp, foe(second).hp)
+  reopen()
+  t.mock.timers.tick(86400000)
+  const idle = await look(b)
+  assert.equal(idle.self.hp, second.self.hp)
+  assert.equal(foe(idle).hp, foe(second).hp)
+  assert.equal(foe(idle).forecast.charged, true)
+  assert.equal(foe(idle).forecast.strikeDamage, charged.strikeDamage - 4)
+  await act(a, 1, 'guard')
+  assert.equal(foe(await look(b)).forecast.charged, true)
+  // Cap both alternatives at the actual HP of this particular attacker.
+  db.prepare('UPDATE players SET hp=2 WHERE id=?').run(second.self.id)
+  const capped = foe(await look(b)).forecast
+  assert.equal(capped.incomingDamage, 2)
+  assert.equal(capped.guardedDamage, 2)
+  t.mock.timers.tick(301)
+  const defended = await act(a, 2, 'strike')
+  assert.equal(first.self.hp - defended.self.hp, 4)
+  assert.equal(foe(await look(b)).forecast.charged, false)
+  assert.equal((await look(b)).self.hp, 2)
+})
+
+for (const role of ['warden', 'seer', 'ranger']) {
+  test(role + ' can solo a full-health level-six hunt using forecast decisions', async (t) => {
+    const { db, invoke } = clockWorld(t)
+    const hunt = hunts.find((h) => h.level === 6)
+    const { token } = await (await invoke('join', { name: 'Solo', role })).json()
+    db.prepare('UPDATE players SET x=?,z=?').run(hunt.x, hunt.z)
+    let state = await (await invoke('look', {}, token)).json()
+    const used = new Set()
+    for (let i = 0; i < 160 && !state.hunts.find((h) => h.id === hunt.id).earned; i++) {
+      const enemy = state.enemies.find((e) => e.id === hunt.id)
+      const f = enemy.forecast
+      assert.ok(f)
+      let action = 'strike'
+      if (f.strikeDamage < enemy.hp) {
+        if (f.charged && !state.tactics.guarding) action = 'guard'
+        else if ((state.tactics.guarding ? f.guardedDamage : f.incomingDamage) >= state.self.hp)
+          action = 'rest'
+      }
+      used.add(action)
+      t.mock.timers.tick(301)
+      const before = state.self.hp
+      const res = await invoke(
+        'act',
+        { action, rev: state.self.rev, ...(action === 'strike' && { target: hunt.id }) },
+        token
+      )
+      assert.equal(res.status, 200)
+      state = await res.json()
+      assert.ok(state.self.hp > 0)
+      if (action === 'strike' && f.strikeDamage === enemy.hp) assert.equal(state.self.hp, before)
+    }
+    assert.equal(state.hunts.find((h) => h.id === hunt.id).earned, true)
+    assert.deepEqual(used, new Set(['strike', 'guard', 'rest']))
+    assert.equal(state.enemies.find((e) => e.id === hunt.id).forecast, null)
+    t.mock.timers.tick(20001)
+    state = await (await invoke('look', {}, token)).json()
+    assert.equal(state.enemies.find((e) => e.id === hunt.id).forecast.charged, false)
+  })
+}
