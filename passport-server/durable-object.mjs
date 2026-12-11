@@ -12,5 +12,7 @@ export class Passport extends DurableObject {
   }
   initialize(digest, definitions) { return this.store.initialize(digest, definitions) }
   authenticate(digest) { return this.store.authenticate(digest) }
+  approveCard(card) { return this.store.approveCard(card) }
+  ownedCard(copyId,revision) { return this.store.ownedCard(copyId,revision) }
   settle(event) { return this.store.settle(event) }
 }

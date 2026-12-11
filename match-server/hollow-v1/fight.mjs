@@ -1,5 +1,6 @@
 import {getModifier} from './modules/enhancements.mjs'
 const copies={mark:'copy-giltwing',guard:'copy-vaultback',strike:'copy-cinderlance'}
+export const slotForMove = action => copies[action]
 export const startFight=()=>({boss:20,hp:11,turn:1,used:[],charged:false,mark:0,shield:0,played:[],message:'Choose up to two cards. End turn resolves the forecast attack.'})
 export const forecast=s=>[5,7,4][(s.turn-1)%3]
 export function apply(s,a,loadout={mode:'casual'},partyCopies={}) {

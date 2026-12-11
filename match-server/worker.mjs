@@ -9,7 +9,7 @@ export class MatchRoom extends DurableObject {
     this.match=new Match((sql,...args)=>ctx.storage.sql.exec(sql,...args).toArray(),
       fn=>ctx.storage.transactionSync(fn))
   }
-  create(id,owner,roster,pin){return this.match.create(id,owner,roster,pin)}
+  create(id,owner,roster,pin,card){return this.match.create(id,owner,roster,pin,card)}
   read(owner,after){return this.match.read(owner,after)}
   async command(owner,input){
     // Arm before applying. A crash at any later instruction leaves a wakeup.

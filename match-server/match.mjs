@@ -12,6 +12,7 @@ export class Match {
     this.transaction = transaction
     transaction(() => {
       sql('CREATE TABLE IF NOT EXISTS match_state (slot INTEGER PRIMARY KEY CHECK(slot=1), id TEXT UNIQUE, owner TEXT NOT NULL, version TEXT NOT NULL, roster TEXT NOT NULL, pin TEXT NOT NULL, seq INTEGER NOT NULL, state TEXT NOT NULL)')
+      sql('CREATE TABLE IF NOT EXISTS match_card (slot INTEGER PRIMARY KEY CHECK(slot=1), card TEXT NOT NULL)')
       sql('CREATE TABLE IF NOT EXISTS moves (seq INTEGER PRIMARY KEY, commandId TEXT UNIQUE NOT NULL, action TEXT NOT NULL)')
       sql('CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, payload TEXT NOT NULL, delivered INTEGER NOT NULL DEFAULT 0, committedAt INTEGER)')
       if (!sql('PRAGMA table_info(outbox)').some(column => column.name === 'committedAt')) {
@@ -20,13 +21,14 @@ export class Match {
     })
   }
 
-  create(id, owner, roster, pin=null) {
+  create(id, owner, roster, pin=null, card=null) {
     const cards=['copy-giltwing','copy-vaultback','copy-cinderlance']
     if (!roster || !cards.every(card=>typeof roster[card]==='string' && /^[A-Za-z0-9_-]{1,80}$/.test(roster[card])) ||
         new Set(cards.map(card=>roster[card])).size!==3) return error(400,'invalid pinned roster')
     if(pin && (pin.matchId!==id || pin.playerId!==owner)) return error(400,'invalid entitlement pin')
     return this.transaction(() => {
-      this.sql('INSERT OR IGNORE INTO match_state VALUES (1,?,?,?,?,?,0,?)',id,owner,version,JSON.stringify(roster),JSON.stringify(pin),JSON.stringify(initial(pin)))
+      const inserted = this.sql('INSERT OR IGNORE INTO match_state VALUES (1,?,?,?,?,?,0,?) RETURNING slot',id,owner,version,JSON.stringify(roster),JSON.stringify(pin),JSON.stringify(initial(pin)))
+      if (inserted.length && card) this.sql('INSERT INTO match_card VALUES (1,?)',JSON.stringify(card))
       return this.read(owner,0)
     })
   }
@@ -37,7 +39,8 @@ export class Match {
     if (row.owner !== owner) return forbidden()
     if (!Number.isSafeInteger(after) || after < 0 || after > row.seq) return error(400,'invalid cursor')
     const events = this.sql('SELECT seq,action FROM moves WHERE seq>? ORDER BY seq LIMIT 100',after)
-    return {status:200,matchId:row.id,pin:JSON.parse(row.pin),version:row.version,seq:row.seq,state:JSON.parse(row.state),events}
+    const [imported] = this.sql('SELECT card FROM match_card WHERE slot=1')
+    return {status:200,...(imported && {card:JSON.parse(imported.card)}),matchId:row.id,pin:JSON.parse(row.pin),version:row.version,seq:row.seq,state:JSON.parse(row.state),events}
   }
 
   command(owner, input) {
