@@ -301,6 +301,9 @@ export class WorldRoom {
     const choices = sigilChoices(self)
     const available = choices.length ? [...actions, 'attune'] : self.hp ? actions : ['rest']
     const canAttack = enemies.some((e) => e.inRange && e.hp > 0)
+    // Predicted choices after recovery are useful even on a fresh connection.
+    // Transactions still validate the current position, health and timing.
+    const afterCooldown = available.filter((a) => !['strike', 'mark'].includes(a) || canAttack)
     const tactics = {
       reach,
       restHp: restHp(self),
@@ -308,9 +311,8 @@ export class WorldRoom {
       guarding: Boolean(guard),
       cooldownMs,
       xpToLevel: self.level * 50 - self.xp,
-      legalActions: cooldownMs
-        ? []
-        : available.filter((a) => !['strike', 'mark'].includes(a) || canAttack)
+      afterCooldown,
+      legalActions: cooldownMs ? [] : afterCooldown
     }
     return {
       self,

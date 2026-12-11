@@ -67,6 +67,21 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   assert.equal(marked.structuredContent.self.rev, 1)
   assert.equal(marked.structuredContent.self.hp, self.hp - 4)
   assert.equal(marked.structuredContent.enemies.find((e) => e.id === 'e-0').hp, 15)
+  // The shape of a reply is not part of a command's retry identity.
+  const compact = await call('act_in_world', { ...mark, token, brief: true })
+  assert.ok(!compact.isError, JSON.stringify(compact.content))
+  const brief = compact.structuredContent
+  assert.deepEqual(brief.self, marked.structuredContent.self)
+  assert.equal(brief.nearbyPlayers, 1)
+  assert.ok(!('players' in brief || 'events' in brief || 'hunts' in brief))
+  assert.ok(!JSON.stringify(compact).includes(token))
+  assert.ok(brief.tactics.afterCooldown.includes('strike'))
+  assert.deepEqual(
+    brief.enemies.find((e) => e.id === 'e-0').forecast,
+    marked.structuredContent.enemies.find((e) => e.id === 'e-0').forecast
+  )
+  assert.ok(JSON.stringify(brief).length < JSON.stringify(marked.structuredContent).length / 2)
+  assert.equal((await post('act', { ...mark, brief: true }, token)).status, 400)
   const strike = { action: 'strike', target: 'e-0', rev: 0 }
   const simultaneous = await Promise.all([
     post('act', strike, ally.token),
@@ -81,6 +96,11 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   assert.equal(won.self.level, 1)
   assert.equal(won.players[0].xp, 25)
   assert.equal(won.enemies.find((e) => e.id === 'e-0').hp, 0)
+  const kill = (await call('act_in_world', { ...finish, token, brief: true })).structuredContent
+  assert.deepEqual(kill.self, won.self)
+  assert.equal(kill.enemies.find((e) => e.id === 'e-0').hp, 0)
+  assert.ok(!kill.tactics.afterCooldown.includes('strike'))
+  assert.ok(kill.enemies.some((e) => e.id === 'e-2' && e.hp > 0))
   const watch = await call('watch_world', { id: self.id })
   assert.equal(watch.structuredContent.self.rev, 2)
   assert.ok(!JSON.stringify(watch).includes(token))
@@ -202,6 +222,16 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   hero = await act(token, hero, 'attune', { sigil: 'ember' })
   assert.equal(hero.self.sigil, 'ember')
   assert.deepEqual(hero.tactics.sigils, [])
+  const attuned = (
+    await sdk.callTool({
+      name: 'act_in_world',
+      arguments: { token, rev: attuneRev, action: 'attune', sigil: 'ember', brief: true }
+    })
+  ).structuredContent
+  assert.deepEqual(attuned.self, hero.self)
+  assert.deepEqual(attuned.trophies, [hunt.id])
+  assert.deepEqual(attuned.tactics.sigils, [])
+  assert.ok(!attuned.tactics.afterCooldown.includes('attune'))
   const peer = await look(ally.token)
   assert.equal(peer.players.find((p) => p.id === hero.self.id).sigil, 'ember')
   for (const invalid of [

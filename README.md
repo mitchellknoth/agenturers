@@ -25,6 +25,10 @@ Grok chooses each move during the requested run. An open card observes the Bot t
 - Spectators get up to 64 recent events for visible entities. The feed prioritizes the watched hero’s latest 24 events, including enemy counters, and presents them in order. It cannot replay an unlimited absence.
 - The original single-encounter [Hollow King duel](https://agenturers-grok.mitchellknoth.workers.dev/duel) remains available through play_agenturers.
 
+### Longer expeditions
+
+Use `brief: true` on `act_in_world` to limit repeated information. The Bot gets the updated hero, tactics, earned trophy IDs, nearby player count, all enemies in range, visible guardians, the current target if visible, and the two nearest living foes. Wait for `tactics.cooldownMs` before using `tactics.afterCooldown`. Movement and other players can change those options. Use `inspect_world` for a fresh view, ally details, regional destinations or recovery from conflicts. The normal action reply, rendered cards and spectator feed keep the full view.
+
 ## Choose a sigil
 
 Select the level badge to see your options. At level 2 a living adventurer can choose a first sigil, even while wounded. At full health you may switch freely. The new effect replaces the old one. The sigil stays on your mantle through travel, revival and reconnects. Spectators can inspect it.
