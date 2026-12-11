@@ -1,0 +1,19 @@
+{
+  "/guest-match.mjs": "53ca11813ff8d3b1a4d3ca6d6d76cea4c91c70dabd04c5b0461c1bd0bee98978",
+  "/index.html": "989cd8ddf1631936e92a0c83437d9858c79f7af847f764428a2c19a0a78297b6",
+  "/board.mjs": "b90e264cca3a8ddee32530449725526dec0783db531b59beb4b3beffc7cbe295",
+  "/import.css": "076a0a31ee878e22afc1ea7637e22b63f515f7424916ec965ccab1c62df1e2e3",
+  "/client.mjs": "2034b70e6e3f080bf85b4b30481b68e99c59a81410bab18a3ecc02a96cd0d5aa",
+  "/practice.mjs": "a79f31a54405fbadd21c060ecbe736f6a65cf291ffaee8e976e02161cc0b9784",
+  "/import.html": "4dd021f94ba71af060d0cef10fa0f62387dd65ee98ab35376e395c8f3359a4b8",
+  "/style.css": "e5be5a2eb2f48d69e18f85ba4a9a00a6910643339eaaedc9334f0db0409216fc",
+  "/import.mjs": "8d9e87ea4206d3ba38eafacdc3c5f86194eed76754b086f15756c3a456661472",
+  "/downloads.mjs": "0c30032ee50d9e5f2d2e6e8e98e955e58eb0afd6ccb7822c1e66cd97b31c263a",
+  "/portable/combat-v1.mjs": "c7a8dda89797d0bf86aa51ae105fbf01f7675c635dc9120458a3d67666cff1c6",
+  "/portable/guards.mjs": "46ef5c4fb5eb2fe7407270749723fd7f404e98e708681d0646a9273ea9f94c05",
+  "/portable/index.mjs": "e0b6bfaf47ed7908df5704c58cf7d2b6d5c9b9dcd503174f56c180e3029a9354",
+  "/portable/export.mjs": "7cca84a26a8f97e9c93a8cb9237e0614522133049a9c29a97e5da77780d12663",
+  "/portable/skill.mjs": "f6c1cbb7f8497706bb740482b902ff97d031de840a88a6a339d235a0860229b6",
+  "/hollow-v1/fight.mjs": "d53c94ee5e5dc38ef48f3ea8af541943e18ae6ba975755b4ca0bd9dd0209f451",
+  "/hollow-v1/modules/enhancements.mjs": "14e2f712279d65016831d74da1bda7aeaa1ce9eaee4484bbdffc8bab5f4f6214"
+}
