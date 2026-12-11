@@ -141,13 +141,27 @@ export function stage(canvas, labels, onPoint) {
         a.faced = true
       }
     }
-    for (const e of events.slice(-12)) {
+    const involvesHero = (event) => event.actor === hero || event.target === hero
+    for (const e of events) {
       const a = actors.get(e.actor),
         b = actors.get(e.target)
       if (!a || !b || e.action === 'move') continue
       const nearby = (actor) => Math.hypot(actor.data.x - s.self.x, actor.data.z - s.self.z) < 34
       if (!nearby(a) && !nearby(b)) continue
-      if (replay.length >= 12) replay.shift()
+      if (replay.length >= 12) {
+        const remote = replay.findIndex((v) => !involvesHero(v.e))
+        if (!involvesHero(e) && remote < 0) continue
+        if (remote >= 0) replay.splice(remote, 1)
+        else {
+          const old = replay.shift()
+          if (
+            valid(old.b) &&
+            old.a !== old.b &&
+            technique(old.a.data.kind || old.a.data.role, old.e.action)
+          )
+            showDamage(old.b.root.position.clone().add(V(0, 1.2, 0)), old.e.amount, true)
+        }
+      }
       replay.push({ a, b, e })
     }
   }
@@ -223,7 +237,9 @@ export function stage(canvas, labels, onPoint) {
     if (!player) return
     const reduced = motion.matches
     if (reduced) {
-      fx.clear()
+      fx.finishStatic(valid, (b, amount) =>
+        showDamage(b.root.position.clone().add(V(0, 1.2, 0)), amount, true),
+      )
       shake = 0
       light.intensity = 0
     }

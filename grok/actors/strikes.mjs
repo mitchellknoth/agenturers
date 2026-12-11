@@ -169,6 +169,10 @@ export function strikeEffects(scene) {
     start,
     available: () => active.length < 8,
     update,
+    finishStatic(valid, show) {
+      for (const v of active) if (!v.hit && valid(v.a) && valid(v.b)) show(v.b, v.amount)
+      while (active.length) drop(active.length - 1)
+    },
     clear() {
       while (active.length) drop(active.length - 1)
     },

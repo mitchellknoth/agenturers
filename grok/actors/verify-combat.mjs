@@ -48,6 +48,18 @@ for (const [kind, style] of [
   advance(0.5)
   assert.equal(impacts, 1)
   assert.equal(scene.children.length, 2)
+  fx.start(a, b, style, 8)
+  advance(windup + travel * 0.5)
+  let staticDamage = 0
+  const settle = () =>
+    fx.finishStatic(
+      () => true,
+      (_, amount) => (staticDamage += amount),
+    )
+  settle()
+  settle()
+  assert.equal(staticDamage, 8, 'motion preference may change after release')
+  assert.equal(scene.children.length, 2)
   for (let i = 0; i < 50; i++) {
     b.update(1 / 48, true)
     const soles = ['ankle1', 'ankle-1'].map(
