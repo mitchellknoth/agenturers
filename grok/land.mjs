@@ -1,3 +1,4 @@
+import { visibility } from './visibility.mjs'
 import { weatherFloor } from './wilderness.mjs'
 import { monument } from './monuments.mjs'
 import * as T from 'three'
@@ -346,9 +347,7 @@ export function landscape(scene) {
     }
   }
   furnish(add, rand, elevation)
-  const focus = { value: new T.Vector3() },
-    foe = { value: new T.Vector3() },
-    active = { value: 0 }
+  const sight = visibility()
   const terrain = []
   for (const [type, items] of Object.entries(batches)) {
     const mat = ['light', 'flame'].includes(type)
@@ -361,29 +360,7 @@ export function landscape(scene) {
             metalness: 0.24,
           })
         : new T.MeshLambertMaterial({ map: grit, flatShading: true })
-    // Cut away scenery along the sightline when the camera passes through ruins.
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.focusPoint = focus
-      shader.uniforms.foePoint = foe
-      shader.uniforms.cutaway = active
-      shader.vertexShader =
-        'uniform vec3 focusPoint; uniform vec3 foePoint; uniform float cutaway;\n' +
-        shader.vertexShader.replace(
-          '#include <project_vertex>',
-          `#include <project_vertex>
-       vec2 offset=instanceMatrix[3].xz-cameraPosition.xz;
-       vec2 ray=focusPoint.xz-cameraPosition.xz;
-       float weight=clamp(dot(offset,ray)/max(.01,dot(ray,ray)),0.,1.);
-       float width=max(length(instanceMatrix[0].xyz),length(instanceMatrix[2].xyz));
-       float radius=min(3.,max(width,length(instanceMatrix[1].xz))*.55);
-       vec2 sight=foePoint.xz-cameraPosition.xz;
-       float t=clamp(dot(offset,sight)/max(.01,dot(sight,sight)),0.,1.);
-       if(cutaway>0. && min(length(offset-weight*ray),length(offset-t*sight))<radius+.84) {
-          gl_Position=vec4(2.,2.,2.,1.);
-       }
-      `,
-        )
-    }
+    mat.onBeforeCompile = sight.compile
     const groups = new Map()
     for (const item of items) {
       const [m] = item
@@ -471,7 +448,9 @@ export function landscape(scene) {
   return {
     env,
     floor,
-    update(camera, dt, preview, player, enemy) {
+    beginView: sight.beginView,
+    reveal: sight.reveal,
+    update(camera, dt, preview, player) {
       const red = Math.min(1, Math.max(0, (player.x - 8) / 26))
       const frost = Math.min(1, Math.max(0, (-player.z - 12) / 45))
       scene.fog.color
@@ -487,14 +466,11 @@ export function landscape(scene) {
         batch.visible = sphere.center.distanceToSquared(camera.position) < (sphere.radius + 69) ** 2
       }
       for (const burn of hearths) burn(camera, dt)
-      foe.value.copy(enemy || player)
       for (const halo of halos) {
         halo.visible = true
         halo.scale.setScalar(preview ? 4.1 : 3.2)
         halo.material.opacity = preview ? 0.56 : 0.44
       }
-      focus.value.copy(player)
-      active.value = preview ? 0 : 1
       court.visible = preview
       dome.position.copy(camera.position)
       embers.position.copy(camera.position)

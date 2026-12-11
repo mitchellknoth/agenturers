@@ -1,9 +1,10 @@
 import * as T from 'three'
 import { technique, timing } from './actors/combat.mjs'
 import { strikeEffects } from './actors/strikes.mjs'
-import { contact } from './ornaments.mjs'
+import { contact, sigil } from './ornaments.mjs'
 import { createActor } from './actors.mjs'
 import { landscape, elevation } from './land.mjs'
+import { combatView, fieldOfView } from './framing.mjs'
 import { hunts } from './regions.mjs'
 
 const eliteNames = new Map(hunts.map((h) => [h.id, h.name]))
@@ -15,7 +16,7 @@ export function stage(canvas, labels, onPoint) {
   if (!gl) return null
   const renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: true })
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(45, 1, 0.08, 300)
+    camera = new T.PerspectiveCamera(fieldOfView, 1, 0.08, 300)
   const land = landscape(scene),
     actors = new Map(),
     fx = strikeEffects(scene),
@@ -27,6 +28,15 @@ export function stage(canvas, labels, onPoint) {
   )
   ring.rotation.x = -Math.PI / 2
   scene.add(ring)
+  const charge = sigil()
+  charge.scale.setScalar(0.76)
+  charge.material.color.setHex(0xff5938)
+  const ward = charge.clone()
+  ward.material = charge.material.clone()
+  ward.material.color.setHex(0x60e9ff)
+  ward.scale.setScalar(0.45)
+  scene.add(charge, ward)
+  let guarding = false
   const light = new T.PointLight(0xff9e54, 0, 7)
   scene.add(light)
   const shadow = contact()
@@ -48,6 +58,9 @@ export function stage(canvas, labels, onPoint) {
     desiredYaw = 0,
     pitch = 0.34,
     lift = 0,
+    pan = 0,
+    pullback = 0,
+    bar = 0,
     zoom = 10,
     drag,
     start,
@@ -63,6 +76,10 @@ export function stage(canvas, labels, onPoint) {
     renderer.setSize(w, h, false)
     camera.updateProjectionMatrix()
   }
+  new ResizeObserver(([entry]) => {
+    bar = entry.contentRect.height
+    invalidate()
+  }).observe(document.getElementById('battle'))
   new ResizeObserver(resize).observe(canvas)
   resize()
   function remove(id) {
@@ -75,7 +92,7 @@ export function stage(canvas, labels, onPoint) {
   function entity(data) {
     if (actors.get(data.id)?.dead && data.hp) remove(data.id)
     if (!actors.has(data.id)) {
-      const a = createActor(data.kind || data.role, data.name)
+      const a = createActor(data.kind || data.role, data.name, data.id)
       a.tag = document.createElement('span')
       a.shade = shadow.clone()
       a.tag.className = data.kind ? 'foe' : 'friend'
@@ -119,8 +136,10 @@ export function stage(canvas, labels, onPoint) {
     if (preview) {
       for (const k of actors.keys()) remove(k)
       yaw = desiredYaw = -0.52
+      lift = pan = pullback = 0
       preview = false
     }
+    guarding = s.tactics?.guarding
     target = id
     hero = s.self.id
     // Separate coincident arrivals visually without changing authoritative positions.
@@ -222,6 +241,8 @@ export function stage(canvas, labels, onPoint) {
     }
   }
   const center = V()
+  const heightOf = (actor) =>
+    actor.height ?? (actor.data.kind === 'king' ? 4.6 : actor.data.kind === 'golem' ? 3.35 : 2.65)
   function project(pos) {
     const p = pos.clone().project(camera)
     return [
@@ -302,31 +323,55 @@ export function stage(canvas, labels, onPoint) {
       center.copy(player.root.position).y += 1.07
       const angle = desiredYaw - yaw
       yaw += Math.atan2(Math.sin(angle), Math.cos(angle)) * (reduced ? 1 : 1 - Math.exp(-dt * 7))
-      const r = zoom * Math.cos(pitch)
-      camera.position.set(
-        center.x + r * Math.sin(yaw),
-        center.y + zoom * Math.sin(pitch),
-        center.z + r * Math.cos(yaw),
-      )
-      camera.position.y = Math.max(camera.position.y, elevation(camera.position.x, camera.position.z) + 0.9)
-      if (shake > 0.001) camera.position.x += Math.sin(now * 0.07) * shake
-      // Keep tall elites in view uphill without changing the orbit or zoom.
-      // Limit the adjustment to protect the space above the action bar.
       const foe = actors.get(target)
-      let rise = 0
-      if (foe && !foe.dead && eliteNames.has(target)) {
-        const ground = foe.root.position
-        const height = foe.data.kind === 'king' ? 4.5 : 3.2
-        const separation = ground.distanceTo(player.root.position)
-        const excess = height + ground.y - center.y + separation * Math.sin(pitch) -
-          (zoom + separation * Math.cos(pitch)) * 0.31
-        rise = clamp(excess * 0.63 + 0.16, 0, zoom * 0.084)
-      }
-      lift = reduced ? rise : damp(lift, rise, 7, dt)
-      camera.lookAt(center.x, center.y + lift, center.z)
+      const view = combatView({
+        player: player.root.position,
+        foe: foe && !foe.dead && eliteNames.has(target) ? foe.root.position : null,
+        crown: foe && heightOf(foe),
+        yaw,
+        pitch,
+        zoom,
+        width: canvas.clientWidth,
+        height: canvas.clientHeight,
+        bar,
+      })
+      const ease = (a, b) => (reduced ? b : damp(a, b, 9, dt))
+      pan = ease(pan, view.pan)
+      lift = ease(lift, view.lift)
+      pullback = ease(pullback, view.distance - zoom)
+      // Translate both ends along the camera's own right/up axes. Orbit
+      // direction stays fixed, so drag and ray picking still agree.
+      const sin = Math.sin(yaw),
+        cos = Math.cos(yaw)
+      center.x += pan * cos - lift * Math.sin(pitch) * sin
+      center.z -= pan * sin + lift * Math.sin(pitch) * cos
+      center.y += lift * Math.cos(pitch)
+      const r = (zoom + pullback) * Math.cos(pitch)
+      camera.position.set(
+        center.x + r * sin,
+        center.y + (zoom + pullback) * Math.sin(pitch),
+        center.z + r * cos,
+      )
+      camera.position.y = Math.max(
+        camera.position.y,
+        elevation(camera.position.x, camera.position.z) + 0.9,
+      )
+      if (shake > 0.001) camera.position.x += Math.sin(now * 0.07) * shake
+      camera.lookAt(center)
       if (actors.has(target)) ring.position.copy(actors.get(target).root.position).y += 0.09
     }
     ring.visible = !preview && !!actors.get(target)?.data.hp
+    const selected = actors.get(target)?.data
+    charge.visible =
+      ring.visible && selected.forecast?.charged && selected.inRange && !!player.data.hp
+    ward.visible = !preview && !!guarding && !!player.data.hp
+    if (charge.visible) charge.position.copy(ring.position).y += 0.05
+    if (ward.visible) ward.position.copy(player.root.position).y += 0.13
+    if (!reduced) {
+      charge.rotation.z = -playbackTime * 0.56
+      charge.material.opacity = 0.84 + Math.cos(playbackTime * 4) * 0.14
+      ward.rotation.z = playbackTime * 0.32
+    }
     camera.updateMatrixWorld()
     shake = damp(shake, 0, 12, dt)
     light.intensity = damp(light.intensity, 0, 10, dt)
@@ -344,10 +389,18 @@ export function stage(canvas, labels, onPoint) {
       camera,
     )
     const placed = []
+    land.beginView()
     for (const a of [...actors.values()].sort(
       (a, b) => Number(b.data.id === target) - Number(a.data.id === target),
     )) {
-      const height = a.data.kind === 'king' ? 4.6 : a.data.kind === 'golem' ? 3.35 : 2.65
+      const height = heightOf(a)
+      if (
+        !preview &&
+        a.root.visible &&
+        !a.dead &&
+        (a === player || a.data.id === target || !a.data.kind)
+      )
+        land.reveal(camera, a.root.position, height)
       const [x, y, out] = project(a.root.position.clone().add(V(0, height, 0)))
       a.tag.hidden =
         x < 42 ||
@@ -357,7 +410,10 @@ export function stage(canvas, labels, onPoint) {
         a.dead ||
         out ||
         !a.root.visible ||
-        y < 100 ||
+        y < (canvas.clientWidth <= 900 ? 178 : 108) ||
+        y > canvas.clientHeight - bar - 28 ||
+        (x > canvas.clientWidth * 0.81 && y < 260) ||
+        (x < canvas.clientWidth * 0.27 && y < 148) ||
         placed.some((p) => Math.abs(x - p.x) < 124 && Math.abs(y - p.y) < 28)
       if (!a.tag.hidden) {
         placed.push({ x, y })
@@ -366,7 +422,7 @@ export function stage(canvas, labels, onPoint) {
         a.tag.classList.toggle('selected', a.data.id === target)
       }
     }
-    land.update(camera, reduced ? 0 : dt, preview, player.root.position, actors.get(target)?.root.position)
+    land.update(camera, reduced ? 0 : dt, preview, player.root.position)
     renderer.render(scene, camera)
   }
   requestAnimationFrame(frame)

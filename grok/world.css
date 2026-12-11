@@ -770,3 +770,44 @@ kbd {
     margin-right: 30px;
   }
 }
+
+#focus {
+  max-width: 100%;
+}
+#forecast {
+  padding: 2px 9px 5px;
+  color: #ffd6a7;
+  font: 17px Garamond;
+}
+#forecast.charged {
+  background: linear-gradient(90deg, transparent, #8b251ccc, transparent);
+  color: #ffdfc9;
+}
+#forecast.guarded,
+#action button.raised {
+  color: #aaedff;
+  border-color: #7adbe9;
+}
+#forecast.finish {
+  color: #ffda80;
+}
+#action button[data-amount]::after {
+  content: attr(data-amount);
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  padding: 1px 5px;
+  font: 15px Garamond;
+  color: #fff4d7;
+  text-shadow: 0 1px 3px #000;
+  background: #080a0fce;
+}
+@media (max-width: 450px) {
+  #target {
+    padding: 0 5px;
+    font-size: 13px;
+  }
+  #forecast {
+    font-size: 15px;
+  }
+}

@@ -1,0 +1,47 @@
+import { MathUtils } from 'three'
+
+export const fieldOfView = 45
+const tangent = Math.tan(MathUtils.degToRad(fieldOfView / 2))
+
+// In camera space a point at depth d fits when
+//   bottom * (distance + d) <= y - lift <= top * (distance + d).
+// Intersect those intervals for both silhouettes. Move back only when there
+// is no translation that can fit the current zoom, then recenter minimally.
+export function combatView({ player, foe, crown, yaw, pitch, zoom, width, height, bar }) {
+  const free = { distance: zoom, pan: 0, lift: 0 }
+  if (!foe || !width || !height) return free
+  const dx = foe.x - player.x,
+    dz = foe.z - player.z
+  const forward = -dx * Math.sin(yaw) - dz * Math.cos(yaw)
+  const side = dx * Math.cos(yaw) - dz * Math.sin(yaw)
+  const range = Math.hypot(dx, dz)
+  if (range > 21 || forward < 0.56 * range) return free
+
+  const top = tangent * (1 - (2 * (width <= 900 ? 158 : 98)) / height)
+  const bottom = tangent * (2 * Math.min(0.46, (bar + height * 0.04 + 9) / height) - 1)
+  const edge = tangent * (width / height) * 0.88
+  const sin = Math.sin(pitch),
+    cos = Math.cos(pitch)
+  let high = -Infinity,
+    low = Infinity,
+    right = -Infinity,
+    left = Infinity
+  function project(x, y, z, radius) {
+    const depth = z * cos - y * sin
+    const up = y * cos + z * sin
+    high = Math.max(high, up - top * depth)
+    low = Math.min(low, up - bottom * depth)
+    right = Math.max(right, x + radius - edge * depth)
+    left = Math.min(left, x - radius + edge * depth)
+  }
+  // The cape trails the boots and projects below them from a steep orbit.
+  project(0, -1.07, -0.8, 0.7)
+  project(0, 1.43, 0, 0.7)
+  const base = foe.y - player.y - 1.07
+  project(side, base, forward, 1.25)
+  project(side, base + crown, forward, 1.25)
+  const distance = Math.max(zoom, (high - low) / (top - bottom), (right - left) / (2 * edge))
+  const lift = MathUtils.clamp(0, high - top * distance, low - bottom * distance)
+  const pan = MathUtils.clamp(0, right - edge * distance, left + edge * distance)
+  return { distance, lift, pan }
+}

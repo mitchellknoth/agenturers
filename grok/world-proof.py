@@ -94,11 +94,30 @@ with sync_playwright() as pw:
     player.locator('.hunt').first.tap()
     expect(player.locator('#target')).to_contain_text("Ivory Castellan", timeout=30000)
     expect(player.locator('#stop')).to_be_hidden()
-    for _ in range(10):
+    # The Warden entered with Guard raised. The first counter consumes it.
+    forecast = player.locator('#forecast')
+    expect(forecast).to_contain_text('Guarded')
+    expect(player.locator('[data-act=strike]')).to_have_attribute('data-amount', '12')
+    def tap_move(action):
         with player.expect_response('**/world/act') as event:
-            player.locator('[data-act=strike]').tap()
+            player.locator(f'[data-act={action}]').tap()
+        assert event.value.ok
         state = event.value.json()
-        assert event.value.ok and state["self"]["id"] == progress["id"]
+        assert state['self']['id'] == progress['id']
+        return state
+    tap_move('strike')
+    second = tap_move('strike')
+    expect(forecast).to_have_text('Charged · Crownfall · −16 HP')
+    expect(player.locator('[data-act=guard]')).to_have_attribute('data-amount', 'Block 12')
+    tap_move('guard')
+    expect(forecast).to_have_text('Charged · Crownfall · −4 HP · Guarded')
+    third = tap_move('strike')
+    assert second['self']['hp'] - third['self']['hp'] == 4
+    expect(forecast).not_to_contain_text('Charged')
+    for remaining_hit in range(7):
+        if remaining_hit == 3:
+            expect(forecast).to_have_text('Finishing strike · No counter')
+        state = tap_move('strike')
         if state["hunts"][0]["earned"]:
             break
     assert state["self"]["xp"] == 100 and state["hunts"][0]["earned"]
