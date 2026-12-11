@@ -1,0 +1,14 @@
+{
+  "name": "agenturers-grok",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/mcp"],
+    "not_found_handling": "none"
+  }
+}
