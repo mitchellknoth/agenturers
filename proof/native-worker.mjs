@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { unstable_dev } from 'wrangler'
 
-export async function startNativeWorker(t, script) {
+export async function startNativeWorker(t, script, config='match-server/wrangler.jsonc') {
   const state = await mkdtemp(join(tmpdir(), 'agenturers-workerd-'))
   let worker
   t.after(async () => {
@@ -12,7 +12,7 @@ export async function startNativeWorker(t, script) {
   })
   async function start() {
     worker = await unstable_dev(script, {
-      config:'match-server/wrangler.jsonc', local:true, persistTo:state, logLevel:'error',
+      config, local:true, persistTo:state, logLevel:'error',
       experimental:{disableExperimentalWarning:true, disableDevRegistry:true, watch:false}
     })
   }
