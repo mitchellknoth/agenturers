@@ -21,6 +21,7 @@ let roster = pilots,
   lastEvent = 0,
   ready = 0
 let timer,
+  recoveryTimer,
   pending,
   tracked,
   keys = new Set(),
@@ -231,6 +232,14 @@ function showForecast(enemy) {
   }
 }
 function update(s) {
+  // An inspection may resume partway through a cooldown. A local re-render
+  // of the same snapshot (e.g. selecting a hunt) must not restart it.
+  if (!watch && s !== snapshot) {
+    clearTimeout(recoveryTimer)
+    const remaining = s.tactics?.cooldownMs ?? 0
+    ready = remaining > 0 ? performance.now() + remaining + 25 : 0
+    if (remaining > 0) recoveryTimer = setTimeout(controls, remaining + 40)
+  }
   const before = snapshot?.self
   const previousHunts = snapshot?.hunts
   const { self, players, enemies: foes, events } = s
@@ -416,6 +425,8 @@ async function enter() {
 $('join').onclick = enter
 $('exit').onclick = () => {
   clearTimeout(timer)
+  clearTimeout(recoveryTimer)
+  ready = 0
   generation++
   cancelTravel()
   keys.clear()
@@ -467,8 +478,6 @@ async function act(action, params = {}) {
   try {
     const s = await request('act', { action, rev: snapshot.self.rev, ...params })
     if (g !== generation) return
-    ready = performance.now() + (s.self.hp ? 325 : 3000)
-    setTimeout(controls, s.self.hp ? 340 : 3010)
     update(s)
     poll()
   } catch (err) {

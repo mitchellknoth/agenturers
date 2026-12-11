@@ -199,6 +199,28 @@ with sync_playwright() as pw:
     spectator.locator('#sigils').click()
     expect(spectator.locator('#seals button:enabled')).to_have_count(0)
     expect(spectator.locator('#attune')).to_be_hidden()
+    # Replay the actual acknowledgement as a fresh inspection during its
+    # cooldown. Select on the first rendered frame so timing cannot hide a race.
+    saved = event.value.json()
+    assert saved['tactics']['cooldownMs'] > 0 and not saved['tactics']['legalActions']
+    player.route('**/world/look', lambda route: route.fulfill(json=saved), times=1)
+    player.reload()
+    player.locator('#next').tap()
+    assert player.evaluate('''() => new Promise(resolve => {
+        const game = document.getElementById('game')
+        const observer = new MutationObserver(() => {
+            if (game.hidden) return
+            observer.disconnect()
+            document.getElementById('sigils').click()
+            document.querySelector('#seals [data-sigil=stone]').click()
+            resolve(document.getElementById('attune').disabled)
+        })
+        observer.observe(game, {attributes:true})
+        document.getElementById('join').click()
+    })''')
+    expect(player.locator('#attune')).to_be_enabled(timeout=1600)
+    expect(player.locator('#sigilName')).to_have_text('Ember')
+    player.keyboard.press('Escape')
     player.reload()
     player.locator('#next').tap()
     player.locator('#join').tap()
