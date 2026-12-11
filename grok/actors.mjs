@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { buildModel, kinds, runeColor } from './actors/models.mjs'
+import { guardianFor } from './actors/guardians.mjs'
 import { pilotFor } from './actors/pilots.mjs'
 import { technique, timing } from './actors/combat.mjs'
 import { buildEffects } from './actors/effects.mjs'
@@ -12,15 +13,22 @@ const kneeOffset = Math.atan2(0.015, 0.45)
 const shin = 0.438
 
 // Feet at local zero, forward +Z. Only the caller moves/turns root.
-export function createActor(kind, alias) {
+export function createActor(kind, alias, id) {
   if (!kinds.includes(kind)) throw new RangeError('Unknown actor kind')
-  const pilot = pilotFor(kind, alias)
-  const key = pilot ?? kind
+  const guardian = guardianFor(kind, id)
+  const design = guardian ?? pilotFor(kind, alias)
+  const key = design ?? kind
   let entry = library.get(key)
   if (!entry) {
-    const template = buildModel(kind, pilot)
-    buildEffects(template, pilot?.palette[4] ?? runeColor(kind))
-    entry = { template, users: 0 }
+    const template = buildModel(kind, design)
+    // Measure before adding combat FX. Include the floating idle offset and
+    // room for the moving headdress above the standing silhouette.
+    const idleClearance = guardian?.idleClearance ?? (kind === 'wraith' ? 0.25 : 0.16)
+    const height = guardian
+      ? Math.ceil((new T.Box3().setFromObject(template, true).max.y + idleClearance) * 10) / 10
+      : undefined
+    buildEffects(template, design?.palette[4] ?? runeColor(kind))
+    entry = { template, height, users: 0 }
     library.set(key, entry)
   }
   entry.users++
@@ -72,6 +80,7 @@ export function createActor(kind, alias) {
   function update(dt, moving = false, distance) {
     if (disposed || death >= 0.82 || !Number.isFinite(dt) || dt < 0) return
     age += dt
+    if (guardian && death < 0) guardian.animate(bone.guardianMotif, age, bone.guardianMirror)
     moveTime = Math.max(0, moveTime - dt)
     stride = T.MathUtils.damp(stride, (moving || moveTime > 0) && death < 0 ? 1 : 0, 9, dt)
     const sprint = distance > 0 && dt > 0 ? T.MathUtils.smoothstep(distance / dt, 3.25, 12) : 0
@@ -242,5 +251,5 @@ export function createActor(kind, alias) {
     }
   }
   update(0)
-  return { root, update, play, dispose }
+  return guardian ? { root, height: entry.height, update, play, dispose } : { root, update, play, dispose }
 }
