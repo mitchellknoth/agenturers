@@ -1,0 +1,95 @@
+// Bake ornaments into their rigid bone. Every copy of a kind reuses these buffers.
+import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+
+export function joint(parent, name, x = 0, y = 0, z = 0) {
+  const group = new T.Group()
+  group.name = name
+  group.position.set(x, y, z)
+  parent.add(group)
+  return group
+}
+
+export function forge() {
+  const parts = new Map()
+  const materials = {
+    armor: new T.MeshPhongMaterial({
+      vertexColors: true,
+      specular: 0x777d89,
+      shininess: 42,
+      flatShading: true,
+      side: T.DoubleSide,
+    }),
+    light: new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
+  }
+  const matrix = new T.Matrix4()
+  function add(parent, geometry, color, pos, size, orientation, lit = false) {
+    const quat = orientation?.isQuaternion
+      ? orientation
+      : new T.Quaternion().setFromEuler(new T.Euler(...(orientation || [0, 0, 0])))
+    matrix.compose(new T.Vector3(...pos), quat, new T.Vector3(...size))
+    geometry.applyMatrix4(matrix)
+    const surface = geometry.index ? geometry.toNonIndexed() : geometry
+    surface.deleteAttribute('uv')
+    surface.computeVertexNormals()
+    const rgb = new T.Color(color)
+    const colors = new Float32Array(surface.attributes.position.count * 3)
+    for (let i = 0; i < colors.length; i += 3) rgb.toArray(colors, i)
+    surface.setAttribute('color', new T.BufferAttribute(colors, 3))
+    if (!parts.has(parent)) parts.set(parent, { armor: [], light: [] })
+    parts.get(parent)[lit ? 'light' : 'armor'].push(surface)
+  }
+  const gem = (p, c, pos, size, rotation, lit) =>
+    add(p, new T.SphereGeometry(1, 8, 5), c, pos, size, rotation, lit)
+  function rod(p, c, start, end, r0, r1 = r0, lit = false, sides = 6) {
+    const dir = new T.Vector3(...end).sub(new T.Vector3(...start))
+    const middle = new T.Vector3(...start).addScaledVector(dir, 0.5)
+    const quat = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), dir.clone().normalize())
+    add(p, new T.CylinderGeometry(r1, r0, dir.length(), sides), c, middle.toArray(), [1, 1, 1], quat, lit)
+  }
+  function ring(p, c, pos, radius, tube, rotation, lit = false, arc = Math.PI * 2) {
+    add(p, new T.TorusGeometry(radius, tube, 4, 32, arc), c, pos, [1, 1, 1], rotation, lit)
+  }
+  // A ridged plate with a beveled perimeter, defined in the frontal plane.
+  function plate(p, c, outline, depth, ridge, lit = false) {
+    const xyz = []
+    const center = outline.reduce(
+      (v, [x, y]) => [v[0] + x / outline.length, v[1] + y / outline.length],
+      [0, 0],
+    )
+    for (let i = 0; i < outline.length; i++) {
+      const a = outline[i],
+        b = outline[(i + 1) % outline.length]
+      xyz.push(...a, depth, ...b, depth, ...center, depth + ridge)
+    }
+    const geo = new T.BufferGeometry()
+    geo.setAttribute('position', new T.Float32BufferAttribute(xyz, 3))
+    add(p, geo, c, [0, 0, 0], [1, 1, 1], null, lit)
+  }
+  function finish() {
+    // Accessories are authored in convenient local frames, then flattened into their bone.
+    for (const [frame, batches] of [...parts]) {
+      if (frame.name && frame.name !== 'sword' && !frame.name.startsWith('grip')) continue
+      const transform = new T.Matrix4()
+      let bone = frame
+      while (!bone.name || bone.name === 'sword' || bone.name.startsWith('grip')) {
+        bone.updateMatrix()
+        transform.premultiply(bone.matrix)
+        bone = bone.parent
+      }
+      if (!parts.has(bone)) parts.set(bone, { armor: [], light: [] })
+      for (const surface of ['armor', 'light'])
+        for (const geometry of batches[surface]) {
+          geometry.applyMatrix4(transform)
+          parts.get(bone)[surface].push(geometry)
+        }
+      parts.delete(frame)
+    }
+    for (const [bone, batches] of parts)
+      for (const [surface, geometries] of Object.entries(batches)) {
+        if (!geometries.length) continue
+        bone.add(new T.Mesh(mergeGeometries(geometries), materials[surface]))
+      }
+  }
+  return { gem, rod, ring, plate, finish }
+}
