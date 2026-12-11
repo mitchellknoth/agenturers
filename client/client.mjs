@@ -2,7 +2,7 @@ import {readGuestMatch, saveGuestMatch} from './guest-match.mjs'
 import {combatApproval, combatFields} from './portable/combat-v1.mjs'
 import {previewTemplate} from './portable/index.mjs'
 import {showDownloads, clearDownloads} from './downloads.mjs'
-import {meters, renderParty} from './board.mjs'
+import {meters, renderParty, showTurnResult} from './board.mjs'
 renderParty(document.getElementById('cards'))
 const $ = id => document.getElementById(id)
 const actions = ['mark','guard','strike','end']
@@ -143,7 +143,7 @@ function paint(){
   $('cards').hidden=$('end').hidden=!s||terminal
   $('retry').hidden=!ref.pending
   $('meters').textContent=s?meters(s):''
-  $('result').textContent=s?(terminal?(s.boss===0?'Victory. ':'Defeat. '):'')+s.message:''
+  showTurnResult($('result'), s)
   for(const a of actions)$(a).disabled=busy||!synced||!!ref.pending||!s||terminal||(a!=='end'&&(s.used.includes(a)||s.used.length>=2||a==='mark'&&s.mark>0))
   for(const id of ['guest','start','refresh','retry'])$(id).disabled=busy
   if(ref.pending)$('start').disabled=true

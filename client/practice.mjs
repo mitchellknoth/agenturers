@@ -1,5 +1,5 @@
 import {apply, startFight} from './hollow-v1/fight.mjs'
-import {meters, renderParty} from './board.mjs'
+import {meters, renderParty, showTurnResult} from './board.mjs'
 
 const byId = id => document.getElementById(id)
 const copies = new Map()
@@ -21,7 +21,7 @@ export function selectPracticeCard(card) {
 function paint() {
   const terminal = fight.hp === 0 || fight.boss === 0
   byId('meters').textContent = meters(fight)
-  byId('result').textContent = (terminal ? (fight.hp ? 'Victory. ' : 'Defeat. ') : '') + fight.message
+  showTurnResult(byId('result'), fight)
   byId('end').hidden = terminal
   for (const button of byId('cards').children) {
     button.disabled = terminal || fight.used.includes(button.id) || fight.used.length >= 2 ||

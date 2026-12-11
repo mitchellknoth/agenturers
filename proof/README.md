@@ -59,3 +59,15 @@ command, finishes the match, and downloads the launched revision. One guest
 chooses to retain the recipe in the match tab and then forgets it. The other
 exports from the original review tab. The proof checks request bodies,
 URLs, console text, and the XP of each owned copy.
+
+## Desktop keyboard and reduced motion
+
+Run `QUEST_URL=http://127.0.0.1:8788 python client/tests/keyboard_journey.py`
+against the packaged staging Worker (or set the hosted origin). Install Python
+Playwright and Chromium first. The proof uses desktop Chromium in both motion
+modes. It traverses controls with Tab and activates them from the keyboard
+through private practice, a guest match, reconnect, receipt retry and download.
+It reads the Chromium accessibility tree for the turn announcement and watches
+for animation and transition events under reduced motion. Spoken output with
+assistive technology, physical mobile devices and the profiled performance
+budgets require separate observations.
