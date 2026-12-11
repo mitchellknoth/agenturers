@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
 import { startNativeWorker } from './native-worker.mjs'
 
 test('staging serves the C1 client module graph and authenticated match API on one origin', async t => {
@@ -62,4 +63,96 @@ test('staging serves the C1 client module graph and authenticated match API on o
   assert.ok(namespaces.includes('agenturers-c1-staging-MatchRoom'))
   assert.ok(namespaces.includes('agenturers-c1-staging-Passport'))
   assert.ok(!namespaces.some(name => name.startsWith('agenturers-match-local-')))
+})
+
+async function betaFixture(t, vars={}, limits={}) {
+  const dir = await mkdtemp(join(tmpdir(),'beta-policy-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  const config = JSON.parse(await readFile('staging/wrangler.jsonc','utf8'))
+  delete config.build
+  delete config.assets
+  config.main = resolve('staging',config.main)
+  Object.assign(config.vars,vars)
+  const setLimits = limits => {
+    for (const binding of config.ratelimits) {
+      if (Object.hasOwn(limits,binding.name)) binding.simple.limit = limits[binding.name]
+    }
+  }
+  setLimits(limits)
+  const file = join(dir,'wrangler.json')
+  const save = () => writeFile(file,JSON.stringify(config))
+  await save()
+  const worker = await startNativeWorker(t,undefined,file)
+  return {worker,async configure(vars,limits={}) {
+    setLimits(limits)
+    Object.assign(config.vars,vars)
+    await save()
+    await worker.restart()
+  }}
+}
+
+test('guest admission closes without stranding an accepted move', async t => {
+  const {worker,configure} = await betaFixture(t,{GUEST_ADMISSION_CAP:'1'})
+  const attempts = await Promise.all([worker.request('/guest','POST'),worker.request('/guest','POST')])
+  assert.deepEqual(attempts.map(r=>r.status).sort(),[201,503])
+  const cookie = attempts.find(r=>r.status===201).headers.get('set-cookie').split(';')[0]
+  const approved = await worker.request('/cards','POST',{
+    revision:'a'.repeat(64),primaryClass:'Defense',rulesVersion:'hollow-card-v1'
+  },cookie)
+  const {copyId,combatRevision} = await approved.json()
+  const {matchId} = await (await worker.request('/matches','POST',{copyId,combatRevision},cookie)).json()
+  const path = '/matches/'+matchId
+  const cmd = {commandId:'first',expectedSeq:0,action:'guard'}
+  const accepted = await (await worker.request(path+'/commands','POST',cmd,cookie)).json()
+  assert.equal(accepted.status,200)
+  await configure({GUEST_ADMISSION_CAP:'2',GUEST_ADMISSIONS:'paused'})
+  assert.equal((await worker.request('/guest','POST')).status,503)
+  const resumed = await (await worker.request(path,'GET',undefined,cookie)).json()
+  assert.equal(resumed.seq,1)
+  assert.equal(resumed.card.copyId,copyId)
+  assert.equal(resumed.card.combatRevision,combatRevision)
+  assert.deepEqual(await (await worker.request(path+'/commands','POST',cmd,cookie)).json(),accepted)
+  await configure({GUEST_ADMISSIONS:'open'})
+  assert.equal((await worker.request('/guest','POST')).status,201)
+  assert.equal((await worker.request('/guest','POST')).status,503)
+})
+
+test('beta throttles signup, creation and each authenticated guest independently', async t => {
+  const {worker,configure} = await betaFixture(t,{}, {SIGNUP_RATE:2,MATCH_CREATE_RATE:1,PLAYER_RATE:4})
+  const signup = () => worker.request('/guest','POST')
+  const cookies = []
+  for (let i=0;i<2;i++) {
+    const guest = await signup()
+    assert.equal(guest.status,201)
+    cookies.push(guest.headers.get('set-cookie').split(';')[0])
+  }
+  const rejected = await signup()
+  assert.equal(rejected.status,429)
+  assert.equal(rejected.headers.get('retry-after'),'60')
+  const [a,b] = cookies
+  const create = cookie => worker.request('/matches','POST',undefined,cookie)
+  const match = await create(a)
+  assert.equal(match.status,200)
+  const {matchId} = await match.json()
+  assert.equal((await create(a)).status,429)
+  assert.equal((await create(b)).status,200)
+  const path = '/matches/'+matchId
+  assert.equal((await worker.request(path,'GET',undefined,b)).status,403)
+  assert.equal((await worker.request(path,'GET',undefined,a)).status,200)
+  assert.equal((await worker.request('/passport','GET',undefined,a)).status,200)
+  const cmd = {commandId:'limited',expectedSeq:0,action:'guard'}
+  assert.equal((await worker.request(path+'/commands','POST',cmd,a)).status,429)
+  assert.equal((await worker.request('/passport','GET',undefined,b)).status,200)
+  await configure({},{PLAYER_RATE:10})
+  const resumed = await worker.request(path,'GET',undefined,a)
+  assert.equal(resumed.status,200)
+  assert.equal((await resumed.json()).seq,0)
+})
+
+test('source limit applies before authentication and session allocation', async t => {
+  const {worker} = await betaFixture(t,{}, {SOURCE_RATE:1})
+  assert.equal((await worker.request('/passport')).status,401)
+  const rejected = await worker.request('/guest','POST')
+  assert.equal(rejected.status,429)
+  assert.equal(rejected.headers.get('set-cookie'),null)
 })

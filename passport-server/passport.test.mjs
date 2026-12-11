@@ -90,3 +90,19 @@ test('plain seal and bounded closed requests', t => {
   assert.equal(store.progress().badges[0].featuredCopyId,null)
   assert.equal(store.progress().copies[0].xp,0)
 })
+
+test('beta expiry is absolute and only the real credential can start legacy grace', t => {
+  const {db,store} = open()
+  t.after(()=>db.close())
+  const digest = 'a'.repeat(64)
+  const progress = store.initialize(digest,['starter'],120)
+  assert.deepEqual(store.authenticate(digest,119,30),progress)
+  assert.equal(store.authenticate(digest,120,30),null)
+  assert.equal(store.authenticate(digest,121,30),null)
+  db.exec('DELETE FROM guest_session') // storage shape before beta session control
+  assert.equal(store.authenticate('b'.repeat(64),200,30),null)
+  assert.deepEqual(db.prepare('SELECT * FROM guest_session').all(),[])
+  assert.deepEqual(store.authenticate(digest,210,30),progress)
+  assert.deepEqual(store.authenticate(digest,239,30),progress)
+  assert.equal(store.authenticate(digest,240,30),null)
+})
