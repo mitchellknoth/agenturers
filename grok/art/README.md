@@ -2,6 +2,16 @@
 
 Choose **Inspect** on the roster. **Face**, **Outfit** and **Full** frame the leader. **Party** brings in the current selection of one to four adventurers. Drag or use the arrow keys to turn them, press **Home** for the front and **Escape** to return. In a standalone browser the camera button saves a PNG of the scene without the interface or local bot labels. The inspector uses the same rigs as travel and combat.
 
+## Fitting the costumes
+
+[Original and revised](../proof/fastenings/compareCostume.jpg) · [Full length](../proof/fastenings/compareFull.jpg) · [All thirteen](../proof/fastenings/pose.jpg) · [Party](../proof/fastenings/party.jpg) · [Turn](../proof/fastenings/party-turn.jpg) · [Phone](../proof/fastenings/party-390.jpg)
+
+The studio comparisons use the same poses, lights and viewing angle. The upper row uses the jacket meshes before the fitting. The lower row and the game captures use `a981803`. All models are the game rigs, including the articulated wrists and clothing.
+
+The coat swatches use a common diamond motif. A mask lets the principal clasp change with the pilot. [Fastenings](../actors/fastenings.mjs) projects trim onto the original jacket triangles once, before the renderer shares each model. Use the same neckline for the binding and fabric opening. At the shoulder, narrow the binding as it meets the collar. If a fitting leaves the garment, correct its pattern. A ray test checks the sampled height independently against every jacket.
+
+The sleeves taper into the roll. Its lining, tab and button move with the forearm. The two hip pockets have different shapes, materials and closures. Check their folded sides in a turned view, the gloved fingertips at rest, and the bent elbow during a counter. The new geometry uses existing textures.
+
 ## The broken observatory
 
 [Road encounter](../proof/observatory/wraith.jpg) · [Ivory Castellan](../proof/observatory/castellan.jpg) · [Rook on phone](../proof/observatory/rook.jpg) · [Charged turn](../proof/observatory/charged.jpg) · [Fallback sky](../proof/observatory/fallback.jpg)
