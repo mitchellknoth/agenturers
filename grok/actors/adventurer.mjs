@@ -1,3 +1,4 @@
+import { bakeContact } from './contact-print.mjs'
 import * as T from 'three'
 import { bakeFringe } from './face-paint.mjs'
 import { forge, joint } from './forge.mjs'
@@ -409,6 +410,8 @@ export function buildAdventurer(kind, design, alias, palette, equip) {
   })
   const attachWaist = waist(chest, style, w)
   w.finish()
+  // Only chest fittings are batched now. The belt moves with the hips.
+  bakeContact(chest, 'jacket', 'relief', { originY: 0.225, minZ: 0.021, soften: true })
   attachWaist()
   weightCostume(chest, slim)
   bakeFringe(head)

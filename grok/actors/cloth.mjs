@@ -42,6 +42,7 @@ export function loadVestments([coats, mantles, sleeves, hems], ready) {
 export function weave(print, tile, dye, skin = dye) {
   return new T.ShaderMaterial({
     fog: true,
+    defines: print === 'front' ? { JACKET: 1 } : {},
     lights: true,
     side: T.DoubleSide,
     uniforms: {
@@ -49,7 +50,7 @@ export function weave(print, tile, dye, skin = dye) {
       ...T.UniformsUtils.clone(T.UniformsLib.lights),
       ...prints[print],
       cell: { value: new T.Vector2(tile % 4, Math.floor(tile / 4)) },
-      bodice: { value: print === 'front' },
+      ...(print === 'front' && { relief: { value: null } }),
       silk: { value: new T.Color(dye) },
       skin: { value: new T.Color(skin) },
     },
@@ -102,7 +103,9 @@ export function weave(print, tile, dye, skin = dye) {
       uniform bool painted;
       uniform vec3 silk;
       uniform vec3 skin;
-      uniform bool bodice;
+      #ifdef JACKET
+        uniform sampler2D relief;
+      #endif
       uniform vec2 cell;
       varying float fill;
       varying float bare;
@@ -126,7 +129,7 @@ export function weave(print, tile, dye, skin = dye) {
         float metal=smoothstep(.08,.21,base.r-base.b)*smoothstep(.16,.48,base.g);
         vec3 coat=textileResponse(base,n,v,direct,facing,metal*.25)*(1.02-.16*cloth.y);
         vec3 warmth=skinResponse(skin,direct,facing);
-        if(bodice){
+        #ifdef JACKET
           // A soft clavicle highlight and a narrow shadow under the
           // neckline. Work in torso space so the accents turn with it.
           float x=abs(local.x);
@@ -137,7 +140,14 @@ export function weave(print, tile, dye, skin = dye) {
           warmth*=1.+influence*(.12*edgeLight-.16*hollow);
           float shade=smoothstep(.49,.634,local.y)*(1.-smoothstep(.036,.11,x));
           warmth*=mix(vec3(1.),vec3(.74,.552,.546),shade);
-        }
+          // Fixed clasps sit on this joint. Offset their projected shade
+          // slightly to the right and down across the fitted cloth.
+          vec2 printUV=(local.xy+vec2(.198,-.221))/.4;
+          float occlusion=texture2D(relief,printUV).r*smoothstep(.025,.067,local.z)
+            *smoothstep(.228,.28,local.y)*(1.-smoothstep(.56,.606,local.y));
+          coat*=mix(vec3(1.),vec3(.57,.55,.66),occlusion);
+          warmth*=mix(vec3(1.),vec3(.78,.56,.55),occlusion);
+        #endif
         coat=mix(coat,warmth,smoothstep(.27,.69,bare));
         gl_FragColor=vec4(coat*actorTint,1.);
         #include <tonemapping_fragment>
