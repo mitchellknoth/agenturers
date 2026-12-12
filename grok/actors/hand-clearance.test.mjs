@@ -14,20 +14,24 @@ function clearance(actor, side) {
     .sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count)[0]
   thigh.geometry.computeBoundingBox()
   const box = thigh.geometry.boundingBox
-  const points = []
-  const sampled = new Set()
-  for (const mesh of hand.children.filter((n) => n.isMesh)) {
-    const attr = mesh.geometry.attributes.position
-    for (let i = 0; i < attr.count; i++) {
-      const point = new Vector3().fromBufferAttribute(attr, i).applyMatrix4(mesh.matrix)
-      if (point.y > -0.25) continue
-      const key = point.toArray().join()
-      if (sampled.has(key)) continue
-      sampled.add(key)
-      points.push(point)
+  const wrist = hand.getObjectByName('wrist' + side)
+  const samples = [hand, wrist].map((joint) => {
+    const points = []
+    const sampled = new Set()
+    for (const mesh of joint.children.filter((n) => n.isMesh)) {
+      const attr = mesh.geometry.attributes.position
+      for (let i = 0; i < attr.count; i++) {
+        const point = mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrix)
+        if (point.y > -0.25) continue
+        const key = point.toArray().join()
+        if (sampled.has(key)) continue
+        sampled.add(key)
+        points.push(point)
+      }
     }
-  }
-  assert.ok(points.length > 100, 'included the glove beyond the bracer')
+    return { joint, points }
+  })
+  assert.ok(samples[1].points.length > 100, 'included the glove beyond the bracer')
   const ray = new Raycaster(),
     local = new Vector3(),
     relative = new Matrix4()
@@ -48,9 +52,12 @@ function clearance(actor, side) {
   // reports a collision at the actual location of the fingers.
   assert.ok(inside(new Vector3(0, -0.11, 0)), 'mid-thigh intercept')
   return () => {
-    relative.copy(thigh.matrixWorld).invert().multiply(hand.matrixWorld)
-    for (const point of points) {
-      if (inside(local.copy(point).applyMatrix4(relative))) return point
+    for (const { joint, points } of samples) {
+      if (!points.length) continue
+      relative.copy(thigh.matrixWorld).invert().multiply(joint.matrixWorld)
+      for (const point of points) {
+        if (inside(local.copy(point).applyMatrix4(relative))) return point
+      }
     }
   }
 }
@@ -60,8 +67,6 @@ test('fingers and cuffs clear the thighs in the roster, at rest and through the 
   for (const { name, role } of pilots) {
     const actor = createActor(role, name)
     try {
-      actor.root.updateMatrixWorld(true)
-      const probes = [-1, 1].map((side) => clearance(actor, side))
       for (const [phase, speed] of [
         ['roster', 0],
         ['road', 0],
@@ -69,6 +74,10 @@ test('fingers and cuffs clear the thighs in the roster, at rest and through the 
         ['sprint', 16],
       ]) {
         actor.update(3)
+        if (phase === 'roster') actor.poseForRoster()
+        actor.root.updateMatrixWorld(true)
+        // Cache the actual pose after switching the glove morph for this phase.
+        const probes = [-1, 1].map((side) => clearance(actor, side))
         for (let frame = 0; frame < 120; frame++) {
           actor.update(1 / 60, speed > 0, speed / 60)
           if (phase === 'roster') actor.poseForRoster()

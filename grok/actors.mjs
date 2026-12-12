@@ -6,6 +6,7 @@ import { pilotFor } from './actors/pilots.mjs'
 import { actStrike, reactToHit } from './actors/acting.mjs'
 import { technique, timing } from './actors/combat.mjs'
 import { animateSigil, buildSigil, isSigil } from './actors/sigils.mjs'
+import { carryProps } from './actors/hand-poses.mjs'
 import { secondaryMotion } from './actors/drape.mjs'
 import { buildEffects } from './actors/effects.mjs'
 
@@ -54,6 +55,15 @@ export function createActor(kind, alias, id) {
   }
   const arms = [bone['arm-1'], bone.arm1],
     hands = [bone['hand-1'], bone.hand1]
+  const wrists = [bone['wrist-1'], bone.wrist1]
+  const gloves = wrists.map((wrist) =>
+    wrist?.children.find((mesh) => mesh.morphTargetDictionary?.closed !== undefined),
+  )
+  function closeHands(value) {
+    for (const glove of gloves)
+      if (glove) glove.morphTargetInfluences[glove.morphTargetDictionary.closed] = value
+  }
+  closeHands(1)
   const hips = [bone['hip-1'], bone.hip1],
     knees = [bone['knee-1'], bone.knee1]
   const floating = kind === 'wraith'
@@ -116,6 +126,7 @@ export function createActor(kind, alias, id) {
   function update(dt, moving = false, distance) {
     if (disposed || death >= 0.82 || !Number.isFinite(dt) || dt < 0) return
     if (posedForRoster) {
+      closeHands(1)
       for (let i = 0; i < 2; i++) {
         hips[i].rotation.set(0, 0, 0, 'XYZ')
         bone['ankle' + (i ? 1 : -1)].rotation.set(0, 0, 0)
@@ -354,6 +365,7 @@ export function createActor(kind, alias, id) {
         arms[i].rotation.x += (0.35 - 0.11 * forward) * drive
         hands[i].rotation.x -= (0.89 + 0.13 * forward) * drive
       }
+      carryProps(wrists, kind, pilot, gloves[0], free, drive, step)
       head.rotation.x -= 0.102 * drive
       const breath = Math.sin(age * 1.8)
       const sway = Math.sin(age * 1.28 + 0.7)
@@ -430,6 +442,8 @@ export function createActor(kind, alias, id) {
   // are discarded when entering the world, so field grips remain equipped.
   const pilot = design && canEquip ? alias.trim().toLowerCase() : 'marshal'
   function poseForRoster() {
+    closeHands(0)
+    for (const wrist of wrists) wrist?.rotation.set(0, 0, 0)
     rosterPose(bone, pilot, root.rotation.y, age)
     posedForRoster = true
   }
