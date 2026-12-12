@@ -4,6 +4,21 @@ Start a local game and choose **Inspect** on the roster. Rotate with a drag or t
 
 [Compare the faces](../proof/pilot-expression/compare.jpg) · [Check the turn](../proof/pilot-expression/angle.jpg) · [Watch the blink](../proof/pilot-expression/blink.jpg) · [Check the lineup](../proof/pilot-expression/roster.jpg) · [Review a strike](../actors/proof/class-acting/strikes.mp4)
 
+## Field attire
+
+The [concept sheet](../proof/wayfarer/concept.webp) is an original illustration. The four figures from left to right are Ironwright, Marshal, Pathfinder and Runekeeper. The comparison sheets use the game’s models in a WebGL studio under the same light and camera, with equipment hidden. The top row uses the release 18 actor code. Each revision uses its own roster pose. The remaining screenshots come from local play with the built page at `020c305` and reduced motion enabled.
+
+[Costumes](../proof/wayfarer/compareCostume.jpg) · [Full figures](../proof/wayfarer/compareFull.jpg) · [Three angles](../proof/wayfarer/full.jpg) · [All thirteen](../proof/wayfarer/pose.jpg)
+
+[Roster](../proof/wayfarer/roster.jpg) · [Field at 1280 × 720](../proof/wayfarer/leader.jpg) · [Field at 390 × 844](../proof/wayfarer/phone-leader.jpg) · [Landscape battle](../proof/wayfarer/encounter-landscape.jpg)
+
+The four WebP sheets in this directory contain the outfit prints. [Cloth](../actors/cloth.mjs) loads the sheets, samples the correct cell and joins pieces before applying bends. [Vestments](../actors/vestments.mjs) defines the patterns. [Livery](../actors/livery.mjs) adds the lining, coat tails, belt pouches and ties.
+
+- **Marshal** has a raised ivory lapel. Its pin and lining follow the projection of the print onto the chest. Check the fold from the side and the two different coat lengths from the rear.
+- **Ironwright** wears a cropped jacket and gathered trousers. The shoulder plate moves with the upper arm. The rolled cuff follows the forearm.
+- **Pathfinder** has a folded shoulder on the sleeved side and a bare arm on the other. Check the shoulder opening against the band and the citron tie as the trailing leg lifts.
+- **Runekeeper** wears two overlapping sash tails. Attach both to the skirt before baking its two spring and two knee bends. Check the long front locks against the moving fabric during a sprint.
+
 ## From brief to playable character
 
 1. **Write a brief for the original pilot.** Pick a job, a characteristic posture and one shape that reads from the back. Pathfinder has a high side ponytail. Runekeeper has two long straight falls. Make a silhouette with the handheld props stowed. Check it at the size of a companion on the road. [Riot's clarity guide](https://www.leagueoflegends.com/en-us/news/dev/clarity-in-league/) explains the role of a distinct outline and animation.
