@@ -21,7 +21,14 @@ import {
   travelPitch,
 } from './framing.mjs'
 import { companyStride, exchangeReady } from './travel.mjs'
-import { blocksSightline, portraitLens, roadLens, followYaw, heading } from './lenses.mjs'
+import {
+  blocksSightline,
+  partyPortrait,
+  portraitLens,
+  roadLens,
+  followYaw,
+  heading,
+} from './lenses.mjs'
 import {
   company,
   turnSlots,
@@ -179,6 +186,7 @@ export function stage(canvas, labels, onPoint) {
       })
       a.tag = document.createElement('span')
       a.shade = shadow.clone()
+      if (preview) a.shade.scale.set(0.4, 0.36, 1)
       a.tag.className = data.kind ? 'foe' : 'friend'
       a.tag.hidden = true
       labels.append(a.tag)
@@ -197,7 +205,15 @@ export function stage(canvas, labels, onPoint) {
     watchingHistory = false,
     frozen = false,
     cut = false
+  // Capture only a rendered inspection frame. The default WebGL drawing
+  // buffer is discarded after presentation and can be blank between frames.
+  let pendingPhoto
+  function cancelPhoto() {
+    pendingPhoto?.(null)
+    pendingPhoto = null
+  }
   function resetScene(history) {
+    cancelPhoto()
     dirty = true
     drag = start = null
     detail = ''
@@ -268,6 +284,7 @@ export function stage(canvas, labels, onPoint) {
     onImpact = notifyImpact
     dirty = true
     if (preview) {
+      cancelPhoto()
       detail = ''
       drag = start = null
       yaw = desiredYaw = -0.52
@@ -580,9 +597,10 @@ export function stage(canvas, labels, onPoint) {
         a.dying = false
         a.shade.visible = false
       }
-      const onField = detail
-        ? a === player
-        : !battle || a === player || d.partySlot != null || d.id === target
+      const onField =
+        detail && detail !== 'party'
+          ? a === player
+          : !battle || a === player || d.partySlot != null || d.id === target
       a.shade.visible = onField && !a.dead
       if (
         onField &&
@@ -594,17 +612,25 @@ export function stage(canvas, labels, onPoint) {
       if (reduced && a.dead) a.root.visible = false
     }
     if (preview && detail) {
-      const lens = portraitLens(detail, canvas.clientWidth, canvas.clientHeight)
+      const lens =
+        detail === 'party'
+          ? partyPortrait(actors.size, canvas.clientWidth, canvas.clientHeight)
+          : portraitLens(detail, canvas.clientWidth, canvas.clientHeight)
       if (camera.zoom !== lens.zoom) {
         camera.zoom = lens.zoom
         camera.updateProjectionMatrix()
       }
       camera.position.set(0, lens.center, lens.distance)
       camera.lookAt(0, lens.center, 0)
-      player.root.position.set(0, 0.1, 0)
-      player.shade.position.set(0, 0.11, 0)
-      player.root.rotation.y = turn
-      player.poseForRoster()
+      let seat = 0
+      for (const a of actors.values()) {
+        if (!a.root.visible) continue
+        const { x, z, yaw } = lens.offsets?.[seat++] ?? { x: 0, z: 0, yaw: 0 }
+        a.root.position.set(x, 0.1, z)
+        a.shade.position.set(x, 0.11, z)
+        a.root.rotation.y = turn + yaw
+        a.poseForRoster()
+      }
     } else if (preview) {
       const aspect = camera.aspect
       // Give the lead a half step of depth. Keep the shoulder line clear
@@ -630,8 +656,8 @@ export function stage(canvas, labels, onPoint) {
         (height * camera.zoom) / (2 * Math.tan((fieldOfView * Math.PI) / 360)),
       )
       camera.lookAt(0, center, 0)
-      player.root.rotation.y = turn
       for (const a of actors.values()) {
+        a.root.rotation.y = a === player ? turn : -a.data.x * 0.125
         a.poseForRoster()
         a.root.position.x = a.data.x * (narrow ? 0.305 : 0.445)
         a.root.position.z = a === player ? leadDepth : a.data.z * (narrow ? 0.6 : 0.33)
@@ -821,6 +847,16 @@ export function stage(canvas, labels, onPoint) {
     signals.update(reduced ? 0 : dt, player.root.position)
     land.update(camera, reduced ? 0 : dt, preview, player.root.position, battle, detail)
     renderer.render(scene, camera)
+    if (pendingPhoto) {
+      const ready = pendingPhoto
+      pendingPhoto = null
+      try {
+        if (gl.isContextLost()) ready(null)
+        else canvas.toBlob(ready, 'image/png')
+      } catch {
+        ready(null)
+      }
+    }
     if (finish && !replay.length && ![...actors.values()].some((a) => fx.pending(a) || a.dying)) {
       finishAfter ??= playbackTime + (reduced ? 0 : 0.6)
       if (!reduced && playbackTime < finishAfter) return
@@ -879,6 +915,7 @@ export function stage(canvas, labels, onPoint) {
     resetScene,
     inspect(mode) {
       if (!preview) return
+      cancelPhoto()
       if (!detail || !mode) turn = 0
       detail = mode
       if (!mode) {
@@ -886,6 +923,13 @@ export function stage(canvas, labels, onPoint) {
         camera.updateProjectionMatrix()
       }
       invalidate()
+    },
+    capturePortrait() {
+      if (!preview || !detail || pendingPhoto) return null
+      return new Promise((resolve) => {
+        pendingPhoto = resolve
+        invalidate()
+      })
     },
     rotate(amount) {
       if (!detail) return

@@ -22,7 +22,7 @@
           >Agenturers
         </div>
         <div class="tools">
-          <button id="inspect" hidden><span id="keyArt" aria-hidden="true"></span>Inspect</button>
+          <button id="inspect" hidden>Inspect</button>
           <button id="roster">Leader</button><a href="/duel">Duel</a
           ><button id="help" aria-label="How to play">?</button>
         </div>
@@ -53,6 +53,7 @@
           <button data-detail="face" aria-pressed="false">Face</button>
           <button data-detail="outfit" aria-pressed="true">Outfit</button>
           <button data-detail="full" aria-pressed="false">Full</button>
+          <button data-detail="party" aria-pressed="false">Party</button>
         </div>
         <div id="folio">
           <small id="discipline"></small>
@@ -62,10 +63,16 @@
             <button id="nextModel" aria-label="Next model">›</button>
           </div>
         </div>
-        <div id="angles" role="group" aria-label="Rotate adventurer">
+        <div id="angles" role="group" aria-label="Portrait controls">
           <button id="turnLeft" aria-label="Rotate left">↶</button>
           <button id="straight">Front</button>
           <button id="turnRight" aria-label="Rotate right">↷</button>
+          <button id="savePhoto" aria-label="Save portrait" title="Save portrait">
+            <svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+              <path d="M5 7h2l2-3h6l2 3h3a2 2 0 012 2v9a2 2 0 01-2 2H4a2 2 0 01-2-2V9a2 2 0 012-2Z" />
+              <circle cx="12" cy="13" r="4.2" />
+            </svg>
+          </button>
         </div>
       </section>
       <section id="game" hidden>

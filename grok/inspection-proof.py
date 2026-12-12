@@ -43,6 +43,38 @@ with sync_playwright() as pw:
     expect(find('#join')).to_be_hidden()
     expect(find('#model')).to_have_text('Marshal')
     capture('outfit')
+    find('[data-detail=party]').tap()
+    expect(find('[data-detail=party]')).to_have_attribute('aria-pressed', 'true')
+    expect(find('#discipline')).to_have_text('Leader · Party of 4')
+    capture('party')
+    with page.expect_download() as download:
+        find('#savePhoto').tap()
+    picture = download.value
+    assert picture.suggested_filename == 'Agenturers-party.png'
+    content = picture.path().read_bytes()
+    assert content[:8] == b'\x89PNG\r\n\x1a\n' and len(content) > 100_000
+    assert int.from_bytes(content[16:20], 'big') == 1280
+    assert int.from_bytes(content[20:24], 'big') == 720
+    if out:
+        picture.save_as(out / 'portrait.png')
+    angle('ArrowRight')
+    capture('party-turn')
+    angle('Home')
+    for w,h in [(320, 568), (390, 844), (560, 320), (640, 320), (844, 390)]:
+        resize(w,h)
+        for selector in ['#leaveStudio', '[data-detail=party]', '[data-detail=face]',
+                         '#previousModel', '#nextModel', '#turnLeft', '#turnRight', '#savePhoto']:
+            control = find(selector)
+            expect(control).to_be_in_viewport(ratio=1)
+            assert control.evaluate("""b=>{
+                const r=b.getBoundingClientRect(), y=r.top+r.height/2
+                return [r.left+2,r.right-2].every(x=>document.elementFromPoint(x,y)?.closest('button')===b)
+            }"""), (w, selector)
+        capture('party-'+str(w))
+    resize(1280,720)
+    find('[data-detail=outfit]').tap()
+    expect(find('#model')).to_have_text('Marshal')
+    assert not posts, posts
     find('#nextModel').tap()
     find('#nextModel').tap()
     expect(find('#model')).to_have_text('Pathfinder')
@@ -76,6 +108,17 @@ with sync_playwright() as pw:
     expect(find('#inspect')).to_be_focused()
     expect(find('#name')).to_have_text('Runekeeper')
     capture('compact-roster')
+    # Only this leader's local bench changes before the first world request.
+    for count, name in [(3, 'Ironwright'), (2, 'Marshal'), (1, 'Pathfinder')]:
+        find('#lineup').click()
+        find('[data-pilot="' + name + '"]').click()
+        find('#saveParty').click()
+        expect(find('#lineup .face')).to_have_count(count)
+        find('#inspect').click()
+        find('[data-detail=party]').tap()
+        expect(find('#discipline')).to_have_text('Leader · Party of ' + str(count))
+        capture('seats-' + str(count))
+        find('#leaveStudio').tap()
     resize(844, 390)
     capture('landscape')
     find('#inspect').tap()
@@ -85,6 +128,8 @@ with sync_playwright() as pw:
     assert not posts, posts
     resize(1280, 720)
     find('#roster').click()
+    expect(find('#copy .face')).to_have_count(13)
+    capture('portraits')
     find('#copy .seat').first.click()
     with page.expect_response('**/world/join') as reply:
         find('#join').click()

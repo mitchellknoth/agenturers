@@ -24,7 +24,7 @@ button.gold {
   width: var(--size, 52px);
   aspect-ratio: 1;
   border-radius: 50%;
-  background: #29354c url('./art/company.jpg') 0 0/400% 400%;
+  background: #29354c url('./art/company.webp') 0 0/400% 400%;
   border: 2px solid #ffebbc;
   box-shadow: 0 2px 7px #06244280;
 }
@@ -269,19 +269,10 @@ button.gold {
     display: grid;
   }
 }
-#keyArt,
 #fighter {
   position: absolute;
   pointer-events: none;
 }
-#keyArt {
-  left: 1.8%;
-  top: 50%;
-  transform: translateY(-50%);
-  --size: min(10vw, 20vh);
-  filter: drop-shadow(0 6px 12px #13213c77);
-}
-#keyArt .face,
 #fighter .face {
   border: 0;
   border-radius: 0;
@@ -298,7 +289,6 @@ button.gold {
     0% 96%
   );
 }
-#keyArt:before,
 #fighter:before {
   content: '';
   position: absolute;
@@ -329,7 +319,6 @@ button.gold {
   display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  #keyArt .face,
   #fighter .face {
     animation: arrive 0.32s ease-out both;
   }
@@ -338,11 +327,6 @@ button.gold {
   from {
     opacity: 0;
     transform: translateX(-12px);
-  }
-}
-@media (max-width: 1000px), (max-aspect-ratio: 3/2) {
-  #keyArt {
-    display: none;
   }
 }
 @media (max-width: 760px) {

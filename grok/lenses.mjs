@@ -70,3 +70,26 @@ export function heading(angle) {
   const index = Math.round((angle * 4) / Math.PI)
   return compass[((index % 8) + 8) % 8]
 }
+
+// Frame the whole travelling party. Bring the seats closer together on
+// a phone while keeping a clear band for every face.
+export function partyPortrait(count, width, height) {
+  const aspect = width / height
+  const upright = aspect < 0.88
+  const space = upright ? (count < 4 ? 0.56 : 0.49) : 0.64
+  const seats = count === 4 ? [1, 0, 2, 3] : count === 3 ? [1, 0, 2] : count === 2 ? [0, 1] : [0]
+  const offsets = seats.map((place, i) => {
+    const x = (place - (count - 1) * 0.5) * space
+    const z = i === 0 ? 0.085 : i === 2 ? -0.18 : -0.054
+    return { x, z, yaw: i === 0 ? 0 : -0.16 * x }
+  })
+  // An upright pair needs space at the outer wrists. The fourth seat has
+  // priority over empty margins on the narrowest screens.
+  const margin = count <= 2 ? 1.05 : count === 4 && upright ? 0.85 : 0.95
+  const actorWidth = (count - 1) * space + margin
+  const top = Math.min(0.2, Math.max(0.11, 78 / height))
+  const view = Math.max(1.49, actorWidth / aspect)
+  const center = Math.max(0.99, 2.08 - view * (0.5 - top))
+  const distance = 6.8
+  return { center, distance, zoom: (2 * distance * tangent) / view, offsets }
+}
