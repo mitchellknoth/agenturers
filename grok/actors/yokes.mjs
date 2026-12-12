@@ -19,7 +19,14 @@ export function fittedYoke(w, chest, tile, wrap) {
       const turn = Math.sin(pi * t)
       const ridge = Math.exp(-55 * crease(u, t) ** 2)
       const seat = tile === 3 ? 0.0055 * MathUtils.smoothstep(t, 0.72, 1) : 0
-      return wrap(a, lerp(top, hem, t), 0.004 + fold * turn + 0.004 * ridge * turn - seat + lift)
+      const p = wrap(a, lerp(top, hem, t), 0.004 + fold * turn + 0.004 * ridge * turn - seat + lift)
+      // Radial ease alone misses the nearly horizontal top of the stole.
+      // Lift over the shoulder and taper back to the collar and brooch.
+      if (tile === 3) {
+        const crown = Math.exp(-(((p[1] - 0.525) / 0.024) ** 2))
+        p[1] += 0.003 * crown * MathUtils.smoothstep(Math.abs(p[0]), 0.04, 0.128)
+      }
+      return p
     }
     cloth.push(
       w.shell(
