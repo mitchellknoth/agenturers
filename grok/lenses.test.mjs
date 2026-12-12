@@ -134,9 +134,13 @@ test('group portraits frame the active party with room for faces and camera cont
   }
 })
 
-test('Party+ keeps each seat through a turn and puts both rear pilots on the step', () => {
+test('Party zoom keeps each seat through a turn and puts both rear pilots on the step', () => {
   for (const angle of [0, Math.PI / 2, Math.PI]) {
-    assert.deepEqual(closePartyPortrait(3, 480, 240, angle), partyPortrait(3, 480, 240, angle))
+    const { offsets, ...lens } = closePartyPortrait(3, 480, 240, angle)
+    const { offsets: row, ...fallback } = partyPortrait(3, 480, 240, angle)
+    assert.deepEqual(lens, fallback)
+    assert.equal(offsets.length, row.length)
+    assert.ok(offsets[2].x - offsets[0].x >= 0.78)
   }
   for (const [w, h] of [[320, 568], [390, 844], [768, 1024], [568, 320], [1280, 720]]) {
     for (const count of [2, 3, 4]) {

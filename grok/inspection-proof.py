@@ -46,6 +46,7 @@ with sync_playwright() as pw:
     find('[data-detail=party]').tap()
     expect(find('[data-detail=party]')).to_have_attribute('aria-pressed', 'true')
     expect(find('#discipline')).to_have_text('Leader · Party of 4')
+    expect(find('#closeParty')).to_have_accessible_name('Party zoom')
     capture('party')
     with page.expect_download() as download:
         find('#savePhoto').tap()

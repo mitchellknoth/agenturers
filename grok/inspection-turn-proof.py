@@ -31,11 +31,12 @@ with sync_playwright() as pw:
     page.route('**/*', load)
     page.add_init_script('Math.random = () => .25')
     page.clock.install(time=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    # Freeze before loading the card. Shader compilation can take longer than 15s.
+    page.clock.pause_at(datetime(2026, 1, 1, 0, 0, 15, tzinfo=timezone.utc))
     page.goto('http://127.0.0.1:4173/')
     page.evaluate('document.fonts.ready')
     find = page.locator
     expect(find('#lineup .face')).to_have_count(4)
-    page.clock.pause_at(datetime(2026, 1, 1, 0, 0, 15, tzinfo=timezone.utc))
     page.clock.run_for(192)
 
     def press(*selectors):
@@ -71,7 +72,7 @@ with sync_playwright() as pw:
     assert photo.value.path().stat().st_size > 100000
     expect(find('#savePhoto')).to_be_enabled()
 
-    # Party+ shares the same shutter, including while the group is turning.
+    # Party zoom shares the same shutter, including while the group is turning.
     with page.expect_download() as photo:
         press('#closeParty', '#turnLeft', '#savePhoto')
         advance(128)

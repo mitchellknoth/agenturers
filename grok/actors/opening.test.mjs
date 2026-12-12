@@ -8,7 +8,7 @@ import { closePartyPortrait, openingPortrait } from '../lenses.mjs'
 
 // One ray to each feature is enough to test every pair of pilots, regardless
 // of who occupies the remaining seats. Use the real cuffs and animated hair.
-test('lineups keep eyes, mouth and chin clear on opening and Party+ cameras', (t) => {
+test('lineups keep eyes, mouth and chin clear on opening and Party zoom cameras', (t) => {
   t.mock.method(Math, 'random', () => 0)
   const rigs = pilots.map(({ role, name }) => {
     const actor = createActor(role, name)
