@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { expeditionPlan, expeditionProgress } from './expedition.mjs'
+import { expeditionPlan, expeditionProgress, observedReturn, returnDraft } from './expedition.mjs'
 import { pilots } from './pilots.mjs'
 
 const id = 'p-52a05e65-fadd-4cb1-9632-ce35f033b378'
@@ -107,4 +107,38 @@ test('returning to a revived hero invalidates old drafts even if the current par
   assert.equal(progress([death, revive]).end, 'Party defeated')
   assert.equal(progress([reassignment]).end, 'Party changed')
   assert.equal(progress([{ ...death, after: { rev: 13, hp: 0 } }]).end, '')
+})
+
+test('return draft pins only a living field Marshal using public fields', () => {
+  const field = {...state, self:{...self, level:3}, battle:null, town:null}
+  const draft = returnDraft(field)
+  assert.ok(draft.length <= 1000)
+  assert.ok(draft.includes('expectedHero="' + self.id + '"'))
+  assert.match(draft,/rev=13 and kills=2/)
+  assert.doesNotMatch(draft,/PRIVATE|companion_turn|await_party_turn/)
+  assert.match(draft,/approval for each move/)
+  assert.match(draft,/8 moves/)
+  for (const change of [{town:'Cinderwatch'}, {town:'Dawnpost'}, {town:undefined}, {battle:{}},
+    {battle:undefined}, {party:[]}, {self:{...field.self,level:2}}, {self:{...field.self,hp:0}},
+    {self:{...field.self,name:'Glasswing'}}, {self:{...field.self,id:'invalid'}}])
+    assert.equal(returnDraft({...field,...change}),null)
+})
+
+test('a return requires a witnessed cutoff and complete public history without an intervening run', () => {
+  const plan = expeditionPlan(state)
+  const check = (moves, wins, mutate = () => {}) => {
+    const replay = Array.from({length:moves}, (_, i) => ({action:'move',
+      before:{kills:self.kills}, after:{rev:self.rev+i+1,hp:80}}))
+    const current = {...state, town:null, battle:null, replay,
+      self:{...self, level:3, rev:self.rev+moves, kills:self.kills+wins}}
+    mutate(current)
+    return observedReturn(plan, current, expeditionProgress(plan,current))
+  }
+  assert.ok(check(24,1))
+  assert.ok(check(4,2))
+  assert.equal(check(4,1),null)
+  assert.equal(check(25,2),null)
+  assert.equal(check(4,2,s=>s.replay.pop()),null)
+  assert.equal(check(4,2,s=>s.replay.at(-1).before.kills+=2),null)
+  assert.equal(check(4,2,s=>s.replay[0].action='assign'),null)
 })

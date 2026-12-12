@@ -79,3 +79,23 @@ export function expeditionProgress(plan, { self, party, battle, events = [], rep
   const acting = seat?.controlled ? seat.name : party?.[0]?.name
   return { end, acting, wins, moves, xp: self.xp - plan.xp }
 }
+
+export function observedReturn(plan, snapshot, progress) {
+  if (!['Two victories', 'Action limit reached'].includes(progress.end) ||
+      progress.moves > 24 || progress.wins > 2 || snapshot.self.id !== plan.captain ||
+      formation(snapshot.party) !== plan.lineup || !Array.isArray(snapshot.replay)) return null
+  const recent = snapshot.replay.filter(entry => entry.after.rev > plan.startRev)
+  if (recent.length !== progress.moves || recent.some(entry =>
+    ['assign', 'party'].includes(entry.action) || entry.before.kills >= plan.startKills + 2 ||
+    !entry.after.hp)) return null
+  return returnDraft(snapshot)
+}
+
+// Public facts only. The caller must also have observed its own plan end.
+export function returnDraft({ self, party, town, battle }) {
+  if (town !== null || battle !== null || self?.name !== 'Marshal' || self.role !== 'warden' ||
+      !heroId(self.id) || !(self.hp > 0 && self.level >= 3) || !count(self.rev) || !count(self.kills) ||
+      party?.[0]?.name !== self.name || party[0].role !== self.role ||
+      !party.slice(1).some(member => member.controlled)) return null
+  return `Only Agenturers World. Return to Cinderwatch (0,0) in Marshal’s original chat. Stop unless the human confirms ALL expedition chats have stopped. Use only this chat’s saved token. Never share it. Pin expectedHero="${self.id}" on every call. Ask before each private inspect_world. Verify living L3+ Marshal/warden captain, rev=${self.rev} and kills=${self.kills} initially. Stop on a town, battle, defeat, changed kills or unexpected revision. Wait tactics.cooldownMs. Ask for approval for each move to (0,0) at that revision. Only then use act_in_world once: action=move x=0 z=0 rev=self.rev. Check the result: same ID, rev advanced by one. Stop immediately on arrival, encounter, conflict, error or uncertainty. At most 8 moves; stop and report position at the cap. No retries, combat, training, purchases or other tools. Any rehearsal or new expedition needs a separate request.`
+}

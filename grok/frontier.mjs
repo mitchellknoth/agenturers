@@ -10,7 +10,7 @@ import { drawMap, huntList, rallying } from './atlas.mjs'
 import { pilots } from './pilots.mjs'
 import { companions, quest, continueQuest, skillName } from './party.mjs'
 import { paintCompany, partyEditor, portrait } from './company.mjs'
-import { expeditionPlan, expeditionProgress } from './expedition.mjs'
+import { expeditionPlan, expeditionProgress, observedReturn, returnDraft } from './expedition.mjs'
 import { prepareParty, assignPanel, expeditionPanel } from './dispatch.mjs'
 import { turnOrder } from './orders.mjs'
 import { drillSeat, sameDrillBasis } from './drill.mjs'
@@ -144,7 +144,7 @@ $('lineup').onclick = () => {
     select(index)
   })
 }
-let expedition, refreshExpedition
+let expedition, refreshExpedition, completedReturn
 function showExpedition() {
   if ($('saveParty')?.dataset.dirty === 'true') {
     $('order').textContent = 'Confirm the formation before starting an expedition.'
@@ -152,6 +152,7 @@ function showExpedition() {
   }
   expedition ??= expeditionPlan(snapshot)
   if (!expedition) return
+  completedReturn = null
   refreshTraining = null
   dialog(
     'Shared expedition',
@@ -231,6 +232,19 @@ $('company').onclick = () => {
   )
   if (expedition || expeditionPlan(snapshot)) {
     option('Shared expedition', showExpedition)
+  }
+  if (completedReturn && !expedition) {
+    const original = completedReturn
+    option('Return to Cinderwatch…', () => {
+      if (expedition || completedReturn !== original) return notice('The party state changed. Reopen Party.')
+      dialog('Return to Cinderwatch', 'Keep adventuring with fresh orders, or copy a travel draft for Marshal’s original chat. Confirm every move there. An encounter ends the return.',
+        'Use this only after checking that every expedition chat has stopped, including orders opened elsewhere.')
+      const copy = option('All chats stopped · Copy return draft', () => {
+        if (expedition || completedReturn !== original) return notice('The party state changed. Reopen Party.')
+        copyQuest(original, 'Marshal')
+      })
+      copy.id = 'copyReturn'
+    }).id = 'openReturn'
   }
   if (turn) {
     const name = snapshot.party[snapshot.battle.slot].name
@@ -613,11 +627,16 @@ function update(s) {
 
   if (expedition) {
     const progress = expeditionProgress(expedition, s)
-    refreshExpedition?.(progress)
+    if (watch && progress.end) completedReturn = observedReturn(expedition, s, progress)
+    refreshExpedition?.(progress, Boolean(completedReturn))
     if (progress.end) {
       expedition = null
       notice(progress.end + ' · Captain +' + progress.xp + ' XP')
     }
+  }
+  if (completedReturn && completedReturn !== returnDraft(s)) {
+    completedReturn = null
+    for (const id of ['openReturn', 'copyReturn']) if ($(id)) $(id).disabled = true
   }
   const entering = s.battle && snapshot?.battle?.target !== s.battle.target
   const leaving = snapshot?.battle && !s.battle
@@ -918,7 +937,7 @@ $('exit').onclick = () => {
   cancelTravel()
   keys.clear()
   snapshot = null
-  expedition = null
+  expedition = completedReturn = null
   token = ''
   watch = ''
   focus = ''

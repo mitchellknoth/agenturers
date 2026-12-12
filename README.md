@@ -20,6 +20,8 @@ Grok chooses each move during the requested run. An open card observes the Bot t
 
 ### Shared expeditions
 
+After the captain’s watch card observes a shared run reach two wins or 24 actions, a living level 3+ Marshal in the field can choose **Party → Return to Cinderwatch…**. **Shared expedition** still prepares fresh orders if you want to keep adventuring. Check that every chat has stopped before copying the optional return draft into Marshal’s original chat. Approve each private inspection and each move. The draft stops on a town, encounter, stale state, or its eight-move limit. First Command rehearsal and lesson confirmation are separate. Reopening the watch link loses the observed finish, so a new tab cannot offer a return based on someone else’s orders.
+
 Each Bot chooses its moves while its chat is active. This can use Grok credits. The panel shows the current decision maker and the party’s progress. “Copied” confirms a local copy only. Keep the same page open to reuse the same starting totals. Closing the panel or tab does not cancel an active chat.
 
 - Each chat uses its own token and hero ID for `expectedHero`. Call `await_party_turn` with the public `captain` ID and the same `startRev` and `startKills` on every wait. These are the captain’s totals after linking the party.

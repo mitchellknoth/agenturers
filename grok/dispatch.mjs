@@ -150,7 +150,7 @@ export function expeditionPanel(root, plan, watch) {
     return { line, name: pilot.name }
   })
   root.append(message, manual)
-  return ({ end, acting, wins, moves, xp }) => {
+  return ({ end, acting, wins, moves, xp }, canReturn) => {
     const title = end || acting + ' to act'
     const details = wins + ' / 2 wins · ' + moves + ' / 24 actions · Captain +' + xp + ' XP'
     if (progress.firstChild.textContent !== title) progress.firstChild.textContent = title
@@ -162,7 +162,8 @@ export function expeditionPanel(root, plan, watch) {
     }
     if (end) {
       manual.hidden = true
-      message.textContent = 'These drafts have ended. Open Party for a new expedition.'
+      message.textContent = canReturn ? 'Open Party for a fresh expedition or a return to Cinderwatch.' :
+        'These drafts have ended. Open Party for a new expedition.'
     }
   }
 }
