@@ -651,3 +651,163 @@ test('compact action replies count only active neighbors and bypass the scene qu
   db.exec('DROP TABLE events')
   assert.equal((await compact()).nearbyPlayers, 32)
 })
+
+test('encounter turns rotate roles, consume a single counter and recover after a shared kill', async (t) => {
+  const { db, invoke, reopen } = clockWorld(t)
+  const join = async (name, party) => (await invoke('join', { name, role: 'warden', party })).json()
+  const leader = await join('Marshal', ['Glasswing', 'Pathfinder'])
+  const ally = await join('Ally')
+  const hunt = hunts[0]
+  db.prepare('UPDATE players SET x=?,z=?').run(hunt.x, hunt.z)
+  const command = async (rev, action, fields = {}) => {
+    t.mock.timers.tick(301)
+    const r = await invoke('act', { rev, action, ...fields }, leader.token)
+    assert.equal(r.status, 200)
+    return r.json()
+  }
+  const target = { target: hunt.id }
+  const engaged = await command(0, 'engage', target)
+  assert.deepEqual(engaged.battle, { ...target, turn: 1, slot: 0 })
+  assert.equal(engaged.self.hp, engaged.self.maxHp)
+  assert.equal(engaged.hunts[0].contributors, 0)
+  for (const bad of [
+    { action: 'move', x: 0, z: 0 },
+    { action: 'strike', target: 'e-1' },
+    { action: 'party', party: [] },
+    { action: 'attune', sigil: 'stone' }
+  ]) {
+    t.mock.timers.tick(301)
+    assert.equal((await invoke('act', { rev: 1, ...bad }, leader.token)).status, 409)
+  }
+  const foe = (s) => s.enemies.find((e) => e.id === hunt.id)
+  const hit = await command(1, 'strike', target)
+  assert.equal(foe(engaged).hp - foe(hit).hp, 12)
+  assert.equal(foe(hit).forecast.markDamage, 6)
+  const mark = await command(2, 'mark', target)
+  assert.equal(foe(hit).hp - foe(mark).hp, 6)
+  assert.equal(foe(mark).forecast.strikeDamage, 17)
+  assert.equal(mark.battle.slot, 2)
+  const charged = foe(mark).forecast
+  assert.equal(charged.charged, true)
+  const block = await command(3, 'guard')
+  assert.equal(mark.self.hp - block.self.hp, charged.guardedDamage)
+  assert.equal(block.battle.slot, 0)
+  assert.equal(foe(mark).hp, foe(block).hp)
+  const retry = await command(3, 'guard')
+  assert.deepEqual(retry.battle, block.battle)
+  assert.deepEqual(retry.self, block.self)
+  const heal = await command(4, 'rest')
+  assert.equal(
+    heal.self.hp,
+    block.self.hp + block.tactics.restHp - foe(block).forecast.incomingDamage
+  )
+  const trail = (await (await invoke('watch', { id: leader.self.id, replay: true })).json()).replay
+  assert.deepEqual(
+    trail.map((r) => r.action),
+    ['engage', 'strike', 'mark', 'guard', 'rest']
+  )
+  assert.deepEqual(
+    trail.slice(1).map((r) => r.member.name),
+    ['Marshal', 'Glasswing', 'Pathfinder', 'Marshal']
+  )
+  assert.equal(trail.at(-1).heal, block.tactics.restHp)
+  assert.equal(trail.at(-1).response.damage, foe(block).forecast.restCounterDamage)
+  assert.equal(trail.at(-2).response.damage, charged.guardedDamage)
+  assert.equal(trail.at(-2).response.foe.id, hunt.id)
+  assert.equal(trail.at(-2).foe, undefined)
+  reopen()
+  t.mock.timers.tick(1000)
+  const rejoined = await (await invoke('look', {}, leader.token)).json()
+  assert.deepEqual(rejoined.self, heal.self)
+  assert.deepEqual(rejoined.battle, heal.battle)
+  db.prepare('UPDATE enemies SET hp=1 WHERE id=?').run(hunt.id)
+  assert.equal(
+    (await invoke('act', { action: 'strike', rev: 0, ...target }, ally.token)).status,
+    200
+  )
+  t.mock.timers.tick(20001)
+  // Another hero has even hit the new life before the party reconnects.
+  assert.equal(
+    (await invoke('act', { action: 'strike', rev: 1, ...target }, ally.token)).status,
+    200
+  )
+  const again = await (await invoke('look', {}, leader.token)).json()
+  assert.equal(again.battle, null)
+  assert.ok(foe(again).hp > 0)
+  assert.equal(again.self.rev, heal.self.rev)
+  assert.equal(again.self.xp, 25 * hunt.level + hunt.bonusXp)
+  assert.equal(
+    (await invoke('act', { rev: again.self.rev, action: 'strike', ...target }, leader.token))
+      .status,
+    409
+  )
+})
+
+test('travel stops at first wilderness contact, flee reaches safety, and defeat keeps the party', async (t) => {
+  const { db, invoke } = clockWorld(t)
+  const { self, token } = await (
+    await invoke('join', { name: 'Road', role: 'ranger', party: [] })
+  ).json()
+  const act = async (rev, action, more = {}) => {
+    t.mock.timers.tick(301)
+    const r = await invoke('act', { rev, action, ...more }, token)
+    assert.equal(r.status, 200)
+    return r.json()
+  }
+  const first = await act(0, 'move', { x: 4, z: -3 })
+  assert.equal(first.town, 'Cinderwatch')
+  assert.equal(first.battle, null)
+  const contact = await act(1, 'move', { x: 16, z: -12 })
+  assert.equal(contact.battle.target, 'e-0')
+  assert.ok(Math.hypot(contact.self.x, contact.self.z) > 6)
+  assert.ok(Math.hypot(contact.self.x - first.self.x, contact.self.z - first.self.z) < 12)
+  assert.equal(contact.self.hp, self.maxHp)
+  const safe = await act(2, 'flee')
+  assert.equal(safe.battle, null)
+  assert.equal(safe.town, 'Cinderwatch')
+  assert.deepEqual([safe.self.x, safe.self.z], [0, 0])
+  db.prepare('UPDATE players SET hp=1 WHERE id=?').run(self.id)
+  await act(3, 'engage', { target: 'e-0' })
+  const dead = await act(4, 'mark', { target: 'e-0' })
+  assert.equal(dead.self.hp, 0)
+  assert.equal(dead.battle, null)
+  assert.deepEqual(dead.actions, ['rest'])
+  t.mock.timers.tick(3000)
+  const revived = await act(5, 'rest')
+  assert.deepEqual(revived.party, safe.party)
+  assert.equal(revived.self.hp, self.maxHp)
+})
+
+test('party edits require a town and a marked ranger finisher earns one shared reward receipt', async (t) => {
+  const { db, invoke } = clockWorld(t)
+  const { self, token } = await (await invoke('join', { name: 'Runekeeper', role: 'seer' })).json()
+  const edit = { action: 'party', party: ['Pathfinder'], rev: 0 }
+  db.prepare('UPDATE players SET x=14,z=12 WHERE id=?').run(self.id)
+  assert.equal((await invoke('act', edit, token)).status, 409)
+  db.prepare('UPDATE players SET x=-40,z=-32 WHERE id=?').run(self.id)
+  const roster = await (await invoke('act', edit, token)).json()
+  assert.equal(roster.town, "Wayfarer's Rest")
+  const hunt = hunts[0]
+  db.prepare('UPDATE players SET x=?,z=? WHERE id=?').run(hunt.x, hunt.z, self.id)
+  db.prepare('UPDATE enemies SET hp=23 WHERE id=?').run(hunt.id)
+  const target = { target: hunt.id }
+  const run = async (action, rev) => {
+    t.mock.timers.tick(301)
+    const res = await invoke('act', { action, rev, ...target }, token)
+    assert.equal(res.status, 200)
+    return res.json()
+  }
+  await run('engage', 1)
+  const marked = await run('mark', 2)
+  assert.equal(marked.hunts[0].hp, 17)
+  assert.equal(marked.enemies.find(e => e.id === hunt.id).forecast.strikeDamage, 17)
+  const won = await run('strike', 3)
+  assert.equal(won.self.xp, hunt.level * 25 + hunt.bonusXp)
+  assert.equal(won.battle, null)
+  assert.equal(won.hunts[0].earned, true)
+  assert.deepEqual((await run('strike', 3)).self, won.self)
+  const watch = await (await invoke('watch', { id: self.id, replay: true })).json()
+  assert.equal(watch.replay.length, 4)
+  assert.equal(watch.replay.at(-1).damage, 17)
+  assert.equal(watch.replay.at(-1).counter, 0)
+})

@@ -1,5 +1,13 @@
 import { z } from 'zod'
 import { actionBrief } from './brief.mjs'
+import {
+  firstContact,
+  partyActions,
+  partySchema,
+  publicParty,
+  refuge,
+  townAt
+} from './encounters.mjs'
 import { hunts } from './regions.mjs'
 
 const roles = {
@@ -32,11 +40,13 @@ export const joinSchema = z.strictObject({
     .min(1)
     .max(40)
     .regex(/^[^\p{Cc}<>]+$/u),
-  role: z.enum(['warden', 'seer', 'ranger'])
+  role: z.enum(['warden', 'seer', 'ranger']),
+  party: partySchema.optional()
 })
 export const watchSchema = z.strictObject({ id, replay: z.boolean().optional() })
 export const actShape = {
-  action: z.enum(['move', 'strike', 'guard', 'mark', 'rest', 'attune']),
+  action: z.enum(['move', 'strike', 'guard', 'mark', 'rest', 'attune', 'party', 'engage', 'flee']),
+  party: partySchema.optional(),
   rev,
   sigil: z.enum(sigils).optional(),
   x: coord.optional(),
@@ -48,8 +58,9 @@ export const actShape = {
 }
 export const actSchema = z.strictObject(actShape).refine((a) => {
   const move = a.action === 'move'
-  const combat = ['strike', 'mark'].includes(a.action)
+  const combat = ['strike', 'mark', 'engage'].includes(a.action)
   return (
+    (a.party !== undefined) === (a.action === 'party') &&
     (a.sigil !== undefined) === (a.action === 'attune') &&
     (a.x !== undefined) === move &&
     (a.z !== undefined) === move &&
@@ -83,17 +94,18 @@ function restHp(hero) {
 }
 
 // Both the snapshot and the transaction use this calculation at their own observation time.
-function forecast(hero, enemy, phase) {
+function forecast(hero, enemy, phase, activeRole) {
   const charged = phase === 2
   // A capped hit cannot be inverted by subtracting the temporary bonus.
-  const strike = roles[hero.role].hit + hero.level - 1 + (hero.sigil === 'ember' ? 4 : 0)
-  const mark = 3 + hero.level - 1
+  const strike =
+    roles[activeRole ?? hero.role].hit + hero.level - 1 + (hero.sigil === 'ember' ? 4 : 0)
+  const mark = 3 + hero.level - 1 + (activeRole === 'seer' ? 3 : 0)
   const bonus = enemy.markedMs > 0 ? 4 : 0
   const incoming = enemy.level * (charged ? 8 : 4)
   const guarded = charged ? Math.ceil(incoming / 4) : Math.max(1, incoming - 6)
   const ward = hero.sigil === 'stone' ? 3 : 0
   return {
-    strikeDamage: Math.min(enemy.hp, strike + bonus),
+    strikeDamage: Math.min(enemy.hp, strike + bonus + (bonus && activeRole === 'ranger' ? 4 : 0)),
     markDamage: Math.min(enemy.hp, mark + bonus),
     ...(bonus && {
       unmarkedStrikeDamage: Math.min(enemy.hp, strike),
@@ -101,6 +113,12 @@ function forecast(hero, enemy, phase) {
     }),
     incomingDamage: Math.min(hero.hp, Math.max(1, incoming - ward)),
     guardedDamage: Math.min(hero.hp, Math.max(1, guarded - ward)),
+    ...(activeRole && {
+      restCounterDamage: Math.min(
+        hero.hp + restHp(hero),
+        Math.max(1, (hero.guard ? guarded : incoming) - ward)
+      )
+    }),
     charged,
     moveName: counters[enemy.kind][charged ? 1 : 0]
   }
@@ -130,6 +148,7 @@ export class WorldRoom {
       .exec(`CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY, secret TEXT UNIQUE, name TEXT, role TEXT, x REAL,z REAL,cx INTEGER,cz INTEGER,hp INTEGER,maxHp INTEGER,xp INTEGER,level INTEGER,kills INTEGER,rev INTEGER,guard INTEGER DEFAULT 0,ready INTEGER DEFAULT 0,seen INTEGER,sigil TEXT);
       CREATE INDEX IF NOT EXISTS presence ON players(cx,cz,seen DESC);
       CREATE TABLE IF NOT EXISTS enemies(id TEXT PRIMARY KEY,name TEXT,kind TEXT,x REAL,z REAL,hp INTEGER,maxHp INTEGER,level INTEGER,until INTEGER DEFAULT 0,marked INTEGER DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS parties(player TEXT PRIMARY KEY, companions TEXT NOT NULL, target TEXT, life INTEGER, turn INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS elite_counters(enemy TEXT PRIMARY KEY, phase INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS trophies(player TEXT, enemy TEXT, PRIMARY KEY(player,enemy));
       CREATE TABLE IF NOT EXISTS hits(enemy TEXT,player TEXT,time INTEGER,PRIMARY KEY(enemy,player));
@@ -142,6 +161,8 @@ export class WorldRoom {
     if (!this.rows('PRAGMA table_info(players)').some((column) => column.name === 'sigil')) {
       this.sql.exec('ALTER TABLE players ADD COLUMN sigil TEXT')
     }
+    if (!this.rows('PRAGMA table_info(enemies)').some((column) => column.name === 'life'))
+      this.sql.exec('ALTER TABLE enemies ADD COLUMN life INTEGER NOT NULL DEFAULT 0')
     if (!this.first('SELECT n FROM population'))
       this.storage.transactionSync(() => {
         this.sql.exec('INSERT INTO population VALUES(0,0)')
@@ -234,6 +255,7 @@ export class WorldRoom {
             'UPDATE population SET n=n+1,nextSlot=?',
             Math.max(now, capacity.nextSlot) + 10000
           )
+          if (body.party) this.setParty(player, body.name, body.party)
           return { ...this.snapshot(player, now), token }
         }
         if (op === 'watch') {
@@ -258,10 +280,39 @@ export class WorldRoom {
       return Response.json({ error: e.message }, { status: e.status })
     }
   }
+  setParty(id, leader, names) {
+    if (names.some((name) => name.toLowerCase() === leader.toLowerCase()))
+      throw new WorldError(400, 'Leader already occupies slot zero.')
+    this.sql.exec(
+      'INSERT INTO parties(player,companions) VALUES(?,?) ON CONFLICT(player) DO UPDATE SET companions=excluded.companions',
+      id,
+      JSON.stringify(names)
+    )
+  }
+  partyState(hero) {
+    return publicParty(
+      hero,
+      this.first(
+        'SELECT p.companions,p.turn,e.id AS target FROM parties p LEFT JOIN enemies e ON e.id=p.target AND e.life=p.life WHERE p.player=?',
+        hero.id
+      )
+    )
+  }
+  startBattle(id, target) {
+    this.sql.exec(
+      'UPDATE parties SET target=?,life=(SELECT life FROM enemies WHERE id=?),turn=1 WHERE player=?',
+      target,
+      target,
+      id
+    )
+    return { battle: { target, turn: 1, slot: 0 } }
+  }
   snapshot(id, now, briefAction = null) {
     const hero = this.first('SELECT ' + fields + ',guard,ready FROM players WHERE id=?', id)
     if (!hero) throw new WorldError(404, 'Unknown hero.')
     const { guard, ready, ...self } = hero
+    const mode = this.partyState(self)
+    const activeRole = mode?.battle ? mode.party[mode.battle.slot].role : undefined
     const reach = roles[self.role].reach
     const distance = (e) => Math.hypot(self.x - e.x, self.z - e.z)
     // hits is keyed by (enemy, player) and retains at most 32 rows per enemy.
@@ -297,20 +348,28 @@ export class WorldRoom {
         enemies.push({
           ...enemy,
           distance: range,
-          inRange: range <= reach,
-          forecast: enemy.hp ? forecast(self, enemy, row.phase) : null
+          inRange: mode?.battle ? mode.battle.target === enemy.id : range <= reach,
+          forecast: enemy.hp ? forecast(hero, enemy, row.phase, activeRole) : null
         })
     }
     const earned = new Set(
       this.rows('SELECT enemy FROM trophies WHERE player=?', id).map((t) => t.enemy)
     )
     const cooldownMs = Math.max(0, ready - now)
-    const choices = sigilChoices(self)
-    const available = choices.length ? [...actions, 'attune'] : self.hp ? actions : ['rest']
+    const choices = mode?.battle ? [] : sigilChoices(self)
+    const available = mode
+      ? partyActions(self, mode, choices)
+      : choices.length
+        ? [...actions, 'attune']
+        : self.hp
+          ? actions
+          : ['rest']
     const canAttack = enemies.some((e) => e.inRange && e.hp > 0)
     // Predicted choices after recovery are useful even on a fresh connection.
     // Transactions still validate the current position, health and timing.
-    const afterCooldown = available.filter((a) => !['strike', 'mark'].includes(a) || canAttack)
+    const afterCooldown = available.filter(
+      (a) => !['strike', 'mark', 'engage'].includes(a) || canAttack
+    )
     const tactics = {
       reach,
       restHp: restHp(self),
@@ -333,9 +392,19 @@ export class WorldRoom {
            SELECT 1 FROM players WHERE cx IN (?,?,?) AND cz IN (?,?,?)
            AND seen>? AND id!=? LIMIT 32
          )`,
-        cx - 1, cx, cx + 1, cz - 1, cz, cz + 1, since, id
+        cx - 1,
+        cx,
+        cx + 1,
+        cz - 1,
+        cz,
+        cz + 1,
+        since,
+        id
       )
-      return actionBrief({ self, nearbyPlayers, enemies, tactics, hunts: regions }, briefAction.target)
+      return actionBrief(
+        { self, nearbyPlayers, enemies, tactics, hunts: regions, ...mode },
+        briefAction.target
+      )
     }
     const nearby = []
     for (let x = cx - 1; x <= cx + 1; x++)
@@ -377,7 +446,7 @@ export class WorldRoom {
       // Restore chronological order for the client's high-water mark.
       .sort((a, b) => a.id - b.id)
       .map((e) => ({ ...e, id: String(e.id) }))
-    return { self, players, enemies, events, actions: available, tactics, hunts: regions }
+    return { self, players, enemies, events, actions: available, tactics, hunts: regions, ...mode }
   }
   event(actor, target, action, amount, x, z) {
     this.sql.exec(
@@ -400,7 +469,11 @@ export class WorldRoom {
   act(p, a, now) {
     // Keep the original four-field receipt encoding for commands from older releases.
     const key = JSON.stringify(
-      a.action === 'attune' ? ['attune', a.sigil] : [a.action, a.x, a.z, a.target]
+      a.action === 'party'
+        ? ['party', a.party]
+        : a.action === 'attune'
+          ? ['attune', a.sigil]
+          : [a.action, a.x, a.z, a.target]
     )
     if (p.rev !== a.rev) {
       if (
@@ -412,15 +485,42 @@ export class WorldRoom {
     if (p.ready > now) throw new WorldError(429, 'Action cooling down.')
     if (!p.hp && a.action !== 'rest') throw new WorldError(409, 'Rest to respawn.')
     const before = replayState(p)
+    const mode = this.partyState(p)
+    const battle = mode?.battle
+    if (mode && !partyActions(p, mode, sigilChoices(p)).includes(a.action))
+      throw new WorldError(409, 'Action unavailable. Inspect current battle and town.')
     let combat
     if (a.action === 'move') {
-      const dx = a.x - p.x,
-        dz = a.z - p.z,
-        length = Math.hypot(dx, dz)
-      const step = Math.min(1, 12 / (length || 1))
-      p.x += dx * step
-      p.z += dz * step
-      this.event(p.id, p.id, 'move', length * step, p.x, p.z)
+      combat = this.move(p, a, now, mode)
+    } else if (a.action === 'party') {
+      if (!townAt(p)) throw new WorldError(409, 'Change the party in town.')
+      this.setParty(p.id, p.name, a.party)
+      this.event(p.id, p.id, 'party', 0, p.x, p.z)
+    } else if (a.action === 'engage') {
+      if (!mode) throw new WorldError(409, 'Form a party in town.')
+      const row = this.first('SELECT * FROM enemies WHERE id=?', a.target)
+      const enemy = row && enemyAt(row, now)
+      if (!enemy?.hp || Math.hypot(p.x - enemy.x, p.z - enemy.z) > roles[p.role].reach)
+        throw new WorldError(409, 'Enemy unavailable or out of range.')
+      combat = this.startBattle(p.id, a.target)
+      this.event(p.id, a.target, 'engage', 0, p.x, p.z)
+    } else if (a.action === 'flee') {
+      if (!battle) throw new WorldError(409, 'No active battle.')
+      const town = refuge(p)
+      p.x = town.x
+      p.z = town.z
+      p.guard = 0
+      this.sql.exec('UPDATE parties SET target=NULL,turn=0 WHERE player=?', p.id)
+      this.event(p.id, p.id, 'flee', 0, p.x, p.z)
+    } else if (battle) {
+      if (a.target && a.target !== battle.target)
+        throw new WorldError(409, 'Target is outside this battle.')
+      combat = this.fight(p, { ...a, target: battle.target }, now, mode.party[battle.slot].role)
+      combat.member = mode.party[battle.slot]
+      combat.turn = battle.turn
+      if (!p.hp || (combat.foe && combat.damage === combat.foe.hp))
+        this.sql.exec('UPDATE parties SET target=NULL,turn=0 WHERE player=?', p.id)
+      else this.sql.exec('UPDATE parties SET turn=turn+1 WHERE player=?', p.id)
     } else if (a.action === 'guard') {
       p.guard = 1
       this.event(p.id, p.id, 'guard', 0, p.x, p.z)
@@ -461,38 +561,69 @@ export class WorldRoom {
     this.sql.exec('INSERT INTO receipts VALUES(?,?,?)', p.id, a.rev, key)
     this.sql.exec('DELETE FROM receipts WHERE player=? AND rev<=?', p.id, a.rev - 16)
   }
-  fight(p, a, now) {
+  move(p, a, now, mode) {
+    const dx = a.x - p.x,
+      dz = a.z - p.z
+    const length = Math.hypot(dx, dz)
+    const step = Math.min(1, 12 / (length || 1))
+    const end = { x: p.x + dx * step, z: p.z + dz * step }
+    // A foe orbits within one unit of home. Only this swept box can yield contact.
+    const margin = 4.5
+    const contact =
+      mode &&
+      firstContact(
+        p,
+        end,
+        this.rows(
+          'SELECT * FROM enemies WHERE x BETWEEN ? AND ? AND z BETWEEN ? AND ?',
+          Math.min(p.x, end.x) - margin,
+          Math.max(p.x, end.x) + margin,
+          Math.min(p.z, end.z) - margin,
+          Math.max(p.z, end.z) + margin
+        ).map((row) => enemyAt(row, now))
+      )
+    p.x = contact?.x ?? end.x
+    p.z = contact?.z ?? end.z
+    this.event(p.id, p.id, 'move', contact?.distance ?? length * step, p.x, p.z)
+    if (contact) return this.startBattle(p.id, contact.target)
+  }
+  fight(p, a, now, activeRole) {
     const row = this.first(enemyQuery + ' WHERE enemies.id=?', a.target)
     if (!row) throw new WorldError(404, 'Unknown enemy.')
     const e = enemyAt(row, now)
-    if (!e.hp || Math.hypot(p.x - e.x, p.z - e.z) > roles[p.role].reach)
+    if (!e.hp || (!activeRole && Math.hypot(p.x - e.x, p.z - e.z) > roles[p.role].reach))
       throw new WorldError(409, 'Enemy unavailable or out of range.')
     const mark = a.action === 'mark'
-    const next = forecast(p, e, row.phase)
-    const hit = mark ? next.markDamage : next.strikeDamage
-    const hunt = hunts.find((h) => h.id === e.id)
-    const hp = e.hp - hit
-    this.sql.exec(
-      'UPDATE enemies SET hp=?,until=?,marked=? WHERE id=?',
-      hp,
-      hp ? 0 : now + 20000,
-      hp ? (mark ? now + 8000 : row.marked) : 0,
-      e.id
-    )
-    this.sql.exec('INSERT OR REPLACE INTO hits VALUES(?,?,?)', e.id, p.id, now)
-    this.sql.exec(
-      'DELETE FROM hits WHERE enemy=? AND player NOT IN (SELECT player FROM hits WHERE enemy=? ORDER BY (player=?) DESC,time DESC,player LIMIT 32)',
-      e.id,
-      e.id,
-      p.id
-    )
-    this.event(p.id, e.id, a.action, hit, e.x, e.z)
     const { id, name, kind, x, z, maxHp, level } = e
-    const record = {
-      foe: { id, name, kind, x, z, hp: e.hp, maxHp, level },
-      damage: hit,
-      counter: 0
+    const foe = { id, name, kind, x, z, hp: e.hp, maxHp, level }
+    const hunt = hunts.find((h) => h.id === e.id)
+    const defensive = a.action === 'guard' || a.action === 'rest'
+    const heal = a.action === 'rest' ? restHp(p) : 0
+    p.hp += heal
+    if (a.action === 'guard') p.guard = 1
+    const next = forecast(p, e, row.phase, activeRole)
+    const hit = defensive ? 0 : mark ? next.markDamage : next.strikeDamage
+    const hp = e.hp - hit
+    if (defensive) this.event(p.id, p.id, a.action, heal, p.x, p.z)
+    else {
+      this.sql.exec(
+        'UPDATE enemies SET hp=?,until=?,marked=?,life=life+? WHERE id=?',
+        hp,
+        hp ? 0 : now + 20000,
+        hp ? (mark ? now + 8000 : row.marked) : 0,
+        hp ? 0 : 1,
+        e.id
+      )
+      this.sql.exec('INSERT OR REPLACE INTO hits VALUES(?,?,?)', e.id, p.id, now)
+      this.sql.exec(
+        'DELETE FROM hits WHERE enemy=? AND player NOT IN (SELECT player FROM hits WHERE enemy=? ORDER BY (player=?) DESC,time DESC,player LIMIT 32)',
+        e.id,
+        e.id,
+        p.id
+      )
+      this.event(p.id, e.id, a.action, hit, e.x, e.z)
     }
+    const record = { foe, damage: hit, counter: 0 }
     if (hp) {
       if (hunt)
         this.sql.exec(
@@ -504,6 +635,7 @@ export class WorldRoom {
       p.guard = 0
       p.hp -= damage
       this.event(e.id, p.id, 'strike', damage, p.x, p.z)
+      if (defensive) return { response: { foe, damage }, ...(a.action === 'rest' && { heal }) }
       record.counter = damage
       return record
     }

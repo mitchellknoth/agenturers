@@ -10,7 +10,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { startNativeWorker } from '../proof/native-worker.mjs'
 
-test('MCP heroes and browser spectators share durable PvE state across a runtime restart', async (t) => {
+async function testWorld(t) {
   const dir = await mkdtemp(join(tmpdir(), 'frontier-test-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const config = JSON.parse(await readFile('grok/wrangler.jsonc', 'utf8'))
@@ -19,6 +19,11 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   const path = join(dir, 'wrangler.json')
   await writeFile(path, JSON.stringify(config))
   const worker = await startNativeWorker(t, config.main, path)
+  return worker
+}
+
+test('MCP heroes and browser spectators share durable PvE state across a runtime restart', async (t) => {
+  const worker = await testWorld(t)
   function post(op, body, token, extra = {}) {
     return fetch(worker.origin + '/world/' + op, {
       method: 'POST',
@@ -153,7 +158,7 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   const db = new DatabaseSync(join(worker.stateDirectory, save))
   try {
     db.exec(
-      'DROP TABLE IF EXISTS hero_replay; ALTER TABLE players DROP COLUMN sigil; DROP TABLE IF EXISTS elite_counters; DROP TABLE IF EXISTS trophies; DELETE FROM enemies WHERE CAST(substr(id,3) AS INTEGER)>=39'
+      'DROP TABLE IF EXISTS hero_replay; DROP TABLE IF EXISTS parties; ALTER TABLE enemies DROP COLUMN life; ALTER TABLE players DROP COLUMN sigil; DROP TABLE IF EXISTS elite_counters; DROP TABLE IF EXISTS trophies; DELETE FROM enemies WHERE CAST(substr(id,3) AS INTEGER)>=39'
     )
     assert.equal(db.prepare('SELECT count(*) AS n FROM enemies').get().n, 39)
   } finally {
@@ -340,4 +345,66 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
     )
     assert.equal(observed.self.xp, 25 + reward)
   }
+})
+
+test('browser and SDK opt into the same durable ordered party using only public aliases', async (t) => {
+  const worker = await testWorld(t)
+  const sdk = new Client({ name: 'party-proof', version: '1' })
+  await sdk.connect(new StreamableHTTPClientTransport(new URL('/mcp', worker.origin)))
+  t.after(() => sdk.close())
+  const tool = (name, args) => sdk.callTool({ name, arguments: args })
+  const browser = (op, body, token) =>
+    fetch(worker.origin + '/world/' + op, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(token && { authorization: 'Bearer ' + token })
+      },
+      body: JSON.stringify(body)
+    })
+  const legacy = await (await browser('join', { name: 'Marshal', role: 'warden' })).json()
+  assert.ok(!('party' in legacy || 'battle' in legacy || 'town' in legacy))
+  for (const party of [
+    ['private-label'],
+    ['Pathfinder', 'Pathfinder'],
+    ['Marshal'],
+    ['Aegis', 'Thorn', 'Goldveil', 'Augur']
+  ]) {
+    assert.equal((await browser('join', { name: 'Marshal', role: 'warden', party })).status, 400)
+  }
+  const team = ['Runekeeper', 'Pathfinder', 'Aegis']
+  const edit = { token: legacy.token, rev: 0, action: 'party', party: team, brief: true }
+  const compact = (await tool('act_in_world', edit)).structuredContent
+  assert.deepEqual(
+    compact.party.map((m) => m.name),
+    ['Marshal', ...team]
+  )
+  assert.ok(!('players' in compact))
+  const { token, self } = legacy
+  const ordered = await browser(
+    'act',
+    { rev: 0, action: 'party', party: [...team].reverse() },
+    token
+  )
+  assert.equal(ordered.status, 409)
+  const same = await (await browser('act', { rev: 0, action: 'party', party: team }, token)).json()
+  assert.deepEqual(same.party, compact.party)
+  assert.equal(same.self.rev, 1)
+  await delay(350)
+  const start = (
+    await tool('act_in_world', { token, rev: 1, action: 'engage', target: 'e-0', brief: true })
+  ).structuredContent
+  assert.deepEqual(start.battle, { target: 'e-0', turn: 1, slot: 0 })
+  const entry = (await tool('enter_world', { name: 'Solo', role: 'seer', party: [] }))
+    .structuredContent
+  assert.deepEqual(entry.party, [{ name: 'Solo', role: 'seer' }])
+  const invalid = await tool('act_in_world', { token, action: 'flee', target: 'e-0', rev: 2 })
+  assert.ok(invalid.isError)
+  await worker.restart()
+  const watch = await (await browser('watch', { id: self.id, replay: true })).json()
+  assert.deepEqual(watch.battle, start.battle)
+  assert.deepEqual(watch.party, start.party)
+  for (const member of watch.party) assert.deepEqual(Object.keys(member).sort(), ['name', 'role'])
+  assert.ok(!JSON.stringify(watch).includes(token))
+  assert.equal(watch.replay.length, 2)
 })

@@ -1,6 +1,9 @@
 // Keep cards and inspections complete. For a sequence of Bot actions the
 // next decision needs local threats and current effects, not the event log.
-export function actionBrief({ self, nearbyPlayers, enemies, tactics, hunts }, target) {
+export function actionBrief(
+  { self, nearbyPlayers, enemies, tactics, hunts, party, town, battle },
+  target
+) {
   const nearest = enemies
     .filter((e) => e.hp)
     .sort((a, b) => a.distance - b.distance)
@@ -23,6 +26,7 @@ export function actionBrief({ self, nearbyPlayers, enemies, tactics, hunts }, ta
         creditMs,
         charged
       })),
+    ...(party && { party, town, battle }),
     nearbyPlayers,
     trophies: hunts.filter((h) => h.earned).map((h) => h.id)
   }
