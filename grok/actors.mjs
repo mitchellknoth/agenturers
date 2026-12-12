@@ -29,11 +29,13 @@ export function createActor(kind, alias, id) {
     // Measure before adding combat FX. Include the floating idle offset and
     // room for the moving headdress above the standing silhouette.
     const idleClearance = guardian?.idleClearance ?? (kind === 'wraith' ? 0.25 : 0.16)
-    const height = guardian
-      ? Math.ceil((new T.Box3().setFromObject(template, true).max.y + idleClearance) * 10) / 10
-      : undefined
+    // Measure horizontal reach before particles are installed. Keep an
+    // allowance for swaying wings and gauntlets as the guardian faces a seat.
+    const box = guardian && new T.Box3().setFromObject(template, true)
+    const height = box && Math.ceil((box.max.y + idleClearance) * 10) / 10
+    const reach = box && Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z) + 0.32
     buildEffects(template, design?.palette[4] ?? runeColor(kind))
-    entry = { template, height, sigils: new Map(), users: 0 }
+    entry = { template, height, reach, sigils: new Map(), users: 0 }
     library.set(key, entry)
   }
   entry.users++
@@ -490,6 +492,6 @@ export function createActor(kind, alias, id) {
   }
   update(0)
   return guardian
-    ? { root, height: entry.height, update, play, setSigil, dispose }
+    ? { root, height: entry.height, reach: entry.reach, update, play, setSigil, dispose }
     : { root, update, play, setSigil, dispose, poseForRoster }
 }

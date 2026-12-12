@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Object3D, PerspectiveCamera, Vector3 } from 'three'
+import { Matrix4, Object3D, PerspectiveCamera, Vector3 } from 'three'
+import { createActor } from './actors.mjs'
 import { elevation } from './terrain-surface.mjs'
 import { company, stagePosition, encounterCamera, turnSlots } from './encounter.mjs'
 
@@ -143,4 +144,58 @@ test('the lead fills the near plane without losing the rest of the party under t
           }
       }
   }
+})
+
+test("both of the Rook Sovereign's moving wings clear the party portraits", (t) => {
+  t.mock.method(Math, 'random', () => 0.5)
+  const rook = createActor('king', 'Rook Sovereign', 'e-45')
+  t.after(() => rook.dispose())
+  rook.data = { kind: 'king' }
+  rook.root.scale.setScalar(1.28)
+  const stage = { x: 75, z: -89.5 },
+    axis = Math.PI + 1.03
+  const wings = ['guardianMotif', 'guardianMirror'].map((name) => rook.root.getObjectByName(name))
+  const point = new Vector3()
+  for (const [w, h, bar, warning, company] of [
+    [320, 568, 140, 153, 43],
+    [390, 844, 141, 153, 48],
+    [560, 320, 78, 79, 79],
+    [1280, 720, 111, 99, 105],
+    [1920, 1080, 127, 113, 116],
+  ])
+    for (const count of [1, 4]) {
+      const camera = new PerspectiveCamera(45, w / h, 0.08, 300)
+      const field = Array.from({ length: count }, () => ({ root: new Object3D(), data: {} }))
+      field.push(rook)
+      for (const [i, a] of field.entries()) {
+        const { x, z } = stagePosition(stage, axis, a === rook ? 4 : i, true, w / h < 0.9, true)
+        a.root.position.set(x, elevation(x, z), z)
+      }
+      const { x, z } = field[0].root.position
+      rook.root.rotation.y = Math.atan2(x - rook.root.position.x, z - rook.root.position.z)
+      encounterCamera(camera, field, axis, w, h, bar, { warning, company })
+      camera.updateMatrixWorld()
+      const projection = new Matrix4().multiplyMatrices(
+        camera.projectionMatrix,
+        camera.matrixWorldInverse,
+      )
+      for (let j = 0; j <= 40; j++) {
+        rook.update(j ? 0.1 : 0, false, 0, true)
+        rook.root.updateMatrixWorld(true)
+        let margin = Infinity
+        for (const wing of wings)
+          wing.traverseVisible((mesh) => {
+            if (!mesh.isMesh) return
+            const screen = new Matrix4().multiplyMatrices(projection, mesh.matrixWorld)
+            for (let n = 0; n < mesh.geometry.attributes.position.count; n++) {
+              mesh.getVertexPosition(n, point).applyMatrix4(screen)
+              margin = Math.min(margin, ((1 - point.x) * w) / 2)
+            }
+          })
+        assert.ok(
+          Number.isFinite(margin) && margin >= company,
+          `${w}×${h}, ${count} party, frame ${j}, margin ${margin}`,
+        )
+      }
+    }
 })
