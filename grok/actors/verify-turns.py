@@ -2,6 +2,7 @@
 import os
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
@@ -23,7 +24,9 @@ with sync_playwright() as pw:
         page.locator('#engage').click()
     state = engagement.value.json()
     expect(page.locator('#turn')).to_contain_text('Turn 1')
-    viewer = browser.new_page(viewport=dict(width=1120,height=720), reduced_motion='no-preference')
+    recording = os.getenv('TURN_FRAMES')
+    viewer = browser.new_page(viewport=dict(width=1280 if recording else 1120, height=720),
+                              reduced_motion='no-preference')
     viewer.on('pageerror', lambda error: errors.append(str(error)))
     viewer.clock.install()
     viewer.goto(url + '/?watch=' + state['self']['id'])
@@ -58,7 +61,16 @@ with sync_playwright() as pw:
         viewer.clock.fast_forward(3000)
     expect(viewer.locator('#turn')).to_contain_text('Turn 5')
     start = viewer.evaluate('performance.now()')
-    viewer.clock.run_for(6800)
+    duration = 6800
+    if recording:
+        frames = Path(recording)
+        frames.mkdir(exist_ok=True, parents=True)
+        # Two browser animation frames per sample, including the final partial interval.
+        for f, elapsed in enumerate(range(0, duration, 32)):
+            viewer.screenshot(path=frames / f'frame-{f:04d}.jpg', quality=96)
+            viewer.clock.run_for(min(32, duration - elapsed))
+    else:
+        viewer.clock.run_for(duration)
     contacts = viewer.evaluate('contacts')
     assert [text for _, text in contacts] == expected, (contacts, expected)
     # Guard braces before the first counter, Rest completes its rising beat

@@ -320,13 +320,13 @@ button.gold {
 }
 @media (prefers-reduced-motion: no-preference) {
   #fighter .face {
-    animation: arrive 0.32s ease-out both;
+    animation: arrive 0.24s ease-out both;
   }
 }
 @keyframes arrive {
   from {
-    opacity: 0;
-    transform: translateX(-12px);
+    opacity: 0.84;
+    transform: translateX(-4px);
   }
 }
 @media (max-width: 760px) {

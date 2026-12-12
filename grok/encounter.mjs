@@ -39,6 +39,31 @@ export function turnSlots(events, hero, target, size, reported, previous = 0) {
   return result
 }
 
+// A counter also names the captain in the public stream. Bind it to the
+// preceding action once, never to the last actor remembered from an old poll.
+// A truncated poll can still prove a single step in the same encounter.
+export function encounterSeats(events, hero, size, previous, reported) {
+  const target = (reported ?? previous).target
+  const seats = turnSlots(events, hero, target, size, reported, previous?.slot)
+  const reply = (e) => e.actor === target && e.target === hero && e.action === 'strike'
+  const single =
+    !seats.size &&
+    previous?.target === target &&
+    reported?.turn === previous.turn + 1 &&
+    reported.slot === (previous.slot + 1) % size &&
+    events.filter(reply).length === 1 &&
+    !events.some((e) => e.actor === hero && ['move', 'engage', 'flee', 'party'].includes(e.action))
+  let recipient = single ? previous.slot : null
+  for (const e of events) {
+    if (seats.has(e)) recipient = seats.get(e)
+    else if (reply(e)) {
+      seats.set(e, recipient)
+      recipient = null
+    }
+  }
+  return seats
+}
+
 export function offset(center, axis, right, forward) {
   return {
     x: center.x + right * Math.cos(axis) - forward * Math.sin(axis),
@@ -108,6 +133,7 @@ export function partyView(
   bottomBar,
   minDistance = 6,
   hud,
+  shot,
 ) {
   forward.set(
     -Math.sin(axis) * Math.cos(pitch),
@@ -117,7 +143,8 @@ export function partyView(
   right.set(Math.cos(axis), 0, -Math.sin(axis))
   up.crossVectors(right, forward)
   const origin = field[0].root.position
-  const tan = Math.tan(T.MathUtils.degToRad(camera.fov / 2))
+  const amount = shot?.amount ?? 0
+  const tan = Math.tan(T.MathUtils.degToRad(camera.fov / 2)) / camera.zoom
   const gap = margins(width, height, bottomBar, hud)
   const top = tan * (1 - (2 * Math.min(height * (hud ? 0.34 : 0.28), gap.top)) / height)
   const bottom = tan * (-1 + (2 * Math.min(height * 0.43, gap.bottom)) / height)
@@ -138,13 +165,18 @@ export function partyView(
     const h = (a.height ?? (hud && !a.data.kind ? 2.14 : base)) * scale
     const r = (a.data.kind ? 1.18 : 0.78) * scale
     high = Math.max(high, y + h * up.y - top * (depth - h * Math.sin(pitch) - r))
-    low = Math.min(low, y - 0.08 - bottom * (depth - r))
+    // During an action let the command bar crop the lower leg. Keep
+    // faces, the responding guardian and the acting hand in the opening.
+    const crop = amount * (a.data.kind ? 0.34 : a === shot?.actor ? 0.57 : 0.86)
+    low = Math.min(low, y - 0.08 + crop * up.y - bottom * (depth - r - crop * Math.sin(pitch)))
     // Solve left and right planes separately. Only the right edge has a
     // column of party portraits, so the pan must move as distance changes.
     if (hud && a.reach) {
       // A tall, winged guardian needs horizontal room as it turns. Fit a
       // cylinder to the two side planes without making its head any taller.
-      const reach = a.reach * scale
+      // The shield and outer wings pivot beyond the idle silhouette on
+      // the return. Begin opening room during the party's wind-up.
+      const reach = (a.reach + 0.5 * (1 - (1 - amount) ** 3)) * scale
       const near = depth - h * Math.sin(pitch)
       left = Math.min(left, x + side * near - reach * Math.hypot(1, side * Math.cos(pitch)))
       rightmost = Math.max(
@@ -152,7 +184,8 @@ export function partyView(
         x - farSide * near + reach * Math.hypot(1, farSide * Math.cos(pitch)),
       )
     } else {
-      left = Math.min(left, x - r + side * (depth - r))
+      const room = !a.data.kind && a !== shot?.actor ? r - 0.47 * amount : r
+      left = Math.min(left, x - room + side * (depth - room))
       rightmost = Math.max(rightmost, x + r - farSide * (depth - r))
     }
   }
@@ -161,10 +194,13 @@ export function partyView(
     (high - low) / (top - bottom),
     (rightmost - left) / (side + farSide),
   )
+  const panRoom = (left - rightmost + (side + farSide) * distance) / 2
   return {
     distance,
     lift: (high + low - (top + bottom) * distance) / 2,
-    pan: (left + rightmost + (side - farSide) * distance) / 2,
+    pan:
+      (left + rightmost + (side - farSide) * distance) / 2 +
+      Math.min(0.53, Math.max(0, panRoom)) * amount * (shot?.gaze ?? 0),
   }
 }
 export function encounterCamera(
@@ -175,9 +211,30 @@ export function encounterCamera(
   height,
   bar,
   hud = { warning: 0, company: 0 },
+  shot,
 ) {
   const pitch = width / height < 0.9 ? 0.39 : field.at(-1).data.kind === 'king' ? 0.028 : 0.109
-  const view = partyView(camera, field, axis, pitch, width, height, bar, 4.25, hud)
+  // Change the camera, not the stage. The distant vista and the sun
+  // remain anchored to the original axis and pitch for the whole exchange.
+  const amount = shot?.amount ?? 0
+  const steer = (shot?.gaze ?? 0) * amount
+  const zoom = 1 + 0.14 * amount
+  if (zoom !== camera.zoom) {
+    camera.zoom = zoom
+    camera.updateProjectionMatrix()
+  }
+  const view = partyView(
+    camera,
+    field,
+    axis - 0.046 * steer,
+    pitch - 0.026 * amount,
+    width,
+    height,
+    bar,
+    4.25,
+    hud,
+    shot,
+  )
   center
     .copy(field[0].root.position)
     .addScaledVector(up, view.lift)
