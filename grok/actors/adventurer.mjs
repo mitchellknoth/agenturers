@@ -138,6 +138,16 @@ function legs(w, body, side, style) {
       binding(center, 0.012, 0.26, 0x968d7f, 0.1)
       binding(center + 0.008, 0.012, 0.26, 0x66574f, -0.1)
     }
+  } else if (scout && order >= 0) {
+    // A split tongue flows from the outside quarter into the toe. Fit
+    // its two edges to the curved last so it flexes with the planted foot.
+    const veil = order === 10
+    const dye = veil ? 0xae946b : order === 2 ? 0x747658 : leather
+    w.shell(ankle, dye, 6, 10, (u, v) => {
+      const edge = (u - 0.5) * (veil ? 0.29 : 0.23) * Math.sin(Math.PI * v)
+      return inset(side * (0.13 - 0.18 * v) + edge, 0.35 + 0.50 * v)
+    }, true)
+    binding(0.51, 0.018, 0.38, metal, 0.14 * side)
   } else if (scout) {
     binding(0.52, 0.056, 0.52, 0x505044, 0.065 * side)
     binding(0.67, 0.031, 0.43, 0x6d7050, -0.055 * side)

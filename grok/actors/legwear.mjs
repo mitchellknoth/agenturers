@@ -40,8 +40,11 @@ const thighs = [
   [-0.23, 0.078],
   [-0.33, 0.063],
   [-0.407, 0.055],
-  [-0.452, 0.053],
-  [-0.482, 0.039],
+  [-0.442, 0.053],
+  [-0.459, 0.049],
+  [-0.479, 0.035],
+  [-0.49, 0.013],
+  [-0.493, 0],
 ]
 const calves = [
   [0.049, 0.029],
@@ -63,7 +66,8 @@ export function pilotLegwear(w, hip, knee, side, { order, slim }) {
     petal = cut === 'petal',
     wing = cut === 'wing',
     spat = cut === 'spat'
-  const shade = new Color(),
+  const bindingDye = new Color(facing),
+    shade = new Color(),
     seatDye = new Color(0x332e38)
   function thigh(u, y, extra = 0) {
     const a = tau * u,
@@ -78,26 +82,37 @@ export function pilotLegwear(w, hip, knee, side, { order, slim }) {
     const ease = smoothstep(-y, 0.09, 0.21)
     const fit = slim ? 0.94 - 0.12 * ease : work ? 1 - 0.13 * ease : 1
     const r = fit * (radiusAt(y, thighs) + (fullness + volume * outer) * bulge) + extra
+    const quad = Math.exp(-((y + 0.19) ** 2) / 0.012)
+    const innerKnee = Math.exp(-((y + 0.36) ** 2) / 0.0035)
     return [
-      x * (r + 0.009 * seat) - side * 0.016 * seat,
+      x * (r + 0.009 * seat + 0.007 * quad * outer + 0.006 * innerKnee * (1 - outer)) - side * 0.016 * seat,
       y,
-      z * (r + (slim ? 0.002 : 0.007) + 0.015 * seat) - y * 0.025,
+      z * (r + (slim ? 0.002 : 0.007) + 0.015 * seat + 0.007 * quad) - y * 0.025,
     ]
   }
   // Shadowed seat belongs to the tunic. Below it, the six lead patterns
   // open into cavalry twill, mechanic's canvas, trail hose or silk stockings.
-  w.shell(
-    hip,
-    (u, v) =>
-      shade
-        .setHex(hose)
-        .multiplyScalar(0.78 + 0.22 * smoothstep(v, 0.18, 0.59))
-        .getHex(),
-    16,
-    12,
-    (u, v) => thigh(u, lerp(0.055, slim ? -0.45 : -0.482, v)),
-    true,
-  )
+  // Paint the cloth along the leg rather than restarting a gradient at
+  // the hinge. Both pieces have the same dye under the flexed knee.
+  function stockingDye(u, height) {
+    const a = tau * u
+    const lit = 0.5 + 0.5 * Math.cos(a - side * 0.85)
+    const crease = Math.exp(-((height + 0.445) ** 2) / 0.0018)
+    const wash = 0.74 + 0.24 * lit - 0.09 * crease * (1 - lit)
+    const ankleFade = smoothstep(-height, 0.27, 0.64)
+    const kneecap = Math.exp(-((height + 0.42) ** 2) / 0.0045)
+    const highlight = kneecap * Math.max(0, Math.cos(a)) * 0.09
+    const tailored = field || spat || wing || petal
+    const dyeDepth = tailored ? (side < 0 ? 0.27 : 0.055) + 0.12 * ankleFade : 0.06
+    return shade.setHex(hose).lerp(bindingDye, dyeDepth).multiplyScalar(wash + highlight).getHex()
+  }
+  // Reserve the last four rings for the patella. The rounded return
+  // remains inside the shin in extension and closes the joint in flexion.
+  const hipDepth = v => v < 0.75
+    ? lerp(0.055, -0.411, v / 0.75)
+    : lerp(-0.411, -0.493, (v - 0.75) * 4)
+  w.shell(hip, (u, v) => stockingDye(u, hipDepth(v)), 16, 16,
+    (u, v) => thigh(u, hipDepth(v)), true)
   function hemAt(u) {
     const a = tau * u
     if (work) return -hem + 0.025 * Math.cos(a - 0.6 * side)
@@ -118,7 +133,7 @@ export function pilotLegwear(w, hip, knee, side, { order, slim }) {
     if (order === 0) shade.lerp(seatDye, 1 - smoothstep(v, 0.08, 0.33))
     return shade.multiplyScalar(darken).getHex()
   }
-  w.shell(hip, upperDye, 16, 10, upper, true)
+  w.shell(hip, upperDye, 16, 8, upper, true)
   // Cut the hem back to the underlayer. Finish the outside seam in its facing.
   w.shell(hip, cloth, 20, 1, (u, v) => upper(u, 1, -v * 0.005), true)
   w.shell(
@@ -144,13 +159,19 @@ export function pilotLegwear(w, hip, knee, side, { order, slim }) {
   function shin(u, y, extra = 0) {
     const a = tau * u
     const r = radiusAt(y, calves) + extra
+    // The inner calf peaks lower than the outer head. A shallow groove
+    // at the Achilles separates the two descending leather quarters.
+    const lateral = side * Math.sin(a)
+    const belly = Math.exp(-((y + 0.139 - 0.034 * lateral) ** 2) / 0.0046)
+    const rear = Math.max(0, -Math.cos(a))
+    const tendon = Math.exp(-((y + 0.31) ** 2) / 0.006)
     return [
-      Math.sin(a) * r,
+      Math.sin(a) * (r + 0.008 * belly) - side * 0.003 * belly,
       y,
-      Math.cos(a) * (r + 0.003) - 0.013 * Math.exp(-((y + 0.17) ** 2) / 0.014),
+      Math.cos(a) * (r + 0.003 + 0.012 * belly * rear - 0.004 * tendon) - 0.009 * belly,
     ]
   }
-  w.shell(knee, hose, 16, 10, (u, v) => shin(u, lerp(0.049, -0.435, v)), true)
+  w.shell(knee, (u, v) => stockingDye(u, -0.45 + lerp(0.049, -0.435, v)), 16, 10, (u, v) => shin(u, lerp(0.049, -0.435, v)), true)
   function collar(u) {
     const a = tau * u,
       front = Math.cos(a),
@@ -170,7 +191,7 @@ export function pilotLegwear(w, hip, knee, side, { order, slim }) {
       work || field ? 0.0032 * Math.cos(23 * v + 2 * Math.sin(a)) * Math.sin(Math.PI * v) : 0
     return shin(u, y, 0.004 + cuff + fold + lift)
   }
-  surface(knee, 'greave', weave('arms', order, leather), 20, 12, (u, v) => [
+  surface(knee, 'greave', weave('arms', order, leather), 16, 11, (u, v) => [
     ...shaft(u, v),
     0.5 + 0.15 * Math.sin(tau * u),
     0.69 + 0.29 * v,
@@ -178,12 +199,12 @@ export function pilotLegwear(w, hip, knee, side, { order, slim }) {
   ])
   // A returning rim joins the stocking without exposing an open cylinder.
   w.shell(knee, facing, 20, 1, (u, v) => shaft(u, 0, -v * 0.006), true)
-  const depth = work ? 0.29 : field ? 0.24 : 0.105
-  w.shell(knee, facing, 20, 3, (u, v) => shaft(u, 0.008 + depth * v, 0.0017), true)
+  const depth = work ? 0.18 : field ? 0.12 : 0.08
+  w.shell(knee, facing, 16, 2, (u, v) => shaft(u, 0.008 + depth * v * (0.62 + 0.37 * Math.cos(tau * u - side * 1.7)), 0.0017), true)
   if (wing || petal || spat || riding) {
     // A shaped front panel. Glasswing's feather folds to the outside;
     // Goldveil's broad cream spat ends in a point above the vamp.
-    const width = spat ? 0.21 : wing ? 0.155 : riding ? 0.065 : 0.1
+    const width = spat ? 0.17 : wing ? 0.135 : riding ? 0.08 : 0.135
     w.shell(
       knee,
       spat ? facing : wing ? 0x89acae : facing,
@@ -195,10 +216,11 @@ export function pilotLegwear(w, hip, knee, side, { order, slim }) {
           : spat
             ? side * (0.08 - 0.12 * v)
             : side * 0.035
-        const edge = width * (1 - 0.75 * v) * (u * 2 - 1)
+        const fluted = (wing || petal) ? 0.75 + 0.25 * Math.sin(2 * Math.PI * v) : 1
+        const edge = width * fluted * (1 - 0.75 * v) * (u * 2 - 1)
         return shaft(
           center + edge,
-          0.07 + 0.76 * v - 0.09 * (1 - Math.abs(2 * u - 1)) * Math.sin(Math.PI * v),
+          (spat ? 0.008 : 0.07) + 0.76 * v - 0.09 * (1 - Math.abs(2 * u - 1)) * Math.sin(Math.PI * v),
           0.0026,
         )
       },
@@ -216,21 +238,12 @@ export function pilotLegwear(w, hip, knee, side, { order, slim }) {
     )
   }
   if (field) {
-    // A spiral puttee is pulled tight under a single outside keeper.
-    // The fold sits on the stocking above the shoe, fading into its collar.
-    for (const offset of [0, 0.054]) {
-      w.shell(
-        knee,
-        offset ? facing : 0x868568,
-        22,
-        2,
-        (u, v) => {
-          const y = collar(u) + 0.014 + offset + 0.049 * (u - 0.5) + 0.014 * v
-          return shin(u, y, 0.0028 * Math.sin(Math.PI * u) + 0.0008)
-        },
-        true,
-      )
-    }
+    // The overlapping canvas gaiter closes diagonally at the outer ankle.
+    // Its pointed back replaces the two horizontal wraps on the stocking.
+    w.shell(knee, facing, 8, 9, (u, v) => {
+      const edge = (2 * u - 1) * (0.22 - 0.17 * v)
+      return shaft(side * (0.44 - 0.22 * v) + edge, 0.02 + 0.79 * v, 0.0035)
+    }, true)
   } else if (wing && side === 1) {
     // Half a translucent-looking overspat folded into two unequal lobes.
     // The rising crest is sewn to the outer calf, clear of the other boot.
@@ -253,6 +266,64 @@ export function pilotLegwear(w, hip, knee, side, { order, slim }) {
       shaft(side * 0.065 + 0.055 * (2 * u - 1) * Math.sin(Math.PI * t), 0.21 + 0.265 * t, 0.0044)
     w.shell(knee, leather, 4, 6, motif, true)
     w.shell(knee, trim, 2, 4, (u, v) => motif(0.45 + 0.1 * u, 0.25 + 0.2 * v), true)
+  }
+  // Outside-facing embroidered panels are sewn into a single leg segment.
+  // Each cut has its own centerline and breadth: fern, split feather,
+  // iris, gilt chevron, cavalry piping or a workwear reinforcement.
+  const design = wing ? [0.12, 0.13, -0.10] : petal ? [0.18, 0.12, -0.12]
+    : field ? [0.22, 0.13, -0.17] : spat ? [0.08, 0.13, 0.12]
+      : work ? [0.34, 0.10, -0.04] : [0.29, 0.07, 0.08]
+  const [start, breadth, sweep] = design
+  const center = t => start + sweep * Math.sin(Math.PI * t) + 0.06 * t
+  function stockingPanel(u, t, lift) {
+    const fan = Math.sin(Math.PI * t) ** (wing || spat ? 0.78 : 1.15)
+    const a = side * center(t) + breadth * (2 * u - 1) * fan
+    const y = lerp(Math.max(-0.32, hemAt(a) + 0.018), -0.422, t)
+    return thigh(a, y, lift)
+  }
+  if (!work && hem < 0.38) {
+    w.shell(hip, (u, t) => shade.setHex(facing).lerp(seatDye, 0.22 + 0.32 * u).getHex(),
+      5, 8, (u, t) => stockingPanel(u, t, 0.0028), true)
+    w.shell(hip, trim, 2, 9, (u, t) =>
+      stockingPanel(0.35 + 0.11 * u + 0.23 * t, 0.12 + 0.76 * t, 0.0041), true)
+  }
+  if (field || spat || wing || petal) {
+    // Long fitted heel gore, visible from the travel camera. The tip rises
+    // out of the back of the gaiter, leaving the hollow of the knee free.
+    const toe = side * (field ? 0.46 : wing ? 0.39 : 0.43)
+    const length = field ? 0.115 : wing ? 0.095 : 0.068
+    const gore = (u, t, lift) => {
+      const width = (field ? 0.13 : 0.095) * Math.sin(Math.PI * (0.32 + 0.68 * t))
+      const a = toe + side * 0.035 * t - width * (u * 2 - 1)
+      const y = lerp(collar(a) - 0.027, Math.min(-0.035, collar(toe) + length), t)
+      return shin(a, y, 0.0048 + lift)
+    }
+    w.shell(knee, facing, 6, 8, (u, t) => gore(u, t, 0), true)
+    w.shell(knee, trim, 2, 6, (u, t) => gore(0.5 + (u - 0.5) * 0.11, 0.25 + 0.65 * t, 0.0013), true)
+  }
+  // The counter's sweeping back seam guides the eye down to the heel.
+  // A fork above the ankle gives the field leaf and seer plume their tips.
+  function backSeam(u, t, branch) {
+    const curve = side * (0.47 - 0.14 * t + sweep * Math.sin(Math.PI * t)
+      + branch * 0.078 * (1 - t) ** 2)
+    const width = (branch ? 0.016 : 0.028) * (0.12 + Math.sin(Math.PI * t))
+    return shaft(curve + width * (2 * u - 1), 0.10 + 0.81 * t, 0.005)
+  }
+  w.shell(knee, trim, 2, 9, (u, t) => backSeam(u, t, 0), true)
+  if (field || wing || petal) {
+    w.shell(knee, facing, 2, 9, (u, t) => backSeam(u, t, 1), true)
+  }
+  if (spat) {
+    // An inset fan follows the front of Goldveil’s cream spat. Its twin
+    // leaves meet on the instep and taper independently near the collar.
+    for (const edge of [-1, 1]) {
+      w.shell(knee, trim, 3, 9, (u, t) => {
+        const middle = side * (0.08 - 0.095 * t)
+        const leaf = Math.sin(Math.PI * t)
+        return shaft(middle + edge * 0.088 * leaf + (u - 0.5) * 0.034 * leaf,
+          0.12 + 0.51 * t, 0.0045)
+      }, true)
+    }
   }
   const latch = side * 0.175
   w.shell(
