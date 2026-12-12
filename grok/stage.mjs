@@ -313,7 +313,12 @@ export function stage(canvas, labels, onPoint) {
         active.destination.x - enemy.destination.x,
         active.destination.z - enemy.destination.z,
       )
-    } else for (const d of companions) actors.get(d.id).root.rotation.y = roadAxis + Math.PI
+    } else
+      for (const d of companions) {
+        const companion = actors.get(d.id)
+        companion.roadYaw = roadAxis + Math.PI
+        if (!companion.faced || motion.matches) companion.root.rotation.y = companion.roadYaw
+      }
     field = members.map((d) => actors.get(d.id))
     if (battle) field.push(actors.get(target))
     const slots = battle
@@ -477,9 +482,19 @@ export function stage(canvas, labels, onPoint) {
         p.x += dx * progress
         p.z += dz * progress
         if (!d.kind && dist > 0.25 && !(a.busyUntil > playbackTime)) {
-          a.root.rotation.y = Math.atan2(dx, dz)
+          const heading = Math.atan2(dx, dz)
+          const gap = heading - a.root.rotation.y
+          a.root.rotation.y +=
+            snap || battle
+              ? gap
+              : Math.atan2(Math.sin(gap), Math.cos(gap)) * (1 - Math.exp(-18 * dt))
           a.faced = true
         }
+      }
+      if (!moving && !preview && !battle && d.partySlot != null && a.roadYaw != null) {
+        const gap = a.roadYaw - a.root.rotation.y
+        a.root.rotation.y +=
+          Math.atan2(Math.sin(gap), Math.cos(gap)) * (reduced ? 1 : 1 - Math.exp(-9 * dt))
       }
       p.y = preview ? 0.1 : elevation(p.x, p.z)
       a.shade.position.set(p.x, p.y + (preview ? 0.01 : 0.06), p.z)

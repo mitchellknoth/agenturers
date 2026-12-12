@@ -90,9 +90,9 @@ export function buildAdventurer(kind, design, alias, palette, equip) {
         Math.cos(a) * (0.155 + 0.108 * t + inset + pleat) - 0.03 * t,
       ]
     }
-    w.shell(chest, s === 1 ? cloth : lining, 30, 9, (u, t) => fabric(u, t), true)
-    w.shell(chest, gold, 30, 1, (u, t) => fabric(u, 0.91 + 0.024 * t, 0.003))
-    w.shell(chest, ink, 30, 1, (u, t) => fabric(u, 0.955 + 0.045 * t, 0.002), true)
+    w.flexShell(chest, s === 1 ? cloth : lining, 30, 9, (u, t) => fabric(u, t), true)
+    w.flexShell(chest, gold, 30, 1, (u, t) => fabric(u, 0.91 + 0.024 * t, 0.003))
+    w.flexShell(chest, ink, 30, 1, (u, t) => fabric(u, 0.955 + 0.045 * t, 0.002), true)
   }
   for (let side of [-1, 1]) {
     const hip = joint(body, 'hip' + side, side * 0.143, 0.99, 0),
@@ -163,8 +163,8 @@ export function buildAdventurer(kind, design, alias, palette, equip) {
           -0.087 - 0.18 * Math.sin(t * 1.9) - 0.046 * Math.sin(u * Math.PI) + edge,
         ]
       }
-    w.shell(mantle, j ? lining : cloth, 6, 12, (u, t) => tail(u, t), true)
-    w.shell(mantle, gold, 1, 12, (u, t) => tail(0.16 + u * 0.047, t, -0.003))
+    w.flexShell(mantle, j ? lining : cloth, 6, 12, (u, t) => tail(u, t), true)
+    w.flexShell(mantle, gold, 1, 12, (u, t) => tail(0.16 + u * 0.047, t, -0.003))
   }
   w.gem(chest, gold, [-0.209, 0.545, 0.117], [0.052, 0.052, 0.027])
   w.gem(chest, glow, [-0.209, 0.545, 0.144], [0.025, 0.029, 0.011], null, true)

@@ -4,6 +4,7 @@ import { guardianFor } from './actors/guardians.mjs'
 import { pilotFor } from './actors/pilots.mjs'
 import { technique, timing } from './actors/combat.mjs'
 import { animateSigil, buildSigil, isSigil } from './actors/sigils.mjs'
+import { secondaryMotion } from './actors/drape.mjs'
 import { buildEffects } from './actors/effects.mjs'
 
 const library = new Map()
@@ -61,6 +62,7 @@ export function createActor(kind, alias, id) {
     disposed = false
 
   const canEquip = ['warden', 'ranger', 'seer'].includes(kind)
+  const drape = canEquip && secondaryMotion(rig)
   let equipped = null,
     badge,
     motif
@@ -303,10 +305,30 @@ export function createActor(kind, alias, id) {
       // lagging ribbons carry the recoil through softer overlapping arcs.
       chest.rotation.z += 0.025 * sway * (1 - stride) + 0.095 * draw - 0.065 * cut
       head.rotation.y += 0.095 * sway * (1 - stride) * (1 - pulse)
+      const gaitRoll = Math.sin(gait + 0.5) * stride
+      drape.update(
+        dt,
+        root.rotation.y + chest.rotation.y,
+        0.48 * gaitRoll + 0.27 * draw - 0.48 * cut + 0.16 * rest,
+        stride * (0.85 + 0.15 * Math.cos(2 * gait)) +
+          0.55 * cut -
+          0.23 * draw +
+          0.72 * recoil -
+          0.2 * rest,
+      )
+      // The ribcage transfers over the supporting leg; the head stays
+      // comparatively level and the trailing forearm finishes the backswing.
+      chest.position.x = 0.033 * gaitRoll
+      chest.rotation.z += 0.063 * gaitRoll
+      hands[0].rotation.x += 0.22 * Math.sin(gait - 0.58) * stride
+      hands[1].rotation.x -= 0.22 * Math.sin(gait - 0.58) * stride
+      head.rotation.z -= 0.047 * gaitRoll
+      head.rotation.y -= 0.13 * drape.hairSwing
+      bone.tresses.rotation.y = -0.32 * drape.hairSwing
       bone.tresses.rotation.x = 0.035 * breath + 0.2 * stride + 0.12 * recoil
       bone.tresses.rotation.z = 0.035 * sway - 0.12 * chest.rotation.y
       mantle.rotation.x += 0.14 * stride + 0.14 * wind + 0.05 * breath
-      mantle.rotation.y = -0.26 * chest.rotation.y + 0.045 * sway
+      mantle.rotation.y = -0.26 * chest.rotation.y + 0.045 * sway - 0.23 * drape.clothSwing
       const blink = T.MathUtils.euclideanModulo(age, 4.3)
       bone.lashes.scale.y = blink < 0.16 ? Math.max(0.08, Math.abs(blink - 0.08) / 0.08) : 1
       arms[1].rotation.y += 0.09 * sway + 0.2 * wind
