@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { armwear, bracer } from './armwear.mjs'
 import { cutaway, dressForm, fastenings, neckline } from './fastenings.mjs'
 import { patch, surface, weave } from './cloth.mjs'
 export { loadVestments } from './cloth.mjs'
@@ -348,23 +349,7 @@ export function sleeve(w, arm, hand, side, style) {
       cut,
       true,
     )
-    // An angled pair of silk ties. Kept on the arm joint even in a high cast.
-    for (const [y, depth, tone] of [
-      [-0.126, 0.035, ink],
-      [-0.175, 0.009, gold],
-    ]) {
-      const band = (u, t, rise = 0) => {
-        const a = u * tau
-        const r = (0.95 - 0.042 * t) * shoulder + rise
-        return [
-          Math.sin(a) * r,
-          y - depth * t - 0.016 * side * Math.sin(a),
-          Math.cos(a) * r * 1.114,
-        ]
-      }
-      w.shell(arm, tone, 22, 2, band, true)
-      w.shell(arm, gold, 22, 1, (u, t) => band(u, 0.08 + 0.085 * t, 0.0011))
-    }
+    armwear(w, arm, side, tile, cap, shoulder)
   } else {
     surface(arm, 'sleeve', textile, 24, cap.length - 1, (u, v) => {
       const xyz = cut(u, v)
@@ -510,6 +495,7 @@ export function sleeve(w, arm, hand, side, style) {
   ]) {
     w.shell(hand, c, 24, 1, (u, t) => forearm(u, v + t * dist, c === gold ? 0.0024 : 0.001), true)
   }
+  if (isBare) bracer(w, hand, side, tile, forearm)
 }
 
 // Sample two extra pieces from Runekeeper's fitted sash. Merge them with
