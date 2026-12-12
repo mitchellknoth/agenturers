@@ -18,6 +18,7 @@ import { commandPanel } from './first-command-panel.mjs'
 import { canPrepareCommand } from './first-command.mjs'
 import { drillPanel } from './drill-panel.mjs'
 import { trainingPanel } from './training.mjs'
+import { huntHallPanel } from './hunt-hall-panel.mjs'
 import { atLodge, surveyPanel } from './survey-panel.mjs'
 import { towns, townAt } from './settlements.mjs'
 import './inspection.css'
@@ -213,6 +214,40 @@ async function rehearse(member) {
 function canEdit() {
   return !watch && snapshot?.self.hp && !snapshot.battle && townAt(snapshot.self)
 }
+async function openHuntHall() {
+  const opened = snapshot
+  if (watch || !opened?.tactics?.huntHall) return
+  dialog('Dawnpost Hunt Hall')
+  const root = document.createElement('div')
+  $('copy').append(root)
+  const active = () => !watch && root.isConnected && $('panel').open && snapshot?.self.id === opened.self.id
+  const read = () => request('look', {}, opened.self.id)
+  try {
+    const state = await read()
+    if (!active()) return
+    if (!state.tactics.huntHall || state.self.rev !== opened.self.rev) {
+      root.textContent = 'The captain moved. Reopen the hall.'
+      return
+    }
+    huntHallPanel(root, state, {
+      busy: locked || Boolean(expedition),
+      browse: () => { if (active() && !snapshot.battle) $('ledger').click() },
+      confirm: async action => {
+        try {
+          const fresh = await read()
+          if (!active()) return
+          if (locked || expedition || performance.now() < ready || fresh.self.rev !== opened.self.rev ||
+              snapshot.self.rev !== opened.self.rev || !fresh.tactics.legalActions.includes(action)) {
+            root.textContent = 'The party or challenge changed. Reopen the hall before choosing.'
+            return
+          }
+          $('panel').close()
+          await act(action, {rev: opened.self.rev}, opened.self.id)
+        } catch { if (active()) root.textContent = 'Inspection failed. Reopen the hall.' }
+      }
+    })
+  } catch { if (active()) root.textContent = 'Inspection failed. Reopen the hall.' }
+}
 $('company').onclick = () => {
   keys.clear()
   if (!watch) cancelTravel()
@@ -232,6 +267,9 @@ $('company').onclick = () => {
           ? 'Choose companions in turn order. Remove one to free a slot. Party members fight using the captain’s HP and level.'
           : 'Visit a town to change your party. Select a town on the map to travel.',
   )
+  const hall = snapshot.tactics?.huntHall
+  if (!watch && hall && (hall.status === 'won' || town?.name === 'Dawnpost' || snapshot.battle?.target === hall.target))
+    option(town?.name === 'Dawnpost' ? 'Hunt Hall' : 'Under the Bell', openHuntHall)
   if (expedition || expeditionPlan(snapshot)) {
     option('Shared expedition', showExpedition)
   }
@@ -715,6 +753,7 @@ function update(s) {
   }
   const before = snapshot?.self
   const previousTown = snapshot?.town
+  const previousHall = snapshot?.tactics?.huntHall?.status
   const priorTraining = snapshot?.tactics?.training
   const previousHunts = snapshot?.hunts
   const { self, players, enemies: foes, events } = s
@@ -806,7 +845,7 @@ function update(s) {
       : self.hp
         ? s.town
           ? s.town +
-            (s.actions.includes('train') ? ' · Open Party to train' : ' · Change companions here')
+            (s.tactics?.huntHall && s.town === 'Dawnpost' ? ' · Party → Hunt Hall' : s.actions.includes('train') ? ' · Open Party to train' : ' · Change companions here')
           : 'Tap to travel · Drag to look · Map to explore'
         : 'Rest to revive at Cinderwatch'
   // History can guide initial framing without reanimating previous turns.
@@ -896,6 +935,13 @@ function update(s) {
   if (prize) {
     notice('Trophy earned · ' + prize.name + ' · +' + prize.bonusXp + ' XP bonus')
     if (prize.id === tracked?.id) cancelTravel()
+  }
+  if (!watch && s.tactics?.huntHall?.status === 'won') {
+    const atHall = s.town === 'Dawnpost' && !s.battle && self.hp > 0
+    $('hint').textContent = atHall ? 'Kiln pennant ready · Party → Hunt Hall' : 'Kiln pennant ready · Party → Under the Bell'
+    if (previousHall !== 'won' || before?.id !== self.id || (atHall && previousTown !== s.town))
+      notice(atHall ? 'Under the Bell complete. Mount your kiln pennant here.' :
+        'Under the Bell complete. Return to Dawnpost to mount your kiln pennant.')
   }
   if (tracked && arrived && !quarry.hp)
     $('readout').textContent =
@@ -1000,6 +1046,8 @@ $('exit').onclick = () => {
   keys.clear()
   snapshot = null
   expedition = completedReturn = null
+  clearTimeout(noticeTimer)
+  $('notice').hidden = true
   token = ''
   watch = ''
   focus = ''

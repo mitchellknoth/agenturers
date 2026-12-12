@@ -1,3 +1,4 @@
+import { regentId, hallAction, inHall, hallView, bellTurn, forfeitBell, settleBell } from './hunt-hall.mjs'
 import { lodgeSurvey } from './survey.mjs'
 import { PartyWaits } from './world-waits.mjs'
 import { z } from 'zod'
@@ -49,7 +50,7 @@ export const joinSchema = z.strictObject({
 })
 export const watchSchema = z.strictObject({ id, replay: z.boolean().optional() })
 export const actShape = {
-  action: z.enum(['move', 'strike', 'guard', 'mark', 'rest', 'attune', 'party', 'engage', 'flee', 'train', 'assign']),
+  action: z.enum(['move', 'strike', 'guard', 'mark', 'rest', 'attune', 'party', 'engage', 'flee', 'train', 'assign', 'pin_bell', 'mount_pennant']),
   party: partySchema.optional(),
   member: z.enum(pilots.map((pilot) => pilot.name)).optional(),
   controller: id.nullable().optional(),
@@ -353,6 +354,7 @@ export class WorldRoom {
       CREATE TABLE IF NOT EXISTS parties(player TEXT PRIMARY KEY, companions TEXT NOT NULL, target TEXT, life INTEGER, turn INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS controllers(captain TEXT NOT NULL, member TEXT NOT NULL, hero TEXT NOT NULL, granted INTEGER NOT NULL, PRIMARY KEY(captain,member));
       CREATE TABLE IF NOT EXISTS elite_counters(enemy TEXT PRIMARY KEY, phase INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS bell_contract(player TEXT PRIMARY KEY,status TEXT NOT NULL,life INTEGER NOT NULL DEFAULT -1,guarded INTEGER NOT NULL DEFAULT 0,hit INTEGER,forfeited INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS trophies(player TEXT, enemy TEXT, PRIMARY KEY(player,enemy));
       CREATE TABLE IF NOT EXISTS hits(enemy TEXT,player TEXT,time INTEGER,PRIMARY KEY(enemy,player));
       CREATE TABLE IF NOT EXISTS companion_credit(enemy TEXT,life INTEGER,captain TEXT,guest TEXT,time INTEGER,PRIMARY KEY(enemy,life,captain,guest));
@@ -530,6 +532,7 @@ export class WorldRoom {
         if (!p) throw new WorldError(401, 'Invalid bearer.')
         // A public ID can narrow the bearer to a watched save, never grant access.
         const expected = req.headers.get('x-expected-hero')
+        if (hallAction(body.action) && !expected) throw new WorldError(400, 'Pin the captain with expectedHero.')
         if (body.expedition && !expected) throw new WorldError(400, 'An expedition requires expectedHero.')
         if (expected && expected !== p.id)
           throw new WorldError(409, 'This token belongs to a different hero. Stop this quest.')
@@ -612,7 +615,9 @@ export class WorldRoom {
     )
     const huntStates = new Map()
     const enemies = []
+    let regent
     for (const row of this.rows(enemyQuery)) {
+      if (row.id === regentId) regent = row
       const enemy = enemyAt(row, now)
       if (huntIds.includes(row.id)) {
         const { hp, maxHp, respawnMs } = enemy
@@ -647,6 +652,13 @@ export class WorldRoom {
         : self.hp
           ? actions
           : ['rest']
+    const atHall = inHall(self, mode)
+    const contract = owner && mode && this.first('SELECT * FROM bell_contract WHERE player=?', id)
+    const hall = owner && mode && hallView(contract, regent, now, cutoff, atHall)
+    if (atHall && owner) {
+      if (!contract) available.push('pin_bell')
+      if (contract?.status === 'won') available.push('mount_pennant')
+    }
     const canAttack = enemies.some((e) => e.inRange && e.hp > 0)
     // Predicted choices after recovery are useful even on a fresh connection.
     // Transactions still validate the current position, health and timing.
@@ -657,6 +669,7 @@ export class WorldRoom {
     const command = owner && inspect && firstCommand(self, mode)
     const survey = owner && inspect && lodgeSurvey(self, mode, enemies)
     const tactics = {
+      ...(hall && { huntHall: hall }),
       ...(survey && { survey }),
       reach,
       restHp: restHp(self),
@@ -790,10 +803,16 @@ export class WorldRoom {
     const before = replayState(p)
     if (grant && (!battle || !battle.slot || mode.party[battle.slot].name !== grant.member))
       throw new WorldError(409, 'Wait for the assigned battle slot.')
-    if (mode && !partyActions(p, mode, sigilChoices(p)).includes(a.action))
+    if (mode && !hallAction(a.action) && !partyActions(p, mode, sigilChoices(p)).includes(a.action))
       throw new WorldError(409, 'Action unavailable. Inspect current battle and town.')
     let combat
-    if (a.action === 'move') {
+    if (hallAction(a.action)) {
+      if (!inHall(p, mode)) throw new WorldError(409, 'Visit Dawnpost with a living party outside battle.')
+      const accepted = a.action === 'pin_bell'
+        ? this.first("INSERT INTO bell_contract(player,status) VALUES(?,'pinned') ON CONFLICT DO NOTHING RETURNING player", p.id)
+        : this.first("UPDATE bell_contract SET status='mounted' WHERE player=? AND status='won' RETURNING player", p.id)
+      if (!accepted) throw new WorldError(409, 'Challenge changed. Inspect the Hunt Hall.')
+    } else if (a.action === 'move') {
       combat = this.move(p, a, now, mode)
     } else if (a.action === 'party') {
       if (!townAt(p)) throw new WorldError(409, 'Change the party in town.')
@@ -832,6 +851,7 @@ export class WorldRoom {
       this.event(p.id, a.target, 'engage', 0, p.x, p.z)
     } else if (a.action === 'flee') {
       if (!battle) throw new WorldError(409, 'No active battle.')
+      forfeitBell(this.sql, p.id, battle.target === regentId)
       const town = refuge(p)
       p.x = town.x
       p.z = town.z
@@ -880,7 +900,7 @@ export class WorldRoom {
       now,
       p.id
     )
-    this.sql.exec(
+    if (!hallAction(a.action)) this.sql.exec(
       'INSERT INTO hero_replay(player,rev,entry) VALUES(?,?,?)',
       p.id,
       after.rev,
@@ -949,14 +969,18 @@ export class WorldRoom {
         e.id
       )
       this.sql.exec('INSERT OR REPLACE INTO hits VALUES(?,?,?)', e.id, p.id, now)
-      this.sql.exec(
-        'DELETE FROM hits WHERE enemy=? AND player NOT IN (SELECT player FROM hits WHERE enemy=? ORDER BY (player=?) DESC,time DESC,player LIMIT 32)',
+      const evicted = this.rows(
+        'DELETE FROM hits WHERE enemy=? AND player NOT IN (SELECT player FROM hits WHERE enemy=? ORDER BY (player=?) DESC,time DESC,player LIMIT 32) RETURNING player',
         e.id,
         e.id,
         p.id
       )
+      if (e.id === regentId) for (const lost of evicted)
+        this.sql.exec("UPDATE bell_contract SET hit=NULL WHERE player=? AND status='pinned' AND life=?", lost.player, row.life)
       this.event(p.id, e.id, a.action, hit, e.x, e.z)
     }
+    if (e.id === regentId && !guest)
+      bellTurn(this.sql, p.id, row.life, now, hit > 0, a.action === 'guard' && next.charged && damage > 0 && damage < p.hp)
     const protectedHp = raisingGuard && next.guardedDamage < (next.attackCounterDamage ?? next.incomingDamage)
     if (guest && (hit > 0 || heal > 0 || protectedHp)) {
       // row.life is the life on entry, including when this turn dealt the finishing hit.
@@ -995,6 +1019,7 @@ export class WorldRoom {
         )
       p.guard = 0
       p.hp -= damage
+      if (!p.hp) forfeitBell(this.sql, p.id, e.id === regentId)
       this.event(e.id, p.id, 'strike', damage, p.x, p.z)
       if (defensive) return { response: { foe, damage }, ...(record.applied && { applied: record.applied }), ...(prepared && { setup: prepared }), ...(a.action === 'rest' && { heal }) }
       record.counter = damage
@@ -1003,6 +1028,7 @@ export class WorldRoom {
     changed.add(e.id)
     if (hunt) this.sql.exec('DELETE FROM elite_counters WHERE enemy=?', e.id)
     const cutoff = now - contributionWindowMs
+    if (e.id === regentId) settleBell(this.sql, row.life, cutoff)
     const direct = this.rows('SELECT player FROM hits WHERE enemy=? AND time>=?', e.id, cutoff)
     const baseXp = 25 * e.level
     for (const { player } of direct) {

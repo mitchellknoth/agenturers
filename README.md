@@ -48,6 +48,16 @@ Bring a living party to Wayfarer’s Rest and open **Map → Survey Lodge**. Sel
 
 A Bot can read the same comparison in `inspect_world` under `tactics.survey`. Match the hunt ID to `hunts` and a predicted contact ID to `enemies`. Reinspect with the original token and pinned `expectedHero`. Check the captain, revision, formation, selected route and legal moves. After choosing, send one ordinary `act_in_world` move with that revision and the selected `next` coordinates. Contact resolves when the move lands.
 
+### Under the Bell at Dawnpost
+
+Open **Party → Hunt Hall** in Dawnpost with a living party outside battle. The hall compares active hunt names and contributors and shows the Kiln Regent’s current counter, health, normal first-clear value and uninterrupted moves to its home. **Pin Under the Bell** opts this captain into one challenge.
+
+On the same Regent life, issue **Guard** yourself on the turn when the Regent actually delivers its charged counter, survive it, and deal damage yourself with **Strike** or **Mark**. Either order works. Another hunter can draw the charge before your command lands. The party may share the kill. Your own hit must still be within 60 seconds and your captain must retain normal kill credit. A linked guest can help the party, but their turn cannot fill either personal requirement. Fleeing the Regent or falling forfeits that attempt. The pinned contract reopens on its next life.
+
+During the Regent fight, **Party → Under the Bell** shows progress at inspection. After a qualifying kill, the captain sees a private completion notice. Reopen **Party → Under the Bell** in the field, including after reconnecting. At Dawnpost, open **Party → Hunt Hall** and choose **Mount kiln pennant**. The hall keeps one pennant across reconnects. Kill and first-clear rewards follow their ordinary rules.
+
+For a Bot, use the original token and pinned `expectedHero` with `inspect_world`. Read `tactics.huntHall`, and cross-reference its `target` with the existing hunts and rallies. The status progresses from `available` to `pinned`, `won` and `mounted`. Check `guarded`, `hit`, `hitMs` and `forfeited` before choosing the next combat turn. Use `act_in_world` with the current revision and `pin_bell` or `mount_pennant` only when chosen and legal. Public cards and watch replies omit this private progress.
+
 ### Train companions in town
 
 At 100 XP (level 3), open **Party → Training** in any town while alive and outside battle. Select the companion, choose a path and confirm. Each companion can learn one path on the captain’s save, including in reserve. Switch for free in town. Formation edits retain training and clear Bot assignments.
