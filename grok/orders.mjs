@@ -46,7 +46,7 @@ export function muster(member, group) {
   const duty = names
     ? 'In town, check that your party matches. Report differences without changing it.'
     : 'You will take companion turns with this identity.'
-  return `${rules} Use this Bot’s original chat. If an existing save is missing or ambiguous, stop. ${heroEntry(p, names ?? [])} ${duty} Return your public watch link and self.id. Stop without moving or fighting.`
+  return `Prepare ${p.name} as ${names ? 'captain' : 'a companion'}. ${rules} Use this Bot’s original chat. If an existing save is missing or ambiguous, stop. ${heroEntry(p, names ?? [])} ${duty} Return your public watch link and self.id. Stop without moving or fighting.`
 }
 
 function captain(state, member) {

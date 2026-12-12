@@ -10,6 +10,12 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
+#dispatch .messenger > button {
+  min-height: 44px;
+}
+#dispatch #draftStatus {
+  overflow-wrap: anywhere;
+}
 #dispatch > .messenger {
   padding: 9px 0;
   border-top: 1px solid #cdeaff30;
@@ -160,6 +166,7 @@
 }
 #dispatch textarea,
 #returnManual {
+  user-select: text;
   width: 100%;
   font: 16px system-ui;
   resize: vertical;

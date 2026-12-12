@@ -99,6 +99,7 @@ test('each Bot prepares exactly one saved identity and stops before moving', () 
       const prompt = muster({ ...pilot, label: 'PRIVATE', style: 'PRIVATE' }, group)
       const create = `enter_world once name="${pilot.name}" role="${pilot.role}" party=${JSON.stringify(group?.map((p) => p.name) ?? [])}`
       assert.ok(prompt.length <= 1000)
+      assert.ok(prompt.startsWith(`Prepare ${pilot.name} as ${group ? 'captain' : 'a companion'}.`))
       assert.equal(prompt.match(/enter_world/g)?.length, 1)
       assert.ok(prompt.includes('Never entered? ' + create))
       assert.match(

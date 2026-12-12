@@ -564,14 +564,10 @@ $('launch').onclick = () => {
     option('Set up Bot turns', () => {
       dialog(
         'Gather your party',
-        'Copy one draft into each Bot’s chat. Each Bot returns a watch link and waits. Keep each token in its original chat.',
+        'Give each Bot its draft in the original chat. It keeps its token and hero ID together, returns a watch link and waits.',
         'Open the captain’s link in town. Choose Party → Assign Bot turns and enter each companion’s link.',
       )
-      prepareParty(dispatchRoot(), leader, group, copyQuest)
-      const status = document.createElement('p')
-      status.id = 'draftStatus'
-      status.setAttribute('role', 'status')
-      $('copy').append(status)
+      prepareParty(dispatchRoot(), leader, group)
     })
 }
 function dispatchRoot() {
@@ -615,11 +611,6 @@ async function copyQuest(prompt, recipient) {
   const active = () => content?.isConnected && $('panel').open
   try {
     if (!(await copyText(prompt, active)) || !active()) return
-    if ($('draftStatus')) {
-      $('draftStatus').textContent =
-        'Draft copied for ' + recipient + ' · Send it in that Bot’s chat.'
-      return
-    }
     $('panel').close()
     notice(recipient ? 'Draft copied for the captain' : 'Quest copied')
   } catch {
