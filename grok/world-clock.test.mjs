@@ -2252,3 +2252,33 @@ test('Runekeeper training is owner-pinned, L5 and canonical, closes prior expedi
   assert.deepEqual(personal.tactics.lastRune,{skill:'dawn',amount:6})
   assert.equal(personal.tactics.training.Runekeeper,'dusk')
 })
+
+test('Dusk handoff uses actual remaining Mark time and landed HP at the 26/27 Lantern boundary', async t => {
+  const {db,invoke} = clockWorld(t)
+  const captain = await (await invoke('join',{name:'Marshal',role:'warden',party:['Runekeeper']})).json()
+  const id = captain.self.id, target = 'e-40'
+  const foe = db.prepare('SELECT x,z FROM enemies WHERE id=?').get(target)
+  db.prepare("UPDATE players SET level=5,xp=200,sigil='stone',x=?,z=? WHERE id=?").run(foe.x,foe.z,id)
+  const act = async (action,rev) => {
+    const r = await invoke('act',{action,rev,target},captain.token,id)
+    assert.equal(r.status,200,await r.clone().text())
+    return r.json()
+  }
+  let rev=0
+  for (const [startHp,elapsed,remaining,partyHp] of [[27,7999,0,3],[27,8000,1,0],[26,8000,0,3]]) {
+    db.prepare('UPDATE players SET xp=200,level=5,hp=12,ready=0 WHERE id=?').run(id)
+    db.prepare('UPDATE enemies SET hp=?,marked=0,until=0 WHERE id=?').run(startHp,target)
+    db.prepare("UPDATE parties SET runekeeper='dusk',target=?,life=(SELECT life FROM enemies WHERE id=?),turn=2,setup=NULL WHERE player=?").run(target,target,id)
+    db.prepare('INSERT OR REPLACE INTO elite_counters VALUES(?,2)').run(target)
+    const hit = await act('mark',rev++)
+    assert.equal(hit.self.hp,3)
+    assert.deepEqual(hit.lastPartyRune,{skill:'dusk',amount:3,foe:'Mire Lantern'})
+    t.mock.timers.tick(elapsed)
+    const inspect = await (await invoke('look',{},captain.token,id)).json()
+    const expected = inspect.enemies.find(e=>e.id===target)
+    assert.equal(expected.hp - expected.forecast.strikeDamage,remaining)
+    const result = await act('strike',rev++)
+    assert.equal(result.self.hp,partyHp)
+    assert.equal(result.enemies.find(e=>e.id===target).hp,remaining)
+  }
+})

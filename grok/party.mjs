@@ -24,7 +24,7 @@ function trainingAdvice(team) {
   const trainable = team.some((m) => pilots.some((p) => p.name === m.name && p.role === m.role &&
     ['Glasswing', 'Ironwright', 'Pathfinder'].includes(p.name)))
   const advice = trainable ? 'L3 town train null tactics.training.' : ''
-  return ['Keep skills.', advice, 'Never train Marshal.'].filter(Boolean).join(' ')
+  return ['Keep skills.', advice, 'Skip Marshal/runes.'].filter(Boolean).join(' ')
 }
 
 // Launch selections and copied resumes can both predate a changed assignment.

@@ -109,5 +109,39 @@ try {
     proc.stdin.end(cap.token)
     assert.equal(await new Promise(resolve=>proc.on('close',resolve)),0)
   }
+  await cool(cap)
+  const dusk = {rev:5,action:'train',member:'Runekeeper',skill:'dusk'}
+  await owner(dusk)
+  await stop()
+  // Stage the design's wounded, charged Lantern on the same populated namespace.
+  const wounded = new DatabaseSync(join(state,rel))
+  const lantern = 'e-40'
+  try {
+    const {x,z} = wounded.prepare('SELECT x,z FROM enemies WHERE id=?').get(lantern)
+    wounded.prepare("UPDATE players SET x=?,z=?,hp=12,sigil='stone' WHERE id=?").run(x,z,cap.self.id)
+    wounded.prepare('UPDATE enemies SET hp=27 WHERE id=?').run(lantern)
+    wounded.prepare('INSERT OR REPLACE INTO elite_counters VALUES(?,2)').run(lantern)
+  } finally { wounded.close() }
+  await boot(2)
+  await cool(cap)
+  await owner({rev:6,action:'engage',target:lantern,opener:'Runekeeper'})
+  const guestReady = () => tool('await_party_turn',{...pin(guest),captain:cap.self.id,startRev:6,startKills:1,waitMs:1})
+  const beforeRollback = await guestReady()
+  const risk = s => s.enemies.find(e=>e.id===s.battle.target).forecast
+  const f = risk(beforeRollback)
+  assert.deepEqual([f.incomingDamage,f.markCounterDamage,f.guardedDamage],[12,9,3])
+  await boot(1)
+  await owner(dusk)
+  assert.deepEqual(risk(await guestReady()),f)
+  // Decide from the pre-rollback public advice. No fresh version nonce is required.
+  const decision = {action:f.markCounterDamage < beforeRollback.self.hp && f.incomingDamage >= beforeRollback.self.hp ? 'mark':'guard'}
+  if (decision.action === 'mark') decision.target = beforeRollback.battle.target
+  const response = await tool('companion_turn',{...pin(guest),captain:cap.self.id,
+    rev:beforeRollback.self.rev,expedition:beforeRollback.expedition,...decision})
+  assert.equal(response.self.hp,3)
+  assert.deepEqual(response.lastPartyRune,{skill:'dusk',amount:3,foe:'Mire Lantern'})
+  await boot(2)
+  assert.deepEqual((await look(guest)).tactics.lastRune,{skill:'dusk',amount:3})
+  assert.equal((await look(cap)).tactics.lastRune,undefined)
   console.log('Passed original → compatible → enabled → compatible → enabled. Linked Mark, exact retry, private note, replay, grants and shared XP survived.')
 } finally {try {await stop()} finally {await rm(dir,{recursive:true,force:true})}}
