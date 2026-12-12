@@ -106,3 +106,117 @@ test('shared XP advances a spectator without a hero action and cannot roll back 
   assert.ok(!newerWatch(award, { ...award, id: 'other' }, 3, 4))
   assert.ok(!newerWatch(award, { ...award, rev: 1 }, 3, 4))
 })
+
+test('party shots render the recorded member and use that role for hit timing', () => {
+  const shots = sequence(
+    self,
+    ['warden', 'seer', 'ranger'].map((role, i) => ({
+      action: 'strike',
+      turn: i + 1,
+      member: { name: ['Marshal', 'Glasswing', 'Pathfinder'][i], role },
+      before,
+      after: { ...before, hp: 5 },
+      foe,
+      damage: 2,
+      counter: 3,
+    })),
+  )
+  assert.deepEqual(
+    shots.map((s) => s.start.self.name),
+    ['Marshal', 'Glasswing', 'Pathfinder'],
+  )
+  assert.deepEqual(
+    shots.map((s) => s.start.self.role),
+    ['warden', 'seer', 'ranger'],
+  )
+  assert.equal(new Set(shots.map((s) => s.start.self.id)).size, 3)
+  assert.equal(shots[0].start.self.id, self.id)
+  assert.ok(shots[1].impact > shots[2].impact && shots[2].impact > shots[0].impact)
+  for (const shot of shots) {
+    assert.equal(shot.events[0].actor, shot.start.self.id)
+    assert.equal(shot.events[1].target, shot.end.self.id)
+    assert.equal(shot.start.self.maxHp, self.maxHp)
+    assert.equal(shot.end.self.hp, 5)
+    assert.deepEqual(shot.start.players, [])
+  }
+  assert.equal(shots[2].summary, 'Turn 3 · Pathfinder · Strike · 2 damage · −3 HP')
+})
+
+test('defensive turns show guard or healing before the recorded counter makes contact', () => {
+  const member = { name: 'Aegis', role: 'warden' }
+  const response = { foe, damage: 4 }
+  const [guard, rest] = sequence(self, [
+    {
+      action: 'guard',
+      turn: 2,
+      member,
+      before: { ...before, guarding: false },
+      after: { ...before, hp: 4, guarding: false },
+      response,
+    },
+    {
+      action: 'rest',
+      turn: 3,
+      member,
+      before: { ...before, hp: 4, guarding: false },
+      after: { ...before, hp: 0, guarding: false },
+      heal: 12,
+      response: { foe, damage: 16 },
+    },
+  ])
+  assert.equal(guard.start.tactics.guarding, true)
+  assert.equal(guard.end.tactics.guarding, false)
+  assert.equal(guard.opening, 'Turn 2 · Aegis · Guard raised')
+  assert.equal(rest.start.self.hp, 16)
+  assert.equal(rest.end.self.hp, 0)
+  assert.equal(rest.summary, 'Turn 3 · Aegis · Rest · +12 HP · −16 HP · Fallen')
+  for (const [shot, action, amount, hit] of [
+    [guard, 'guard', 0, 4],
+    [rest, 'rest', 12, 16],
+  ]) {
+    assert.ok(shot.impact > 0)
+    assert.deepEqual(shot.start.enemies, [foe])
+    assert.deepEqual(shot.end.enemies, [foe])
+    const actor = shot.start.self.id
+    assert.deepEqual(shot.events, [
+      { actor, target: actor, action, amount },
+      { actor: foe.id, target: actor, action: 'strike', amount: hit },
+    ])
+  }
+})
+
+test('encounter openings, escape and roster edits never borrow a previous enemy or the live roster', () => {
+  const hit = { action: 'strike', before, after, foe, damage: 1, counter: 1 }
+  const battle = { target: 'e-7', turn: 1, slot: 0 }
+  const travel = { ...after, x: 9, z: 12 }
+  const entries = [
+    { action: 'engage', before, after, battle },
+    { action: 'move', before, after: travel, battle },
+    { action: 'party', before, after },
+    { action: 'flee', before: travel, after },
+  ]
+  const shots = sequence(
+    self,
+    entries.flatMap((entry) => [hit, entry]),
+  )
+  assert.deepEqual(
+    shots.filter((_, i) => i % 2).map((s) => s.summary),
+    [
+      'Engage · e-7',
+      'Travel · 15 m · Encounter e-7',
+      'Party updated in town',
+      'Flee · Returned to town',
+    ],
+  )
+  for (const shot of shots.filter((_, i) => i % 2)) {
+    assert.deepEqual(shot.start.enemies, [])
+    assert.deepEqual(shot.end.enemies, [])
+  }
+  assert.ok(shots[7].revive)
+  assert.deepEqual(shots[7].start.self, shots[7].end.self)
+  const [, outside] = sequence(self, [
+    { ...hit, member: { name: 'Pathfinder', role: 'ranger' }, turn: 1 },
+    { action: 'rest', before, after },
+  ])
+  assert.deepEqual(outside.start.enemies, [])
+})
