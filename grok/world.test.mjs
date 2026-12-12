@@ -82,6 +82,9 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   )
   assert.ok(JSON.stringify(brief).length < JSON.stringify(marked.structuredContent).length / 2)
   assert.equal((await post('act', { ...mark, brief: true }, token)).status, 400)
+  const browserRetry = await (await post('act?brief=1', mark, token)).json()
+  assert.equal(browserRetry.players[0].id, ally.self.id)
+  assert.ok(browserRetry.events.length > 0)
   const strike = { action: 'strike', target: 'e-0', rev: 0 }
   const simultaneous = await Promise.all([
     post('act', strike, ally.token),

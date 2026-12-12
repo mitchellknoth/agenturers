@@ -616,3 +616,38 @@ test('replay exposes only accepted actions and exact public state, retaining 24 
   assert.deepEqual(await trail(other.self.id), independent)
   assert.equal(db.prepare('SELECT count(*) AS n FROM hero_replay').get().n, 25)
 })
+
+test('compact action replies count only active neighbors and bypass the scene query', async (t) => {
+  const { db, invoke } = clockWorld(t)
+  const { token } = await (await invoke('join', { name: 'Ash', role: 'warden' })).json()
+  const command = { action: 'mark', target: 'e-0', rev: 0 }
+  const compact = async () => (await invoke('act?brief=1', command, token)).json()
+  const first = await compact()
+  assert.equal(first.nearbyPlayers, 0)
+  assert.equal(first.self.rev, 1)
+  assert.equal((await invoke('act?brief=1', { action: 'rest', rev: 0 }, token)).status, 409)
+
+  const peer = db.prepare(`INSERT INTO players(id,name,x,z,cx,cz,seen)
+    VALUES(?, 'Peer sentinel', (? - 4)*25, (? - 4)*25, ?, ?, ?)`)
+  const add = (id, x, z, age = 0) => peer.run(id, x, z, x, z, Date.now() - age)
+  add('old', 4, 4, 300000)
+  add('outside', 4, 6)
+  add('corner', 3, 5, 299999)
+  add('shared', 4, 4)
+  const compare = async (expected) => {
+    const scene = await (await invoke('act', command, token)).json()
+    assert.equal(scene.players.length, expected)
+    assert.ok(scene.events.length > 0)
+    const reply = await compact()
+    assert.deepEqual(reply, { ...first, nearbyPlayers: expected })
+    assert.deepEqual(reply.self, scene.self)
+    assert.deepEqual(reply.tactics, scene.tactics)
+    assert.ok(!JSON.stringify(reply).includes('Peer sentinel'))
+  }
+  await compare(2)
+  for (let i = 0; i < 40; i++) add('crowd-' + i, 5, 3)
+  await compare(32)
+  // An identical retry must not even read the event log.
+  db.exec('DROP TABLE events')
+  assert.equal((await compact()).nearbyPlayers, 32)
+})

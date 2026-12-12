@@ -6,7 +6,7 @@ const schemas = { join: joinSchema, look: empty, act: actSchema, watch: watchSch
 const worldUri = 'ui://agenturers/world.html'
 const privateHeaders = { 'cache-control': 'no-store' }
 
-async function invoke(env, op, body, token) {
+async function invoke(env, op, body, token, brief = false) {
   const parsed = schemas[op].safeParse(body)
   if (!parsed.success)
     return Response.json({ error: 'Invalid ' + op + ' parameters.' }, { status: 400 })
@@ -14,7 +14,9 @@ async function invoke(env, op, body, token) {
     return Response.json({ error: 'A valid bearer is required.' }, { status: 401 })
   }
   const stub = env.WORLD.get(env.WORLD.idFromName('frontier-v1'))
-  return stub.fetch('https://world.internal/' + op, {
+  // Response format belongs to the private transport, never the action receipt.
+  const format = op === 'act' && brief ? '?brief=1' : ''
+  return stub.fetch('https://world.internal/' + op + format, {
     method: 'POST',
     headers: token ? { authorization: 'Bearer ' + token } : {},
     body: JSON.stringify(parsed.data)
@@ -57,36 +59,6 @@ export async function browserWorld(req, env, url) {
   })
 }
 
-// Keep cards and inspections complete. For a sequence of Bot actions the
-// next decision needs local threats and current effects, not the event log.
-export function actionBrief({ self, players, enemies, tactics, hunts }, target) {
-  const nearest = enemies
-    .filter((e) => e.hp)
-    .sort((a, b) => a.distance - b.distance)
-    .slice(0, 2)
-  const guardians = new Set(hunts.map((h) => h.id))
-  return {
-    self,
-    tactics,
-    enemies: enemies.filter(
-      (e) => e.inRange || e.id === target || guardians.has(e.id) || nearest.includes(e)
-    ),
-    rallies: hunts
-      .filter((h) => h.hp > 0 && h.contributors > 0)
-      .map(({ id, x, z, hp, contributors, creditMs, charged }) => ({
-        id,
-        x,
-        z,
-        hp,
-        contributors,
-        creditMs,
-        charged
-      })),
-    nearbyPlayers: players.length,
-    trophies: hunts.filter((h) => h.earned).map((h) => h.id)
-  }
-}
-
 export function registerWorld(server, env, origin) {
   const auth = {
     token: tokenSchema.describe(
@@ -104,7 +76,7 @@ export function registerWorld(server, env, origin) {
       },
       async (args) => {
         const { token, brief, ...body } = args
-        const response = await invoke(env, op, body, token)
+        const response = await invoke(env, op, body, token, brief)
         const data = await response.json()
         if (!response.ok)
           return {
@@ -114,7 +86,7 @@ export function registerWorld(server, env, origin) {
         const share = new URL('/', origin)
         share.searchParams.set('watch', data.self.id)
         return {
-          structuredContent: brief ? actionBrief(data, body.target) : data,
+          structuredContent: data,
           content: [{ type: 'text', text: 'Spectate ' + share.href }]
         }
       }
