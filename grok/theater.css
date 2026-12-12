@@ -1,0 +1,123 @@
+#replay {
+  border-radius: 24px;
+  color: var(--gold);
+  margin: 0 8px 0 0;
+  min-width: 92px;
+}
+#spectate {
+  margin-top: 3px;
+}
+#spectate #replay:not([hidden]) + #hint {
+  display: inline;
+}
+.history :is(#action, #focus, #nav, #readout, #itinerary, #spectate) {
+  display: none;
+}
+.history :is(#sigils, #map) {
+  opacity: 1;
+  cursor: default;
+}
+#cinema {
+  pointer-events: auto;
+  margin: auto;
+  width: min(100%, 565px);
+  padding: 10px 12px 6px;
+  border-block: 1px solid #c8a36696;
+  background: linear-gradient(90deg, #070a0ed9, #0e1219f7 50%, #070a0ed9);
+  box-shadow: 0 10px 30px #0005;
+}
+#cinema .strip,
+#transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+#cinema .strip {
+  font: 14px Cinzel;
+  color: var(--gold);
+  letter-spacing: 0.06em;
+}
+#cinema .strip:before,
+#cinema .strip:after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--edge));
+}
+#cinema .strip:after {
+  transform: scaleX(-1);
+}
+#subject:empty {
+  display: none;
+}
+#caption {
+  font: 20px Garamond;
+  margin: 4px auto 3px;
+}
+#transport {
+  gap: 5px;
+}
+#transport button {
+  border-radius: 24px;
+  min-width: 44px;
+  padding: 0 12px;
+}
+#transport #play {
+  width: 76px;
+  color: var(--gold);
+  border-color: var(--gold);
+}
+#back,
+#advance {
+  font-size: 24px;
+  line-height: 1;
+}
+#live {
+  color: #a5eacb;
+}
+#seek {
+  height: 44px;
+  flex: 1;
+  min-width: 0;
+  margin: 0 6px;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+#seek:focus-visible {
+  outline: 2px solid #ffe0a2;
+}
+@media (max-width: 520px) {
+  #cinema {
+    padding: 8px 4px 4px;
+  }
+  #cinema .strip {
+    font-size: 12px;
+    gap: 4px;
+    letter-spacing: 0;
+  }
+  #transport {
+    gap: 3px;
+  }
+  #transport button {
+    padding: 0 6px;
+  }
+  #transport #play {
+    width: 59px;
+  }
+  #caption {
+    font-size: 16px;
+  }
+  #seek {
+    margin: 0 3px;
+  }
+}
+
+@media (max-width: 360px) {
+  #status div {
+    width: 128px;
+  }
+  #map {
+    width: 80px;
+  }
+}

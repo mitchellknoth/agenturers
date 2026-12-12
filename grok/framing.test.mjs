@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { combatView } from './framing.mjs'
+import { combatView, stageOpponent } from './framing.mjs'
 
 test('fit the whole encounter between the top HUD and action bar, including a steep Crowspire orbit', () => {
   for (const [width, height, bar] of [
@@ -71,4 +71,17 @@ test('free orbit and zoom remain available when looking away from a guardian', (
     })
     assert.deepEqual(view, { distance: 6, pan: 0, lift: 0 })
   }
+})
+
+test('close fighters keep their bearing and separate on screen without moving the real enemy', () => {
+  const hero = { x: 1, z: 4 }
+  const king = Object.freeze({ kind: 'king', ...hero })
+  const overlap = stageOpponent(hero, king)
+  assert.equal(overlap.x, hero.x)
+  assert.ok(overlap.z < hero.z - 3)
+  const close = stageOpponent(hero, { ...king, x: 1.4, z: 4.3 })
+  assert.ok(Math.abs(Math.hypot(close.x - hero.x, close.z - hero.z) - 3.6) < 1e-6)
+  assert.ok(Math.abs((close.x - hero.x) / (close.z - hero.z) - 4 / 3) < 1e-6)
+  const far = { ...king, x: 5 }
+  assert.equal(stageOpponent(hero, far), far)
 })

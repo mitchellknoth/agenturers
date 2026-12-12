@@ -70,8 +70,84 @@ with sync_playwright() as pw:
     expect(frame.locator('#seals .active')).to_contain_text('Stone')
     expect(frame.locator('#seals button:enabled')).to_have_count(0)
     expect(frame.locator('#attune')).to_be_hidden()
+    card.keyboard.press("Escape")
+    # A late spectator can recover both fights, even after enemies respawn.
+    frame.locator('#replay').click()
+    card.wait_for_function("window.watchRequest.params.arguments.replay === true")
+    history = card.evaluate("window.watchRequest")
+    assert history['params'] == {"name":"watch_world","arguments":{"id":pid,"replay":True}}
+    recording = tool("watch_world", id=pid, replay=True)
+    assert token not in str(recording) and len(recording['replay']) == 6
+    card.evaluate("([id, data])=>post({id,result:{structuredContent:data}})", [history["id"], recording])
+    expect(frame.locator('#count')).to_have_text('1 / 6')
+    expect(frame.locator('#play')).to_have_text('Play')
+    expect(frame.locator('#level')).to_have_text('1')
+    frame.locator('#seek').press('End')
+    expect(frame.locator('#caption')).to_have_text('Attune · Stone')
+    frame.locator('#back').click()
+    expect(frame.locator('#caption')).to_contain_text('+25 XP · Level 2')
+    expect(frame.locator('#sigilName')).not_to_have_text('Stone')
+    act("move", x=-22, z=3)
+    progressed = tool("watch_world", id=pid)
+    card.wait_for_function("seq=>window.watchRequest.id>seq", arg=history['id'])
+    poll = card.evaluate("window.watchRequest")
+    assert poll['params'] == {"name":"watch_world","arguments":{"id":pid}}
+    card.evaluate("([id, data])=>post({id,result:{structuredContent:data}})", [poll["id"], progressed])
+    # A delayed older poll must not replace either the recording or the current hero.
+    card.evaluate("([id, data])=>post({id,result:{structuredContent:data}})", [req["id"], public])
+    expect(frame.locator('#count')).to_have_text('5 / 6')
+    frame.locator('#live').click()
+    expect(frame.locator('#near')).to_contain_text('-22, 3')
+    expect(frame.locator('#sigilName')).to_have_text('Stone')
+    expect(frame.locator('#action')).to_be_hidden()
+    assert tool("watch_world", id=pid)['self'] == progressed['self']
+    # Another hero finishes a shared fight. The reward changes XP but not
+    # the watched player's revision or the combat step that earned credit.
+    ally = tool("enter_world", name="Scout", role="ranger")
+    tool("act_in_world", token=ally['token'], rev=0, action="move", x=-16, z=-16)
+    act('move', x=-16, z=-10)
+    act('strike', target='e-17')
+    before_assist = tool('watch_world', id=pid)
+    card.wait_for_function("seq=>window.watchRequest.id>seq", arg=poll['id'])
+    earlier = card.evaluate("window.watchRequest")
+    card.evaluate("([id, data])=>post({id,result:{structuredContent:data}})", [earlier["id"], before_assist])
+    expect(frame.locator('#progress')).to_have_text('0 / 50 XP · 2 slain')
+    tool("act_in_world", token=ally['token'], rev=1, action="strike", target="e-17")
+    credit = tool("watch_world", id=pid, replay=True)
+    assert credit['self']['rev'] == before_assist['self']['rev']
+    assert credit['self']['xp'] == 75 and credit['replay'][-1]['after']['xp'] == 50
+    frame.locator('#replay').click()
+    card.wait_for_function("window.watchRequest.params.arguments.replay === true")
+    shared = card.evaluate("window.watchRequest")
+    card.evaluate("([id, data])=>post({id,result:{structuredContent:data}})", [shared["id"], credit])
+    expect(frame.locator('#count')).to_have_text('1 / 9')
+    frame.locator('#seek').press('End')
+    expect(frame.locator('#progress')).to_have_text('0 / 50 XP · 2 slain')
+    card.keyboard.press('Escape')
+    expect(frame.locator('#progress')).to_have_text('25 / 50 XP · 3 slain')
     card.close()
-    print("Two encounters, XP and spectator bridge passed", flush=True)
+    # Sample real WebGL hit labels together with the HUD every frame. The
+    # hero must still have full health when their outgoing attack lands.
+    film = browser.new_page(viewport={"width":1280, "height":720}, reduced_motion="no-preference")
+    film.on("pageerror", lambda err: errors.append(str(err)))
+    film.goto(url + '/?watch=' + pid)
+    expect(film.locator('#replay')).to_be_visible()
+    film.evaluate("""() => {
+      window.contacts = []
+      function observe() {
+        const hits = [...document.querySelectorAll('#labels b')].map(b => b.textContent)
+        if (hits.length) contacts.push([hits.at(-1),document.getElementById('health').textContent])
+        if (contacts.at(-1)?.[0] !== '−4') requestAnimationFrame(observe)
+      }
+      requestAnimationFrame(observe)
+    }""")
+    film.locator('#replay').click()
+    film.wait_for_function("contacts.at(-1)?.[0] === '−4'", timeout=15000)
+    contacts = film.evaluate("contacts")
+    assert contacts[0] == ['−9','75 / 75 HP'] and contacts[-1] == ['−4','71 / 75 HP'], contacts
+    assert all(hp == '75 / 75 HP' for hit,hp in contacts if hit == '−9')
+    film.close()
+    print("Two encounters, XP, replay and spectator bridge with shared credit passed", flush=True)
 
     player = browser.new_page(viewport={"width":390,"height":844},has_touch=True)
     player.on("pageerror", lambda err: errors.append(str(err)))

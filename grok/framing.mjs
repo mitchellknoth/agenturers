@@ -45,3 +45,17 @@ export function combatView({ player, foe, crown, yaw, pitch, zoom, width, height
   const pan = MathUtils.clamp(0, right - edge * distance, left + edge * distance)
   return { distance, lift, pan }
 }
+
+// Close-range encounters can occupy the very same world coordinate. Draw
+// distinct silhouettes without changing travel, target selection or range.
+export function stageOpponent(player, foe) {
+  const dx = foe.x - player.x,
+    dz = foe.z - player.z
+  const range = Math.hypot(dx, dz)
+  const gap = foe.kind === 'wraith' ? 2.8 : 3.6
+  if (range >= gap) return foe
+  return {
+    x: player.x + (range ? dx / range : 0) * gap,
+    z: player.z + (range ? dz / range : -1) * gap,
+  }
+}
