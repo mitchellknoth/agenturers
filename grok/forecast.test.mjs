@@ -18,3 +18,34 @@ test('a lethal counter to Mark stays visible when Strike would finish', () => {
     text: 'Strike or Mark finishes · No counter',
   })
 })
+
+test('a finish that depends on an active mark still shows the risk after expiry', () => {
+  const enemy = {
+    hp: 19,
+    forecast: {
+      strikeDamage: 19,
+      markDamage: 10,
+      incomingDamage: 8,
+      guardedDamage: 6,
+      unmarkedStrikeDamage: 15,
+      unmarkedMarkDamage: 6,
+    },
+  }
+  assert.deepEqual(counterWarning(enemy, 8, false), {
+    tone: 'charged',
+    text: 'Strike needs Mark · If expired −8 HP · Lethal',
+  })
+  assert.equal(
+    counterWarning(enemy, 8, true).text,
+    'Strike needs Mark · If expired −6 HP · Guarded',
+  )
+  enemy.hp = 10
+  enemy.forecast.strikeDamage = 10
+  enemy.forecast.unmarkedStrikeDamage = 10
+  assert.equal(
+    counterWarning(enemy, 8, false).text,
+    'Strike finishes · Mark may cost −8 HP · Lethal',
+  )
+  enemy.hp = 6
+  assert.equal(counterWarning(enemy, 8, false).tone, 'finish')
+})

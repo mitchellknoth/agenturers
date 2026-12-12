@@ -313,7 +313,11 @@ function update(s) {
   )
   const own = fresh.filter((e) => e.actor === self.id || e.target === self.id)
   if (!before)
-    $('readout').textContent = watch ? 'Watching ' + self.name : 'Find a foe in the Marches'
+    $('readout').textContent = watch
+      ? 'Watching ' + self.name
+      : chosen?.inRange
+        ? 'Choose your move'
+        : 'Find a foe in the Marches'
   if (own.length) {
     const lines = own
       .filter((e) => e.action !== 'move')

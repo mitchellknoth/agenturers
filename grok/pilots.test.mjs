@@ -23,7 +23,7 @@ test('pilot mapping admits known active seats once and keeps names and instructi
     assert.ok(expedition(pilot).length <= 1000)
     assert.match(expedition(pilot), /act_in_world.*brief=true.*cooldownMs.*afterCooldown/)
     assert.match(expedition(pilot), /Agenturers World/)
-    assert.match(expedition(pilot), /hunts.*inRange.*forecast/)
+    assert.match(expedition(pilot), /hunts.*inRange.*forecast.*unmarkedStrikeDamage/)
     assert.match(expedition(pilot), /Keep any existing self\.sigil.*Only if self\.sigil is null.*tactics\.sigils.*attune/)
     assert.match(expedition(pilot), /24 actions/)
     assert.ok(expedition(pilot).includes(pilot.style))
