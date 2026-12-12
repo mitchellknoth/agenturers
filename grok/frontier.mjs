@@ -13,7 +13,7 @@ import { companions, quest, continueQuest, skillName } from './party.mjs'
 import { paintCompany, partyEditor, portrait } from './company.mjs'
 import { expeditionPlan, expeditionProgress, observedReturn, returnDraft } from './expedition.mjs'
 import { prepareParty, assignPanel, expeditionPanel } from './dispatch.mjs'
-import { turnOrder } from './orders.mjs'
+import { runeOrder, turnOrder } from './orders.mjs'
 import { drillSeat, sameDrillBasis } from './drill.mjs'
 import { commandPanel } from './first-command-panel.mjs'
 import { canPrepareCommand } from './first-command.mjs'
@@ -383,6 +383,12 @@ $('company').onclick = () => {
     const draft = option(invitation, () => rehearse('Marshal'))
     draft.disabled = Boolean(expedition)
   }
+  if (watch && runeOrder(snapshot)) {
+    const draft = runeOrder(snapshot)
+    option('Copy rune comparison for the captain chat', () => {
+      if (!expedition && runeOrder(snapshot) === draft) copyQuest(draft, 'the captain')
+    }).disabled = Boolean(expedition)
+  }
   if (watch && !turn) {
     const draft = continueQuest(snapshot.self, snapshot.party)
     if (draft) option('Copy next quest for the original Bot chat', () => copyQuest(draft))
@@ -392,7 +398,8 @@ $('company').onclick = () => {
       if (!canEdit() || locked || performance.now() < ready || !snapshot.actions.includes('train'))
         return
       $('panel').close()
-      act('train', { member, skill })
+      if (member === 'Runekeeper' && expedition) return
+      act('train', { member, skill }, member === 'Runekeeper' ? snapshot.self.id : undefined)
     }, rehearse, () => Boolean(expedition))
   }
   controls()

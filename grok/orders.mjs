@@ -77,3 +77,12 @@ export function turnOrder(state, takeover = false) {
   const p = pilot(member)
   return `${rules} Play one ${p.name} turn. ${p.style} Use inspect_world with this chat’s token. Verify self.name="${p.name}" role="${p.role}". Record own XP and level. Pin expectedHero=self.id. Use watch_world id="${id}". Check captain self.rev=${state.self.rev}, active battle, party[battle.slot] controlled ${p.name}. Stop on mismatch or error. Use forecast and battle.setup. Wait cooldownMs. Use companion_turn once with YOUR token and expectedHero, captain="${id}", rev=${state.self.rev}. Strike/mark target=battle.target; guard or rest without target. On success inspect_world once with own expectedHero. Report personal XP/level before and after separately from captain totals; gains may include other play. Give move and next seat. Stop.`
 }
+
+
+export function runeOrder(state) {
+  const { self } = state
+  if (!heroId(self.id) || !Number.isSafeInteger(self.rev) || self.rev < 0 || !self.hp ||
+      self.level < 5 || !state.party || !state.town || state.battle ||
+      (self.name.toLowerCase() === 'runekeeper' && (self.name !== 'Runekeeper' || self.role !== 'seer'))) return null
+  return `${rules} Resume this captain via inspect_world with this chat’s token and expectedHero="${self.id}" on every token call. Verify self.rev=${self.rev}, living L5+, town, lineup, grants, training and lastPartyRune. Recommend Dawn for full-HP foes or Dusk for a charged Mark. The last actual effect stays on the public party card. Keep the lesson unless the human confirms this exact change and its public effect. Stop during any active or uncertain expedition, mismatch or error. Reinspect before one act_in_world train with original rev=${self.rev}, member="Runekeeper" and confirmed skill. Preserve all grants and other lessons. Report and stop.`
+}

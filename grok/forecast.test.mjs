@@ -69,3 +69,11 @@ test('Volley can make Mark the only finisher, before or after the public mark ex
   enemy.forecast.unmarkedMarkDamage = 16
   assert.equal(counterWarning(enemy, 40, false).text, 'Both need Mark · If expired −8 HP')
 })
+
+test('charged Mark has its own risk both before and after public mark expiry', () => {
+  const enemy = {hp:27,forecast:{strikeDamage:16,markDamage:10,markCounterDamage:9,
+    incomingDamage:12,guardedDamage:3,charged:true}}
+  assert.equal(counterWarning(enemy,12,false).text,'Strike lethal · Mark −9 · Guard −3')
+  Object.assign(enemy.forecast,{strikeDamage:27,unmarkedStrikeDamage:23})
+  assert.equal(counterWarning(enemy,12,false).text,'Strike finishes before expiry, else lethal · Mark −9 · Guard −3')
+})

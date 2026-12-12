@@ -1,0 +1,113 @@
+// Reuse one disposable native SQLite namespace through the release sequence.
+// Pass local original, compatible and enabled Git refs, in that order.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, readdir, rm, mkdir, symlink, copyFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { resolve, join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { setTimeout as delay } from 'node:timers/promises'
+import { unstable_dev } from 'wrangler'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+
+const refs = process.argv.slice(2)
+assert.equal(refs.length,3)
+const dir = await mkdtemp(join(tmpdir(),'rune-rollout-'))
+const state = join(dir,'state')
+let worker, client, origin
+async function stop() {
+  try { await client?.close() } finally { await worker?.stop() }
+  worker = client = undefined
+}
+async function boot(i) {
+  await stop()
+  const base = join(dir,String(i),'grok')
+  worker = await unstable_dev(join(base,'worker.mjs'), {config:join(base,'wrangler.jsonc'), local:true,
+    persistTo:state,logLevel:'error',experimental:{disableExperimentalWarning:true, disableDevRegistry:true,watch:false}})
+  origin = 'http://127.0.0.1:' + worker.port
+  client = new Client({name:'rune-rehearsal',version:'1'})
+  await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',origin)))
+}
+async function tool(name,args,error) {
+  const r = await client.callTool({name,arguments:args})
+  if (error) {
+    assert.ok(r.isError)
+    assert.match(r.content[0].text,error)
+  } else {
+    assert.ok(!r.isError,r.content[0].text)
+    return r.structuredContent
+  }
+}
+const pin = hero => ({token:hero.token,expectedHero:hero.self.id})
+const look = hero => tool('inspect_world',pin(hero))
+const watch = hero => tool('watch_world',{id:hero.self.id,replay:true})
+async function cool(hero) { await delay((await look(hero)).tactics.cooldownMs + 5) }
+try {
+  for (const [i,ref] of refs.entries()) {
+    const path = join(dir,String(i))
+    await mkdir(path)
+    const sha = execFileSync('git',['rev-parse','--verify','--end-of-options',ref+'^{commit}'],{encoding:'utf8'}).trim()
+    const tar = path+'.tar'
+    execFileSync('git',['archive','--output='+tar,sha,'grok/*.mjs','grok/wrangler.jsonc'])
+    execFileSync('tar',['xf',tar,'-C',path])
+    await symlink(resolve('node_modules'),join(path,'node_modules'))
+    await mkdir(join(path,'grok/dist'))
+    await copyFile('grok/dist/index.html',join(path,'grok/dist/index.html'))
+  }
+  await boot(0)
+  const cap = await tool('enter_world',{name:'Marshal',role:'warden',party:['Runekeeper']})
+  const guest = await tool('enter_world',{name:'Runekeeper',role:'seer',party:[]})
+  const owner = (cmd,err) => tool('act_in_world',{...pin(cap),...cmd},err)
+  await owner({rev:0,action:'assign',member:'Runekeeper',controller:guest.self.id})
+  await stop()
+  const rel = (await readdir(state,{recursive:true})).find(f=>f.includes('WorldRoom') && f.endsWith('.sqlite'))
+  const db = new DatabaseSync(join(state,rel))
+  try {
+    db.prepare('UPDATE players SET level=5,xp=200 WHERE id=?').run(cap.self.id)
+    assert.ok(!db.prepare('PRAGMA table_info(parties)').all().some(c=>c.name==='runekeeper'))
+  } finally { db.close() }
+  const train = {action:'train',member:'Runekeeper',skill:'dawn',rev:1}
+  await boot(1)
+  await owner(train,/open training/)
+  await boot(2)
+  const taught = await owner(train)
+  assert.equal(taught.tactics.controllers.Runekeeper,guest.self.id)
+  const target = 'e-0'
+  await cool(cap)
+  await owner({action:'engage',opener:'Runekeeper',rev:2,target})
+  const wait = () => tool('await_party_turn',{...pin(guest),captain:cap.self.id,startRev:2,startKills:0,waitMs:1})
+  const seen = await wait()
+  const enemy = seen.enemies.find(e=>e.id===seen.battle.target)
+  assert.equal(enemy.forecast.markDamage,16)
+  assert.equal(seen.tactics.training,undefined)
+  await boot(1)
+  await owner(train) // exact accepted retry still works below the initiation gate
+  await owner({...train,skill:'dusk'},/conflict/)
+  const refreshed = await wait()
+  assert.deepEqual(refreshed.enemies.find(e=>e.id===target).forecast,enemy.forecast)
+  const cmd = {...pin(guest),captain:cap.self.id,rev:refreshed.self.rev,target:refreshed.battle.target,
+    action:enemy.forecast.markDamage > enemy.forecast.strikeDamage ? 'mark':'strike',expedition:refreshed.expedition}
+  const played = await tool('companion_turn',cmd)
+  assert.equal(played.lastPartyRune.amount,6)
+  await boot(2)
+  await tool('companion_turn',cmd)
+  assert.equal((await watch(cap)).replay.filter(e=>e.rune).length,1)
+  assert.deepEqual((await look(guest)).tactics.lastRune,{skill:'dawn',amount:6})
+  assert.equal((await tool('view_world',pin(guest))).tactics.lastRune,undefined)
+  assert.equal((await watch(guest)).lastPartyRune,undefined)
+  assert.equal((await look(cap)).tactics.lastRune,undefined)
+  await cool(cap)
+  await owner({action:'strike',target,rev:4})
+  assert.equal((await look(guest)).self.xp,25)
+  assert.equal((await look(guest)).self.rev,0)
+  if (process.env.RUNE_CAPTURE_PYTHON) {
+    // The subprocess reads this disposable credential through stdin, without printing it.
+    // Use async spawn so the worker's loopback proxy continues serving the browser.
+    const {spawn} = await import('node:child_process')
+    const proc = spawn(process.env.RUNE_CAPTURE_PYTHON,['proof/rune-captures.py',origin],{stdio:['pipe','inherit','inherit']})
+    proc.stdin.end(cap.token)
+    assert.equal(await new Promise(resolve=>proc.on('close',resolve)),0)
+  }
+  console.log('Passed original → compatible → enabled → compatible → enabled. Linked Mark, exact retry, private note, replay, grants and shared XP survived.')
+} finally {try {await stop()} finally {await rm(dir,{recursive:true,force:true})}}
