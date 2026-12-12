@@ -8,7 +8,7 @@ export function portraitLens(detail, width, height) {
   const close = detail === 'face'
   const full = detail === 'full'
   const span = full ? 2.19 : close ? 0.54 : 1.21
-  const breadth = full ? 1.04 : close ? 0.435 : 0.94
+  const breadth = full ? 1.04 : close ? 0.435 : 1.15
   const compact = width < 730
   const top = compact ? 72 : 24
   const bottom = compact ? 120 : 24
@@ -73,7 +73,7 @@ export function heading(angle) {
 
 // Frame the whole travelling party. Bring the seats closer together on
 // a phone while keeping a clear band for every face.
-export function partyPortrait(count, width, height) {
+export function partyPortrait(count, width, height, turn = 0) {
   const aspect = width / height
   const upright = aspect < 0.88
   const space = upright ? (count < 4 ? 0.56 : 0.49) : 0.64
@@ -83,9 +83,11 @@ export function partyPortrait(count, width, height) {
     const z = i === 0 ? 0.085 : i === 2 ? -0.18 : -0.054
     return { x, z, yaw: i === 0 ? 0 : -0.16 * x }
   })
-  // An upright pair needs space at the outer wrists. The fourth seat has
-  // priority over empty margins on the narrowest screens.
-  const margin = count <= 2 ? 1.05 : count === 4 && upright ? 0.85 : 0.95
+  // As the outer elbow turns toward the lens it projects farther sideways.
+  // Ease to the full orbit allowance by the first 30-degree inspection step.
+  const straightMargin = count <= 2 ? 1.05 : count === 4 && upright ? 1.18 : 0.95
+  const turnWeight = Math.min(1, Math.abs(Math.sin(turn / 2)) / Math.sin(Math.PI / 12))
+  const margin = straightMargin + (1.18 - straightMargin) * turnWeight
   const actorWidth = (count - 1) * space + margin
   const top = Math.min(0.2, Math.max(0.11, 78 / height))
   const view = Math.max(1.49, actorWidth / aspect)

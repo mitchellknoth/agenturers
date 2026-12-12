@@ -3,7 +3,7 @@ import { Quaternion, Vector3 } from 'three'
 // Torso turn, weight shift, gaze and gesture. Keep the supporting foot
 // quiet and counter-rotate the head. The lineup uses unequipped copies.
 const poses = {
-  marshal: [-0.22, 0.034, 0.06, 'lapel'],
+  marshal: [-0.33, 0.034, 0.06, 'lapel'],
   ironwright: [0.33, -0.059, -0.096, 'brace'],
   pathfinder: [0.32, -0.094, 0.055, 'hip'],
   runekeeper: [-0.31, 0.1, -0.08, 'drape'],
@@ -67,30 +67,53 @@ export function rosterPose(bone, alias, angle, age) {
   head.rotation.z = -0.63 * chest.rotation.z + 0.01 * look
   mantle.rotation.y = -0.42 * yaw
   // Keep the lapel and collar visible. Each silhouette has one active hand
-  // and a quieter answering shoulder, with the fingertips clear of the waist.
-  if (pose === 'lapel') {
+  // and a quieter answering shoulder.
+  if (alias === 'marshal') {
+    // Turn one shoulder away and open the other palm toward the company.
+    chest.rotation.z -= 0.045
+    bone.arm1.rotation.set(-0.19, 0.22, 0.31)
+    bone.hand1.rotation.set(-1.52, -0.05, -0.58)
+    bone.wrist1.rotation.set(-0.12, 0.23, -0.12)
+    bone['arm-1'].rotation.set(0.14, 0.09, -0.20)
+  } else if (pose === 'lapel') {
     bone.arm1.rotation.set(-0.12, 0.21, 0.34)
     bone.hand1.rotation.set(-1.41, -0.13, -0.77)
     bone['arm-1'].rotation.x = 0.12
     if (alias === 'aegis') bone['arm-1'].rotation.z = -0.25
     if (alias === 'astrolabe') bone['arm-1'].rotation.z = -0.33
   } else if (alias === 'ironwright') {
-    // Settle both elbows beside the hips with a little space at each
-    // sleeve. The hammer hand pronates and hangs lower than the off hand.
-    bone['arm-1'].rotation.set(0.08, -0.13, -0.24)
-    bone['hand-1'].rotation.set(-0.33, 0.40, 0.13)
-    bone.arm1.rotation.set(-0.085, 0.16, 0.30)
-    bone.hand1.rotation.set(-0.48, -0.28, -0.24)
+    // Flare the pocket-side elbow. The low fingers catch the waistband.
+    bone['arm-1'].rotation.set(-0.077, 0.566, -0.953)
+    bone['hand-1'].rotation.set(-2.161, 0.198, 1.271)
+    bone.arm1.rotation.set(0.065, 0.16, 0.22)
+    bone.hand1.rotation.set(-0.29, -0.30, -0.10)
+  } else if (alias === 'pathfinder') {
+    // The bare elbow opens around the jacket, with the gloved fingertips
+    // resting across the front edge of the belt as the chest turns.
+    bone.arm1.rotation.set(-0.988, 0.579, 1.063)
+    bone.hand1.rotation.set(-0.869, -0.647, -2.211)
+    bone['arm-1'].rotation.set(0.10, 0.09, -0.23)
+    bone['hand-1'].rotation.set(-0.29, 0.36, 0.08)
+  } else if (alias === 'runekeeper') {
+    bone['arm-1'].rotation.set(0.11, 0.18, -0.23)
+    bone['hand-1'].rotation.set(-0.27, 0.35, 0.07)
+    bone.arm1.rotation.set(-0.08, -0.16, 0.32)
+    bone.hand1.rotation.set(-0.31, -0.35, 0.22)
   } else if (broad) {
     bone['arm-1'].rotation.set(-0.19, -0.28, -0.36)
     bone['hand-1'].rotation.set(-1.08, 0.23, 0.55)
     bone.arm1.rotation.set(0.16, -0.11, 0.24)
+    if (alias === 'watchtower') {
+      // The front view used to see four fingertip ends in a row.
+      bone['hand-1'].rotation.set(-0.94, 0.51, 0.68)
+    }
   } else if (pose === 'hip') {
     // Turn the elbow out so the fingertips rest on the outside of the
     // hip. Goldveil puts her weight over that side and needs more room.
     bone.arm1.rotation.set(0.12, -0.13, alias === 'goldveil' ? 0.85 : 0.81)
     bone.hand1.rotation.set(-0.93, 0.1, -1.1)
     bone['arm-1'].rotation.z = -0.24
+    if (alias === 'goldveil') bone.hand1.rotation.set(-0.88, -0.09, -1.03)
   } else {
     bone['arm-1'].rotation.set(-0.12, -0.27, -0.41)
     bone['hand-1'].rotation.set(-0.68, 0.81, 0.12)
