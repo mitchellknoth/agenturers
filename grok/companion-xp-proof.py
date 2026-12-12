@@ -176,8 +176,27 @@ with sync_playwright() as pw:
     if owner.locator("#panel").is_visible():
         owner.keyboard.press("Escape")
     expect(owner.locator(".hero-record")).to_have_count(0)
-    held = []
-    owner.route("**/world/look", lambda route: held.append(route))
+    # Hold delivery of the real, fully read response. A suspended network
+    # route can expire under the app's nine-second AbortSignal during capture.
+    # Ignore pre-attunement polls, even if one is already in flight.
+    owner.evaluate("""rev => {
+        const json = Response.prototype.json
+        const gate = new Promise(resolve => {
+            window.releaseInspection = () => {
+                Response.prototype.json = json
+                delete window.releaseInspection
+                resolve()
+            }
+        })
+        Response.prototype.json = async function () {
+            const data = await json.call(this)
+            if (this.url.endsWith('/world/look') && data.self?.rev === rev) {
+                window.pendingInspection = {id: data.self.id, assists: data.tactics.assists}
+                await gate
+            }
+            return data
+        }
+    }""", own["rev"] + 1)
     owner.locator("#sigils").click()
     owner.locator("#seals [data-sigil=bloom]").click()
     with owner.expect_response("**/world/act") as event:
@@ -186,12 +205,16 @@ with sync_playwright() as pw:
     assert state["self"]["sigil"] == "bloom" and "assists" not in state["tactics"]
     expect(owner.locator("#sigilName")).to_have_text("Bloom")
     owner.locator("#experience").click()
-    expect(owner.locator(".xp-empty")).to_have_text("Checking your save…")
-    expect(owner.locator(".xp-totals dd").first).to_have_text("50")
-    capture(owner, "xp-pending")
-    owner.unroute("**/world/look")
-    for route in held:
-        route.continue_()
+    try:
+        owner.wait_for_function("() => !!window.pendingInspection", timeout=15000)
+        assert owner.evaluate("window.pendingInspection") == {
+            "id": own["id"], "assists": private["tactics"]["assists"]
+        }
+        expect(owner.locator(".xp-empty")).to_have_text("Checking your save…")
+        expect(owner.locator(".xp-totals dd").first).to_have_text("50")
+        capture(owner, "xp-pending")
+    finally:
+        owner.evaluate("window.releaseInspection()")
     expect(owner.locator(".xp-awards li")).to_contain_text("Ivory Castellan", timeout=15000)
     assert len(writes) == 1 and writes[0].url.endswith("/world/act")
     owner.keyboard.press("Escape")
