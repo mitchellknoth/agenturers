@@ -1,3 +1,4 @@
+import { forelocks } from './forelocks.mjs'
 import { hairlineEdge, hasBrowCut } from './brow-locks.mjs'
 import { silkSweeps, templeFalls } from './silk-sweeps.mjs'
 import { joint } from './forge.mjs'
@@ -109,6 +110,7 @@ export function coiffure(w, head, alias, base, shine, length) {
     for (let k = 0; k < n; k++) brush.grid(head, 4, 16, (u, t) => surface((k + u) / n, t, k), 1, 1, k)
   }
   dressHair(brush, head, loose, alias, surface, hand, length)
+  forelocks(brush, head, alias)
   templeFalls(brush, head, alias)
   ornaments(w, head, loose, alias)
   brush.finish(alias === 'runekeeper')

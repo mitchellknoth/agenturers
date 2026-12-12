@@ -310,13 +310,12 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
   // edge of the primary sections. Their endpoints break up the brow line.
   const faceZ = (x, y) =>
     0.207 * Math.sqrt(Math.max(0.04, 1 - (x / 0.216) ** 2 - ((y - 0.108) / 0.262) ** 2)) - 0.008
-  const offsets = browLocks(brush, head, alias) ? [] : scout ? [-0.11, -0.038] : lead
-    ? []
-    : alias === 'runekeeper'
-      ? [-0.133, -0.013, 0.13]
-      : alias === 'glasswing'
-        ? [-0.145, -0.097, 0.105]
-        : [-0.127, -0.064, 0.005, 0.091]
+  // Leave the middle of Goldveil's brow to the lifted curls.
+  let offsets = [-0.127, -0.064, 0.005, 0.091]
+  if (browLocks(brush, head, alias)) offsets = []
+  else if (alias === 'goldveil') offsets = [-0.127, 0.091]
+  else if (scout) offsets = [-0.11, -0.038]
+  else if (lead) offsets = []
   offsets.forEach((tip, i) => {
     const x = tip * hand,
       rootX = x + hand * (0.048 + 0.017 * Math.sin(i)),
