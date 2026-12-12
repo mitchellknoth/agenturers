@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Box3, Matrix4, Raycaster, Vector3 } from 'three'
+import { Matrix4, Raycaster, Vector3 } from 'three'
 import { createActor } from '../actors.mjs'
 import { pilots } from '../pilots.mjs'
-import { crosses } from './clearance-probe.mjs'
+import { crosses, deformed } from './clearance-probe.mjs'
 
 const longCuts = [
   'Runekeeper',
@@ -16,25 +16,6 @@ const longCuts = [
 ]
 function hero(name) {
   return createActor(pilots.find((p) => p.name === name).role, name)
-}
-
-// Both surfaces are indexed and both move. Sample the rendered vertices,
-// including the skin matrices and morphs, before testing edges both ways.
-function deformed(mesh) {
-  const {
-    index,
-    attributes: { position },
-  } = mesh.geometry
-  const points = Array.from({ length: position.count }, (_, i) =>
-    mesh.getVertexPosition(i, new Vector3()),
-  )
-  const vertex = (i) => points[index ? index.getX(i) : i]
-  const triangles = []
-  for (let i = 0; i < (index ?? position).count; i += 3) {
-    const vertices = [vertex(i), vertex(i + 1), vertex(i + 2)]
-    triangles.push({ vertices, box: new Box3().setFromPoints(vertices) })
-  }
-  return triangles
 }
 
 for (const [name, move, end] of [

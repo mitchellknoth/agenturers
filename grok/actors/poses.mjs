@@ -226,13 +226,14 @@ export function rosterPose(bone, alias, angle, age, seat) {
 
 // Leave room for the equipped weapon on the road. These offsets ease away
 // with the action envelope so contact poses can use the full shoulder turn.
-export function fieldCarriage(role, weight, chest, head, arms, hands) {
+export function fieldCarriage(role, weight, chest, head, arms, hands, relaxed = 0) {
   const guardSide = role === 'ranger' ? 1 : -1
   const lead = guardSide === 1 ? 1 : 0
   chest.rotation.y += guardSide * 0.13 * weight
   head.rotation.y -= guardSide * 0.10 * weight
   arms[lead].rotation.z += guardSide * (role === 'seer' ? 0.26 : 0.18) * weight
-  hands[lead].rotation.x -= (role === 'warden' ? 0.37 : role === 'seer' ? 0.51 : 0.19) * weight
+  const bend = role === 'warden' ? 0.37 : role === 'seer' ? 0.51 - 0.35 * relaxed : 0.19
+  hands[lead].rotation.x -= bend * weight
   arms[1 - lead].rotation.x += 0.09 * weight
 }
 

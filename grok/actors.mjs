@@ -382,7 +382,11 @@ export function createActor(kind, alias, id) {
     }
     if (canEquip) {
       const free = 1 - Math.max(draw, cut, wind, pulse, guard, rest, recoil, easeFall)
-      fieldCarriage(kind, free * (1 - 0.6 * stride), chest, head, arms, hands)
+      // Let the open palm fall below the split sleeve when the focus
+      // is stowed. Use the full elbow bend in combat and on a sprint.
+      const splitCuff = pilot === 'glasswing' || pilot === 'astrolabe'
+      const relaxed = splitCuff && !bone['grip-1'].visible ? 1 - run : 0
+      fieldCarriage(kind, free * (1 - 0.6 * stride), chest, head, arms, hands, relaxed)
       // Breathing draws the elbows toward the body. Reduce its excursion
       // at rest and ease into the widest part of the swing when running.
       const space = free * (0.04 + 0.03 * stride) * (1 - breathe)

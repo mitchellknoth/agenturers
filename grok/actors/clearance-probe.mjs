@@ -16,6 +16,25 @@ export function surfaces(joint) {
     })
 }
 
+// Sample indexed and merged surfaces after the current skin and morph
+// transforms. The triangles stay in the input mesh's local frame.
+export function deformed(mesh) {
+  const {
+    index,
+    attributes: { position },
+  } = mesh.geometry
+  const points = Array.from({ length: position.count }, (_, i) =>
+    mesh.getVertexPosition(i, new Vector3()),
+  )
+  const vertex = (i) => points[index ? index.getX(i) : i]
+  const triangles = []
+  for (let i = 0; i < (index ?? position).count; i += 3) {
+    const vertices = [vertex(i), vertex(i + 1), vertex(i + 2)]
+    triangles.push({ vertices, box: new Box3().setFromPoints(vertices) })
+  }
+  return triangles
+}
+
 // Work in the second joint's space so its triangle bounds can be reused for the entire turn.
 export function crosses(moving, fixed, transform, hinge) {
   const ray = new Ray(),
