@@ -1,5 +1,6 @@
 // Bake ornaments into their rigid bone. Every copy of a kind reuses these buffers.
 import * as T from 'three'
+import { bakeDrape } from './drape.mjs'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 export function joint(parent, name, x = 0, y = 0, z = 0) {
@@ -67,6 +68,7 @@ export function forge({ metalness = 0.43, roughness = 0.34, illustrated = false 
     }
     if (!parts.has(parent)) parts.set(parent, { armor: [], light: [], textile: [] })
     parts.get(parent)[lit === 'textile' ? 'textile' : lit ? 'light' : 'armor'].push(surface)
+    return surface
   }
   const gem = (p, c, pos, size, rotation, lit) =>
     add(p, new T.SphereGeometry(1, 8, 5), c, pos, size, rotation, lit)
@@ -130,7 +132,10 @@ export function forge({ metalness = 0.43, roughness = 0.34, illustrated = false 
     geometry.setIndex(indices)
     if (colors.length) geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
     geometry.computeVertexNormals()
-    add(parent, geometry, color, [0, 0, 0], [1, 1, 1], null, textile ? 'textile' : false)
+    return add(parent, geometry, color, [0, 0, 0], [1, 1, 1], null, textile ? 'textile' : false)
+  }
+  function flexShell(...args) {
+    shell(...args).userData.flexible = true
   }
   function finish() {
     // Accessories are authored in convenient local frames, then flattened into their bone.
@@ -154,8 +159,10 @@ export function forge({ metalness = 0.43, roughness = 0.34, illustrated = false 
     for (const [bone, batches] of parts)
       for (const [surface, geometries] of Object.entries(batches)) {
         if (!geometries.length) continue
-        bone.add(new T.Mesh(mergeGeometries(geometries), materials[surface]))
+        const merged = mergeGeometries(geometries)
+        if (illustrated) bakeDrape(bone.name, merged, geometries)
+        bone.add(new T.Mesh(merged, materials[surface]))
       }
   }
-  return { add, gem, rod, ring, plate, shell, finish }
+  return { add, gem, rod, ring, plate, shell, flexShell, finish }
 }
