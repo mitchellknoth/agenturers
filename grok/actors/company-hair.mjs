@@ -127,10 +127,10 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
           [s * (0.195 + 0.014 * f), 0.081, 0.12 - 0.034 * f],
           [s * (0.215 + 0.031 * f), -0.016, 0.118 - 0.053 * f],
           [s * (0.235 + 0.04 * f), -end * 0.42, forward],
-          [s * (0.18 + 0.115 * f), -end * 0.72, forward + 0.024 * f],
+          [s * (lead ? 0.221 + 0.030 * f : 0.18 + 0.115 * f), -end * 0.72, forward + 0.024 * f],
           [s * (0.233 + 0.047 * f), -end * (dominant ? 1 : 0.78), forward + 0.03],
         ],
-        0.052 - 0.029 * f,
+        (scout || alias === 'marshal' ? 0.042 : 0.052) - 0.029 * f,
         1 - 0.055 * i,
         // The shorter under-lock settles closer to the cheek. Both roots
         // stay attached above the ear while the longer sweep follows a turn.
@@ -166,41 +166,15 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
   if (smith) {
     // Rolled forelock over a close-cut temple. The off-centre crest curls
     // backwards, leaving a single falling lock to cut across the brow.
-    const wave = [
-      [
-        [0.128, 0.278, 0.095],
-        [0.1, 0.337, 0.118],
-        [0.034, 0.363, 0.155],
-        [-0.04, 0.323, 0.185],
-        [-0.097, 0.247, 0.2],
-        [-0.14, 0.184, 0.182],
-        [-0.138, 0.134, 0.171],
-      ],
-      [
-        [0.111, 0.298, 0.037],
-        [0.069, 0.363, 0.064],
-        [-0.015, 0.383, 0.099],
-        [-0.09, 0.338, 0.12],
-        [-0.157, 0.279, 0.094],
-        [-0.217, 0.269, 0.058],
-      ],
-      [
-        [0.103, 0.276, -0.056],
-        [0.05, 0.347, -0.049],
-        [-0.026, 0.374, -0.035],
-        [-0.097, 0.345, -0.053],
-        [-0.177, 0.329, -0.075],
-      ],
-      [
-        [0.078, 0.308, 0.094],
-        [0.048, 0.348, 0.139],
-        [-0.037, 0.329, 0.186],
-        [-0.096, 0.256, 0.207],
-        [-0.153, 0.185, 0.175],
-        [-0.175, 0.142, 0.14],
-      ],
-    ]
-    wave.forEach((path, i) => ribbon(head, path, [0.053, 0.049, 0.038, 0.023][i], 1.06 + 0.03 * i))
+    ribbon(head, [
+      [0.119, 0.293, 0.069], [0.078, 0.36, 0.10], [0.017, 0.393, 0.135],
+      [-0.061, 0.357, 0.158], [-0.111, 0.271, 0.186], [-0.142, 0.193, 0.177],
+      [-0.141, 0.121, 0.164],
+    ], 0.031, 1.08)
+    ribbon(head, [
+      [0.069, 0.319, 0.095], [0.034, 0.353, 0.133], [-0.045, 0.323, 0.179],
+      [-0.102, 0.247, 0.193], [-0.16, 0.173, 0.167], [-0.176, 0.121, 0.137],
+    ], 0.016, 1.1)
   }
   if (alias === 'watchtower' || alias === 'herald' || alias === 'aegis' || alias === 'astrolabe') {
     const sweep = alias === 'watchtower' ? -1 : hand

@@ -40,44 +40,25 @@ const designs = {
 const wisps = {
   marshal: [
     [-0.028, 0.218, -0.064, 0.166, -0.062, 0.117, -0.084, 0.093],
-    [0.064, 0.212, 0.075, 0.167, 0.092, 0.138, 0.085, 0.114],
+    [0.064, 0.232, 0.075, 0.178, 0.117, 0.134, 0.13, 0.094],
+    [-0.076, 0.218, -0.114, 0.176, -0.148, 0.128, -0.152, 0.064],
   ],
   ironwright: [
     [0.025, 0.234, -0.044, 0.198, -0.104, 0.159, -0.107, 0.121],
-    [-0.109, 0.199, -0.151, 0.163, -0.164, 0.12, -0.18, 0.101],
+    [-0.076, 0.216, -0.133, 0.17, -0.162, 0.111, -0.158, 0.078],
   ],
   pathfinder: [
     [-0.03, 0.223, -0.033, 0.17, -0.075, 0.153, -0.07, 0.125],
     [0.078, 0.238, 0.081, 0.189, 0.129, 0.163, 0.147, 0.149],
   ],
-  runekeeper: [[-0.017, 0.25, -0.037, 0.2, -0.075, 0.177, -0.077, 0.145]],
+  runekeeper: [
+    [-0.017, 0.25, -0.037, 0.2, -0.073, 0.162, -0.09, 0.127],
+    [-0.088, 0.249, -0.131, 0.207, -0.154, 0.14, -0.141, 0.083],
+    [0.068, 0.225, 0.114, 0.167, 0.143, 0.123, 0.142, 0.099],
+  ],
 }
 
 export function fringe(brush, head, alias) {
-  if (alias === 'ironwright') {
-    // Swept blades rise from the close-cut right temple and roll over
-    // the crown before separating against the sky on the far side.
-    for (const [depth, height, width] of [
-      [0.032, 0.026, 0.039],
-      [-0.027, 0.013, 0.031],
-      [0.081, -0.018, 0.021],
-    ]) {
-      brush.ribbon(
-        head,
-        [
-          [0.142, 0.261, depth + 0.062],
-          [0.092, 0.344, depth + 0.076],
-          [-0.004, 0.394 + height, depth + 0.052],
-          [-0.102, 0.367 + height, depth + 0.052],
-          [-0.191, 0.306 + height, depth + 0.039],
-          [-0.229, 0.265 + height, depth + 0.014],
-          [-0.238 + depth * 0.12, 0.223 + height * 1.6, depth + 0.007],
-        ],
-        width,
-        1.24,
-      )
-    }
-  }
   for (const coords of wisps[alias]) {
     const path = []
     for (let j = 0; j < coords.length; j += 2) {
@@ -86,13 +67,13 @@ export function fringe(brush, head, alias) {
       const z = 0.223 * Math.sqrt(1 - (x / 0.229) ** 2 - ((y - 0.108) / 0.267) ** 2)
       path.push([x, y, z + 0.024])
     }
-    brush.ribbon(head, path, 0.009, 1.16)
+    brush.ribbon(head, path, 0.007, 1.12)
   }
   designs[alias].forEach(([ax, ay, bx, by, cx, cy, dx, dy, width], i) => {
     brush.grid(
       head,
       4,
-      14,
+      20,
       (u, t) => {
         const q = 1 - t
         const x = q ** 3 * ax + 3 * q * q * t * bx + 3 * q * t * t * cx + t ** 3 * dx
@@ -100,16 +81,19 @@ export function fringe(brush, head, alias) {
         const tx = q * q * (bx - ax) + 2 * q * t * (cx - bx) + t * t * (dx - cx)
         const ty = q * q * (by - ay) + 2 * q * t * (cy - by) + t * t * (dy - cy)
         const arch = Math.sin(Math.PI * t)
-        const edge = ((2 * u - 1) * width * (0.28 * q + arch ** 0.83)) / Math.hypot(tx, ty)
-        const px = x - edge * ty,
-          py = y + edge * tx
+        // Twist the last third of the hem onto a thinner curved edge.
+        const taper = 0.28 * q + arch ** 0.79
+        const edge = (2 * u - 1) * width * taper / Math.hypot(tx, ty)
+        const tip = t ** 3
+        const px = x - edge * ty + tip * (i % 2 ? -0.012 : 0.009),
+          py = y + edge * tx - tip * (0.013 + 0.007 * (i % 3))
         const skull = Math.sqrt(Math.max(0.015, 1 - (px / 0.222) ** 2 - ((py - 0.108) / 0.267) ** 2))
-        const ridge = 1 - Math.abs(u - 0.44) / 0.56
-        const lift = 0.018 * t + arch * (0.014 + 0.013 * ridge + 0.003 * (i % 3))
+        const ridge = Math.sin(Math.PI * u) ** 1.25
+        const lift = 0.026 * t + arch * (0.031 + 0.005 * ridge + 0.004 * (i % 3))
         return [px, py, 0.218 * skull + lift]
       },
       1,
-      0.87 + (i % 3) * 0.18,
+      0.96 + (i % 3) * 0.065,
       170 + i,
     )
   })

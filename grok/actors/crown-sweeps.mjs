@@ -3,67 +3,24 @@
 export function crownSweeps(brush, head, alias) {
   const lock = (points, width, tone) => brush.ribbon(head, points, width, tone)
   if (alias === 'marshal') {
-    // Wind-combed layers turn out over the low tie on both sides.
-    for (const side of [-1, 1]) {
-      for (const [depth, reach, tip, width] of [
-        [0.063, 0.285, -0.068, 0.052],
-        [0.01, 0.302, -0.019, 0.043],
-        [-0.046, 0.297, -0.108, 0.038],
-        [-0.08, 0.317, -0.07, 0.022],
+    // The jaw curtains turn in and then flick out. Adjacent locks share
+    // the high root, but leave the cheek at different depths and lengths.
+    for (const s of [-1, 1]) {
+      for (const [z, tip, reach, width] of [
+        [0.066, -0.118, 0.238, 0.036],
+        [0.015, -0.078, 0.271, 0.03],
+        [-0.038, -0.153, 0.259, 0.025],
       ]) {
-        const path = [
-          [0.085, 0.308, 0.06],
-          [0.169, 0.243, 0.073],
-          [0.211, 0.133, 0.061],
-          [0.218, 0.05, 0.036],
-          [0.247, -0.009, 0.018],
-          [reach - 0.016, tip + 0.018, -0.004],
-          [reach, tip, -0.013],
-        ]
-        lock(
-          path.map(([x, y, z], i) => [side * x, y + (0.014 * side * i) / 5, z + depth]),
-          width,
-          1.04 + depth,
-        )
+        lock([
+          [s * 0.073, 0.342, 0.05 + z],
+          [s * 0.151, 0.277, 0.091 + z],
+          [s * 0.193, 0.168, 0.085 + z],
+          [s * 0.207, 0.077, 0.067 + z],
+          [s * 0.224, 0.007, 0.055 + z],
+          [s * (reach + 0.011), tip + 0.046, 0.075 + z],
+          [s * reach, tip, 0.108 + z],
+        ], width, 1.03 + z)
       }
-    }
-  } else if (alias === 'ironwright') {
-    // An off-centre rolled pompadour ends in a staggered, forward hook.
-    brush.grid(
-      head,
-      12,
-      12,
-      (u, t) => {
-        const a = 2 * Math.PI * u,
-          belly = Math.sin(Math.PI * t) ** 0.72
-        return [
-          0.146 - 0.374 * t,
-          0.27 + 0.115 * belly + 0.038 * belly * Math.cos(a),
-          0.066 - 0.014 * t + 0.094 * belly * Math.sin(a),
-        ]
-      },
-      6,
-      0.94,
-      185,
-    )
-    for (const [depth, height, tip, width] of [
-      [0.045, 0.439, -0.241, 0.048],
-      [-0.008, 0.428, -0.258, 0.037],
-      [-0.064, 0.41, -0.247, 0.032],
-    ]) {
-      lock(
-        [
-          [0.138, 0.25, 0.06 + depth],
-          [0.101, 0.335, 0.082 + depth],
-          [0.018, height - 0.027, 0.077 + depth],
-          [-0.078, height, 0.06 + depth],
-          [-0.146, height - 0.024, 0.075 + depth],
-          [-0.184, 0.337, 0.102 + depth],
-          [tip, 0.291, 0.12 + depth],
-        ],
-        width,
-        1.17,
-      )
     }
   } else if (alias === 'runekeeper') {
     // Two smooth rolls sweep above the ear wires without adding a moving
