@@ -1,45 +1,18 @@
-// All details are authored in a moving joint's local frame and baked with the base armor.
+// Equipment stays on the grip so the selection pose can stow it.
 import { joint } from './forge.mjs'
 
-function marshal({ gem, rod, plate, head, mantle, trim, cloth }) {
-  // Transverse fan crest, like a field commander's brush, over the longitudinal helmet ridge.
-  for (let j = -4; j <= 4; j++) {
-    const x = j * 0.064,
-      y = 0.52 - Math.abs(j) * 0.035
-    rod(head, trim, [j * 0.023, 0.23, 0], [x, y - 0.035, 0], 0.033, 0.021)
-    gem(head, j % 2 ? 0xca443a : 0x8c242e, [x, y, 0.005], [0.061, 0.137, 0.074], [0, 0, -j * 0.112])
-  }
-  plate(
-    mantle,
-    cloth,
-    [
-      [-0.41, 0.06],
-      [-0.08, 0.07],
-      [-0.22, -0.34],
-      [-0.54, -0.48],
-      [-0.51, -0.19],
-    ],
-    0.11,
-    0.09,
-  )
-}
-
-function ironwright({ rod, gem, head, left, chest, iron, steel, trim, rune }) {
-  const hammer = joint(left, '', -0.13, -.035, 0.08)
+function ironwright({ rod, left, iron, steel, trim, rune }) {
+  const hammer = joint(left, '', -0.13, -0.035, 0.08)
   hammer.rotation.z = 0.46
   rod(hammer, trim, [0, -0.24, 0], [0, 0.79, 0], 0.042, 0.044)
   rod(hammer, iron, [-0.25, 0.7, 0], [0.21, 0.7, 0], 0.175, 0.175, false, 4)
   for (const s of [-1, 1]) {
     rod(hammer, steel, [s * 0.17, 0.7, 0], [s * 0.29, 0.7, 0], 0.191, 0.16, false, 4)
     rod(hammer, rune, [s * 0.12, 0.7, 0], [s * 0.14, 0.7, 0], 0.179, 0.179, true, 4)
-    gem(chest, steel, [s * 0.295, 0.51, -0.02], [0.18, 0.18, 0.19])
-    rod(chest, trim, [s * 0.24, 0.53, -0.13], [s * 0.31, 0.94, -0.17], 0.076, 0.058)
-    rod(chest, iron, [s * 0.31, 0.94, -0.17], [s * 0.31, 1, -0.17], 0.074)
   }
-  for (const x of [-0.087, 0.087]) gem(head, rune, [x, 0.1, 0.21], [0.054, 0.043, 0.024], null, true)
 }
 
-function watchtower({ rod, plate, gem, right, mantle, iron, steel, trim, rune }) {
+function watchtower({ rod, plate, right, steel, trim, rune }) {
   const shield = [
     [-0.22, -0.4],
     [-0.22, 0.38],
@@ -62,7 +35,8 @@ function watchtower({ rod, plate, gem, right, mantle, iron, steel, trim, rune })
       0.065,
     )
   }
-  for (const s of [-1, 1]) rod(right, trim, [s * 0.195, -0.39, 0.18], [s * 0.195, 0.38, 0.18], 0.024)
+  for (const s of [-1, 1])
+    rod(right, trim, [s * 0.195, -0.39, 0.18], [s * 0.195, 0.38, 0.18], 0.024)
   plate(
     right,
     rune,
@@ -77,23 +51,9 @@ function watchtower({ rod, plate, gem, right, mantle, iron, steel, trim, rune })
     0.01,
     true,
   )
-  const beacon = joint(mantle, '', -0.39, 0.39, -0.13)
-  rod(beacon, trim, [0, -0.46, 0], [0, 0.38, 0], 0.037)
-  gem(beacon, rune, [0, 0.5, 0], [0.1, 0.145, 0.1], null, true)
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 2
-    rod(
-      beacon,
-      iron,
-      [0.118 * Math.cos(a), 0.38, 0.118 * Math.sin(a)],
-      [0.1 * Math.cos(a), 0.64, 0.1 * Math.sin(a)],
-      0.018,
-    )
-  }
-  rod(beacon, steel, [0, 0.64, 0], [0, 0.78, 0], 0.145, 0, false, 4)
 }
 
-function aegis({ ring, gem, rod, right, head, steel, trim, rune }) {
+function aegis({ ring, gem, rod, right, steel, trim, rune }) {
   gem(right, steel, [0.025, 0.035, 0.14], [0.335, 0.38, 0.105])
   ring(right, trim, [0.025, 0.035, 0.206], 0.31, 0.024)
   ring(right, rune, [0.025, 0.035, 0.248], 0.203, 0.012, null, true)
@@ -111,10 +71,9 @@ function aegis({ ring, gem, rod, right, head, steel, trim, rune }) {
       0,
     )
   }
-  for (const s of [-1, 1]) rod(head, trim, [s * 0.15, 0.13, 0], [s * 0.34, 0.36, -0.04], 0.075, 0)
 }
 
-function oathkeeper({ rod, plate, gem, left, chest, steel, trim, cloth, rune }) {
+function oathkeeper({ rod, plate, gem, left, steel, trim, cloth, rune }) {
   const blade = joint(left, '', -0.08, 0.015, 0.09)
   blade.rotation.z = 0.19
   rod(blade, cloth, [0, -0.17, 0], [0, 0.14, 0], 0.045)
@@ -132,58 +91,11 @@ function oathkeeper({ rod, plate, gem, left, chest, steel, trim, cloth, rune }) 
       0.036,
     )
     rod(blade, trim, [0, 0.12, 0], [s * 0.21, 0.24, 0], 0.039, 0.018)
-    plate(
-      chest,
-      0xe7d3a1,
-      [
-        [s * 0.14, 0.51],
-        [s * 0.24, 0.51],
-        [s * 0.195, -0.45],
-        [s * 0.105, -0.57],
-      ],
-      0.228,
-      0.02,
-    )
-    for (let i = 0; i < 4; i++)
-      rod(chest, trim, [s * 0.157, 0.27 - i * 0.084, 0.251], [s * 0.196, 0.27 - i * 0.084, 0.251], 0.008)
-    gem(chest, cloth, [s * 0.19, 0.39, 0.26], [0.046, 0.054, 0.017])
   }
   gem(blade, rune, [0, 0.13, 0.065], [0.035, 0.055, 0.02], null, true)
 }
 
-function runekeeper({ plate, rod, ring, head, left, iron, trim, rune }) {
-  for (let i = -1; i <= 1; i++) {
-    const tablet = joint(head, '', i * 0.31, 0.36 - Math.abs(i) * 0.17, -0.19)
-    tablet.rotation.z = -i * 0.32
-    plate(
-      tablet,
-      iron,
-      [
-        [-0.1, -0.145],
-        [0.1, -0.145],
-        [0.1, 0.12],
-        [0.035, 0.188],
-        [-0.1, 0.15],
-      ],
-      0,
-      0.052,
-    )
-    for (const [a, b] of [
-      [
-        [0, -0.1],
-        [0, 0.1],
-      ],
-      [
-        [0, 0.07],
-        [0.056, 0.024],
-      ],
-      [
-        [0, -0.045],
-        [-0.058, 0.016],
-      ],
-    ])
-      rod(tablet, rune, [...a, 0.055], [...b, 0.055], 0.012, 0.012, true)
-  }
+function runekeeper({ plate, ring, left, trim, rune }) {
   // A brass-bound codex carried open in the casting hand.
   for (const s of [-1, 1])
     plate(
@@ -201,24 +113,7 @@ function runekeeper({ plate, rod, ring, head, left, iron, trim, rune }) {
   ring(left, rune, [0, 0.07, 0.153], 0.064, 0.013, null, true)
 }
 
-function glasswing({ plate, rod, mantle, left, rune, trim }) {
-  for (const s of [-1, 1]) {
-    const wing = joint(mantle, '', s * 0.14, 0, -0.2)
-    wing.rotation.y = -s * 0.24
-    for (const [i, [x, y]] of [
-      [0.78, 0.7],
-      [0.88, 0.18],
-      [0.65, -0.32],
-      [0.41, -0.62],
-    ].entries()) {
-      const tip = [s * x, y],
-        low = [s * (x - 0.17), y - 0.34],
-        base = [s * 0.07, -0.09]
-      plate(wing, [0x8dd9ce, 0x75a8d0, 0x9586c0, 0x60a6ab][i], [base, tip, low], -0.045 * i, 0.05)
-      rod(wing, trim, [...base, -0.045 * i], [...tip, -0.045 * i], 0.018, 0.007)
-      rod(wing, rune, [...tip, -0.045 * i], [...low, -0.045 * i], 0.012, 0.005, true)
-    }
-  }
+function glasswing({ plate, left, rune }) {
   plate(
     left,
     rune,
@@ -234,7 +129,7 @@ function glasswing({ plate, rod, mantle, left, rune, trim }) {
   )
 }
 
-function astrolabe({ rod, ring, gem, left, head, trim, steel, rune }) {
+function astrolabe({ rod, ring, gem, left, trim, steel, rune }) {
   const orb = joint(left, '', -0.18, 0.92, 0.1)
   rod(left, steel, [0.02, -0.57, 0], [-0.18, 0.71, 0.1], 0.028, 0.039)
   for (const rotation of [
@@ -248,59 +143,20 @@ function astrolabe({ rod, ring, gem, left, head, trim, steel, rune }) {
     const a = (i * Math.PI) / 4
     gem(orb, rune, [0.275 * Math.cos(a), 0.275 * Math.sin(a), 0], [0.024, 0.024, 0.024], null, true)
   }
-  ring(head, trim, [0, 0.19, -0.09], 0.31, 0.023, [0.84, 0.21, -0.17])
 }
 
-function augur({ rod, plate, gem, head, chest, left, trim, cloth, rune }) {
-  for (const s of [-1, 1]) {
-    // Branching ivory crescent and a votive bead hanging from each tip.
-    rod(head, trim, [s * 0.12, 0.18, -0.05], [s * 0.32, 0.38, -0.08], 0.071, 0.043)
-    rod(head, trim, [s * 0.32, 0.38, -0.08], [s * 0.27, 0.56, -0.12], 0.047, 0)
-    rod(head, trim, [s * 0.26, 0.32, -0.05], [s * 0.44, 0.4, -0.08], 0.033, 0)
-    rod(head, trim, [s * 0.32, 0.35, 0], [s * 0.32, 0.17, 0], 0.008)
-    gem(head, rune, [s * 0.32, 0.14, 0], [0.025, 0.045, 0.025], null, true)
-  }
-  plate(
-    head,
-    trim,
-    [
-      [-0.14, 0.12],
-      [0, 0.17],
-      [0.14, 0.12],
-      [0.058, -0.025],
-      [0, -0.15],
-      [-0.055, -0.025],
-    ],
-    0.21,
-    0.085,
-  )
-  gem(head, rune, [0, 0.12, 0.282], [0.039, 0.021, 0.014], null, true)
+function augur({ rod, left, cloth }) {
   for (let i = -2; i <= 2; i++)
     rod(left, cloth, [0, -0.07, 0.08], [i * 0.094, 0.34 - Math.abs(i) * 0.045, 0.08], 0.035, 0.056)
-  gem(chest, rune, [0, 0.34, 0.27], [0.07, 0.036, 0.024], null, true)
 }
 
-function pathfinder({ rod, ring, gem, chest, left, mantle, trim, steel, rune }) {
-  const pack = joint(mantle, '', -0.27, 0.12, -0.18)
-  for (let j = 0; j < 2; j++) {
-    rod(pack, 0xb99268, [-0.13, j * 0.117, 0], [0.55, j * 0.117, 0], 0.071)
-    for (const x of [0, 0.42]) rod(pack, steel, [x, j * 0.117, 0], [x + 0.032, j * 0.117, 0], 0.082)
-  }
+function pathfinder({ rod, gem, left, trim, rune }) {
   rod(left, trim, [0, -0.1, 0.085], [-0.18, 0.35, 0.13], 0.045, 0.081)
   gem(left, rune, [-0.18, 0.35, 0.13], [0.065, 0.028, 0.062], null, true)
-  ring(chest, trim, [0, 0.31, 0.26], 0.087, 0.018)
-  rod(chest, rune, [-0.036, 0.26, 0.281], [0.038, 0.36, 0.281], 0.018, 0, true)
 }
 
-function thorn({ rod, gem, head, right, trim, cloth }) {
+function thorn({ rod, gem, right, trim, cloth }) {
   for (const s of [-1, 1]) {
-    const root = [s * 0.14, 0.2, -0.04],
-      fork = [s * 0.27, 0.4, -0.065],
-      tip = [s * 0.4, 0.55, -0.11]
-    rod(head, trim, root, fork, 0.048, 0.028)
-    rod(head, trim, fork, tip, 0.032, 0)
-    rod(head, trim, fork, [s * 0.25, 0.56, -0.09], 0.025, 0)
-    rod(head, cloth, [s * 0.33, 0.47, -0.09], [s * 0.49, 0.46, -0.06], 0.027, 0)
     for (let i = 1; i < 4; i++) {
       rod(
         right,
@@ -315,13 +171,7 @@ function thorn({ rod, gem, head, right, trim, cloth }) {
   }
 }
 
-function goldveil({ plate, rod, gem, head, left, trim, rune }) {
-  for (let i = -3; i <= 3; i++) {
-    const x = i * 0.042,
-      bottom = -0.19 + 0.014 * Math.abs(i)
-    rod(head, trim, [x, 0.06, 0.222], [x, bottom, 0.24], 0.011, 0.007)
-    gem(head, rune, [x, bottom, 0.24], [0.015, 0.026, 0.01], null, true)
-  }
+function goldveil({ plate, left, trim }) {
   plate(
     left,
     trim,
@@ -336,51 +186,16 @@ function goldveil({ plate, rod, gem, head, left, trim, rune }) {
     0.1,
     0.045,
   )
-  for (const s of [-1, 1])
-    plate(
-      head,
-      trim,
-      [
-        [s * 0.13, 0.17],
-        [s * 0.29, 0.3],
-        [s * 0.23, 0.1],
-        [s * 0.16, 0.08],
-      ],
-      0.03,
-      0.033,
-    )
 }
 
-function herald({ rod, plate, ring, left, mantle, trim, cloth, rune }) {
+function herald({ rod, left, trim }) {
   const horn = joint(left, '', -0.035, 0.03, 0.06)
   rod(horn, trim, [0.05, 0, 0], [-0.13, 0.2, 0.08], 0.025, 0.046)
   rod(horn, trim, [-0.13, 0.2, 0.08], [-0.34, 0.34, 0.14], 0.045, 0.135)
-  const pole = joint(mantle, '', 0.3, 0, -0.2)
-  rod(pole, trim, [0, -0.68, 0], [0, 0.91, 0], 0.025)
-  rod(pole, trim, [-0.045, 0.78, 0], [0.5, 0.78, 0], 0.024)
-  plate(
-    pole,
-    cloth,
-    [
-      [0.03, 0.75],
-      [0.47, 0.75],
-      [0.45, 0.3],
-      [0.34, 0.36],
-      [0.28, 0.21],
-      [0.19, 0.36],
-      [0.03, 0.29],
-    ],
-    0,
-    0.043,
-  )
-  ring(pole, rune, [0.245, 0.56, 0.046], 0.079, 0.011, null, true)
 }
 
 const byAlias = new Map([
-  [
-    'marshal',
-    { role: 'warden', palette: [0x2c303d, 0x606170, 0xe3bb67, 0x942831, 0xffd38c], dress: marshal },
-  ],
+  ['marshal', { role: 'warden', palette: [0x2c303d, 0x606170, 0xe3bb67, 0x942831, 0xffd38c] }],
   [
     'ironwright',
     {
@@ -462,7 +277,10 @@ const byAlias = new Map([
       replaceWeapon: true,
     },
   ],
-  ['thorn', { role: 'ranger', palette: [0x302937, 0x46574a, 0x9f855a, 0x65364d, 0xef90ad], dress: thorn }],
+  [
+    'thorn',
+    { role: 'ranger', palette: [0x302937, 0x46574a, 0x9f855a, 0x65364d, 0xef90ad], dress: thorn },
+  ],
   [
     'goldveil',
     {

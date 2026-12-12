@@ -45,6 +45,11 @@ export function forge({ metalness = 0.43, roughness = 0.34, illustrated = false 
           vec3 halfLight=normalize(normalize(vec3(-.45,.83,.36))+inverseTransformDirection(normalize(vViewPosition),viewMatrix));
           float glint=smoothstep(.90,.98,dot(nWorld,halfLight));
           outgoingLight+=metalnessFactor*glint*vec3(.39,.32,.23);
+          // A restrained silhouette light separates dark cloth from hair.
+          float rim=1.-abs(dot(normalize(normal),normalize(vViewPosition)));
+          vec3 edge=mix(vec3(.07,.09,.15),vec3(.21,.145,.092),smoothstep(-.55,.45,nWorld.y));
+          outgoingLight+=edge*rim*rim*(.35+.65*smoothstep(.16,.78,rim));
+          outgoingLight*=.95+.12*smoothstep(-.45,.34,nWorld.x);
           #include <opaque_fragment>`,
         )
       }
@@ -139,11 +144,13 @@ export function forge({ metalness = 0.43, roughness = 0.34, illustrated = false 
   }
   function finish() {
     // Accessories are authored in convenient local frames, then flattened into their bone.
+    const foldsIntoParent = (name) =>
+      !name || name === 'sword' || (!illustrated && name.startsWith('grip'))
     for (const [frame, batches] of [...parts]) {
-      if (frame.name && frame.name !== 'sword' && !frame.name.startsWith('grip')) continue
+      if (!foldsIntoParent(frame.name)) continue
       const transform = new T.Matrix4()
       let bone = frame
-      while (!bone.name || bone.name === 'sword' || bone.name.startsWith('grip')) {
+      while (foldsIntoParent(bone.name)) {
         bone.updateMatrix()
         transform.premultiply(bone.matrix)
         bone = bone.parent

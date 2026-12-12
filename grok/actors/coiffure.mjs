@@ -44,8 +44,8 @@ export function coiffure(w, head, alias, base, light, length) {
     w.shell(
       parent,
       (u, t) => mix(color, light, (0.035 + 0.18 * Math.sin(Math.PI * t) ** 2) * (1 - u) ** 2),
-      5,
-      14,
+      4,
+      10,
       (u, t) => vertex(2 * u - 1, t),
       true,
     )
@@ -55,15 +55,16 @@ export function coiffure(w, head, alias, base, light, length) {
         mix(color, light, 0.53),
         1,
         6,
-        (u, t) => vertex(-0.52 + 0.18 * t + u * 0.115 * Math.sin(Math.PI * t), 0.24 + t * 0.43, 0.0011),
+        (u, t) =>
+          vertex(-0.52 + 0.18 * t + u * 0.115 * Math.sin(Math.PI * t), 0.24 + t * 0.43, 0.0011),
         true,
       )
   }
   w.shell(
     head,
     dark,
-    36,
-    14,
+    28,
+    12,
     (u, t) => {
       const a = u * tau,
         lat = 0.012 + t * (1.18 + 0.81 * (1 - Math.cos(a)))
@@ -75,7 +76,38 @@ export function coiffure(w, head, alias, base, light, length) {
     },
     true,
   )
-  if (companyHair(w, head, loose, alias, ribbon, base, dark)) return
+  if (companyHair(w, head, loose, alias, ribbon, base, dark)) {
+    // Layer the nape for the travel camera. Leave the long curtain and
+    // side ponytail free to swing, with shorter cuts tapering into the neck.
+    if (alias !== 'runekeeper') {
+      const cropped = alias === 'ironwright'
+      for (let i = 0; i < 16; i++) {
+        const a = 1.63 + i * 0.201,
+          x = Math.sin(a),
+          z = Math.cos(a),
+          wave = Math.sin(i * 2.17),
+          flick = cropped ? 0.008 : 0.026 + 0.019 * wave
+        ribbon(
+          cropped ? head : loose,
+          [
+            [0.022, 0.365, -0.045],
+            [0.152 * x, 0.305, 0.147 * z - 0.016],
+            [0.221 * x, 0.176, 0.219 * z - 0.018],
+            [0.216 * x, 0.067, 0.224 * z - 0.022],
+            [
+              (0.141 + flick) * x + 0.019 * wave,
+              (cropped ? -0.049 : -0.135) + 0.03 * wave,
+              (0.163 + flick) * z - 0.03,
+            ],
+          ],
+          cropped ? 0.031 : 0.042,
+          i % 3 ? base : dark,
+          i % 4 === 1,
+        )
+      }
+    }
+    return
+  }
   // Overlapping sections spiral away from the part; irregular lengths break the contour.
   for (let i = 0; i < 22; i++) {
     const a = 0.97 + ((tau - 1.94) * i) / 21,
@@ -179,7 +211,8 @@ export function coiffure(w, head, alias, base, light, length) {
       )
     }
   }
-  if (cut === 'bun') w.gem(head, base, [-0.077, 0.245, -0.15], [0.131, 0.12, 0.113], null, 'textile')
+  if (cut === 'bun')
+    w.gem(head, base, [-0.077, 0.245, -0.15], [0.131, 0.12, 0.113], null, 'textile')
   if (cut === 'braid' || cut === 'plait') {
     for (const side of cut === 'braid' ? [-1, 1] : [hand]) {
       for (let strand = 0; strand < 3; strand++) {

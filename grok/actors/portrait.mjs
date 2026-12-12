@@ -94,8 +94,8 @@ export function portrait(w, head, kind, alias, iris) {
         .lerp(shade, hairline * 0.28 + 0.12 * (1 - v) ** 3 + 0.23 * socket + 0.13 * jaw)
         .getHex()
     },
-    72,
-    48,
+    56,
+    40,
     (u, v) => {
       const y = -0.161 + 0.506 * v,
         r = section(y),

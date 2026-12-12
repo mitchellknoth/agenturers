@@ -351,6 +351,25 @@ export function createActor(kind, alias, id) {
       ascent.scale.setScalar(Math.max(0.03, Math.sin(Math.PI * t)))
     }
   }
+  // Apply the selection pose after the animation sample. Preview instances
+  // are discarded when entering the world, so field grips remain equipped.
+  function poseForRoster() {
+    const scout = kind === 'ranger',
+      seer = kind === 'seer'
+    const lean = scout ? -0.09 : seer ? 0.054 : -0.026
+    chest.rotation.z += lean
+    chest.rotation.y += scout ? 0.31 : seer ? -0.38 : 0.16
+    head.rotation.z -= lean * 0.48
+    head.rotation.y -= chest.rotation.y * 0.87 + Math.sin(root.rotation.y) * 0.35
+    head.rotation.x += seer ? 0.064 : -0.023
+    // Relaxed arm on the far side, bent elbow on the near side.
+    arms[0].rotation.z = seer ? -0.26 : scout ? -0.085 : -0.155
+    arms[1].rotation.z = scout ? 0.34 : seer ? 0.08 : 0.116
+    arms[1].rotation.x = scout ? 0.17 : seer ? -0.077 : 0.08
+    hands[1].rotation.x = scout ? -0.46 : -0.18
+    hands[1].rotation.z = scout ? -0.76 : 0
+    hands[0].rotation.z = seer ? 0.18 : 0
+  }
   function dispose() {
     if (disposed) return
     disposed = true
@@ -374,5 +393,5 @@ export function createActor(kind, alias, id) {
   update(0)
   return guardian
     ? { root, height: entry.height, update, play, setSigil, dispose }
-    : { root, update, play, setSigil, dispose }
+    : { root, update, play, setSigil, dispose, poseForRoster }
 }

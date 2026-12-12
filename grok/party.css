@@ -278,7 +278,7 @@ button.gold {
   left: 1.8%;
   top: 50%;
   transform: translateY(-50%);
-  --size: min(20vw, 38vh);
+  --size: min(10vw, 20vh);
   filter: drop-shadow(0 6px 12px #13213c77);
 }
 #keyArt .face,
@@ -393,4 +393,11 @@ button.gold {
     #03102888 70%,
     #031021dc
   );
+}
+
+/* Keep the party rail clear of the header on short landscape screens. */
+@media (min-width: 901px) and (max-height: 685px) {
+  #lineup {
+    top: 48%;
+  }
 }
