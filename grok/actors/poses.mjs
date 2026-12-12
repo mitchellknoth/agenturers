@@ -72,6 +72,8 @@ export function rosterPose(bone, alias, angle, age) {
     bone.arm1.rotation.set(-0.12, 0.21, 0.34)
     bone.hand1.rotation.set(-1.41, -0.13, -0.77)
     bone['arm-1'].rotation.x = 0.12
+    if (alias === 'aegis') bone['arm-1'].rotation.z = -0.25
+    if (alias === 'astrolabe') bone['arm-1'].rotation.z = -0.33
   } else if (alias === 'ironwright') {
     // Settle both elbows beside the hips with a little space at each
     // sleeve. The hammer hand pronates and hangs lower than the off hand.
@@ -84,13 +86,15 @@ export function rosterPose(bone, alias, angle, age) {
     bone['hand-1'].rotation.set(-1.08, 0.23, 0.55)
     bone.arm1.rotation.set(0.16, -0.11, 0.24)
   } else if (pose === 'hip') {
-    bone.arm1.rotation.set(0.19, -0.27, 0.65)
-    bone.hand1.rotation.set(-0.73, 0.1, -1.19)
+    // Turn the elbow out so the fingertips rest on the outside of the
+    // hip. Goldveil puts her weight over that side and needs more room.
+    bone.arm1.rotation.set(0.12, -0.13, alias === 'goldveil' ? 0.85 : 0.81)
+    bone.hand1.rotation.set(-0.93, 0.1, -1.1)
     bone['arm-1'].rotation.z = -0.24
   } else {
     bone['arm-1'].rotation.set(-0.12, -0.27, -0.41)
     bone['hand-1'].rotation.set(-0.68, 0.81, 0.12)
-    bone.arm1.rotation.set(0.06, 0.12, 0.23)
+    bone.arm1.rotation.set(0.06, 0.12, alias === 'augur' ? 0.32 : 0.23)
     bone.hand1.rotation.set(-0.45, -0.48, -0.23)
   }
 }
