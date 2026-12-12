@@ -22,6 +22,8 @@ import { commandPanel } from './first-command-panel.mjs'
 import { canPrepareCommand } from './first-command.mjs'
 import { drillPanel } from './drill-panel.mjs'
 import { trainingPanel } from './training.mjs'
+import { watchfireTown, watchfireChoice, watchfireOrder } from './watchfire-choice.mjs'
+import { watchfirePanel } from './watchfire-panel.mjs'
 import { huntHallPanel } from './hunt-hall-panel.mjs'
 import { atLodge, surveyPanel } from './survey-panel.mjs'
 import { towns, townAt } from './settlements.mjs'
@@ -98,7 +100,7 @@ function option(text, fn) {
 // Only explicit dismissal restores a missing HUD launcher. Commits and view
 // changes close the panel independently and keep their own focus behavior.
 function dismissPanel(event) {
-  if (event && $('copy').querySelector('.road-feedback')) shieldRoadTransition(event)
+  if (event && $('copy').querySelector('.road-feedback, .watchfire')) shieldRoadTransition(event)
   $('panel').close()
   if (shieldLauncher && !shieldLauncher.button.getClientRects().length &&
       shieldLauncher.generation === generation && !watch && snapshot?.self.id === shieldLauncher.hero &&
@@ -329,6 +331,7 @@ $('company').onclick = () => {
           ? 'Choose companions in turn order. Remove one to free a slot. Party members fight using the captain’s HP and level.'
           : 'Visit a town to change your party. Select a town on the map to travel.',
   )
+  offerWatchfire()
   const shield = snapshot.tactics?.shield
   if (!watch && !expedition && (shield?.ask || shield?.answer))
     option(shield.answer ? 'Guard requested · Review' : 'Ask another party to Guard', openShield)
@@ -660,6 +663,7 @@ function clearPanel() {
   }
   shieldLauncher = null
   refreshShield = null
+  refreshFire = null
   pointDraft = null
   refreshAssignment = null
   refreshTraining = null
@@ -686,7 +690,67 @@ function current() {
 function range() {
   return snapshot.tactics?.reach ?? { warden: 10, seer: 14, ranger: 18 }[snapshot.self.role]
 }
-// Bind an opening decision to the observed party, its grants and this foe.
+let refreshFire
+function offerWatchfire() {
+  if (expedition) return
+  const town = watchfireTown(snapshot)
+  if (watch) {
+    const draft = watchfireOrder(snapshot)
+    if (!draft) return
+    const unchanged = () => !expedition && !historyView.active && watchfireOrder(snapshot) === draft
+    const button = option(town ? 'Copy Watchfire choice for this Bot' : 'Copy a charged Guard decision', () => {
+      if (unchanged()) copyQuest(draft)
+    })
+    button.id = 'wfDraft'
+    refreshFire = () => { button.disabled = !unchanged() }
+    return
+  }
+  const battle = watchfireChoice(snapshot)?.signal
+  if (!town && !battle) return
+  const {id, rev} = snapshot.self
+  const button = option('Watchfire', event => {
+    if ($('saveParty')?.dataset.dirty === 'true') {
+      $('order').textContent = 'Confirm the formation before learning.'
+      $('order').scrollIntoView({block:'nearest'})
+      return
+    }
+    if (!button.disabled) openWatchfire(event)
+  })
+  button.id = 'wfOpen'
+  refreshFire = (_, busy) => {
+    const choice = watchfireChoice(snapshot)
+    button.disabled = Boolean(busy || expedition || choice?.id !== id || choice.rev !== rev)
+    const title = battle ? 'Review ' + skillName(battle.kind) + ' Guard' :
+      'Watchfire · ' + (choice?.learned ? skillName(choice.learned) : 'Personal lesson')
+    if (title !== button.textContent) button.textContent = title
+  }
+}
+function openWatchfire(event) {
+  const choice = watchfireChoice(snapshot)
+  if (!choice || expedition || watch) return
+  keys.clear()
+  cancelTravel()
+  shieldRoadTransition(event)
+  const g = generation
+  dialog('Watchfire')
+  if (event.currentTarget.classList.contains('shield-hint'))
+    shieldLauncher = { button: event.currentTarget, generation, hero: choice.id }
+  const root = document.createElement('div')
+  $('copy').append(root)
+  const active = () => root.isConnected && $('panel').open && !watch && !expedition && generation === g
+  refreshFire = watchfirePanel(root, choice, {
+    active,
+    inspect: () => request('look', {}, choice.id),
+    protect: shieldRoadTransition,
+    commit: ({action, ...params}) => {
+      if (!active() || locked || performance.now() < ready ||
+          JSON.stringify(watchfireChoice(snapshot)) !== JSON.stringify(choice)) return
+      $('panel').close()
+      act(action, params, choice.id)
+    }
+  })
+  controls()
+}
 let refreshShield, shieldLauncher
 function shieldBasis(s) {
   const shield = s.tactics?.shield
@@ -730,11 +794,12 @@ function openShield(event) {
   }
   controls()
 }
+// Bind an opening decision to the observed party, its grants and this foe.
 let pointDraft
 function pointBasis(s, foe) {
   if (watch || expedition || !s?.self.hp || s.self.level < 4 || !(s.party?.length > 1) ||
       s.battle || !foe?.hp || !foe.inRange || !s.actions.includes('engage')) return null
-  return JSON.stringify([s.self.id, s.self.rev, s.self.hp, s.self.xp, foe.id, foe.hp, foe.markedMs > 0, foe.forecast?.charged, s.party])
+  return JSON.stringify([s.self.id, s.self.rev, s.self.hp, s.self.xp, foe.id, foe.hp, foe.markedMs > 0, foe.forecast?.charged, s.party, s.tactics?.watchfire?.formation?.[foe.id]])
 }
 function openTakePoint() {
   cancelTravel()
@@ -748,6 +813,14 @@ function openTakePoint() {
     'Pick the opener → next pilot. The party shares HP. Linked Bots decide their own turns and earn personal XP through effective contributions.')
   pointDraft = draft
   $('copy').firstElementChild.className = 'point-guide'
+  const fire = snapshot.tactics?.watchfire
+  const formation = fire?.formation?.[foe.id]
+  if (formation?.openers.length) {
+    const advice = document.createElement('p')
+    advice.textContent = 'Open with ' + formation.openers.join(' or ') + ' for your ' + skillName(fire.kind) +
+      ' Guard on turn ' + formation.turn + ' if the guardian survives and no other party acts.'
+    $('copy').append(advice)
+  }
   const label = m => m.name + (m.controlled ? ' · linked Bot' : ' · captain plays')
   draft.buttons = party.map((m, slot) => option(label(m) + ' → ' + party[(slot + 1) % party.length].name, async () => {
     if (draft.checking || pointDraft !== draft) return
@@ -962,7 +1035,7 @@ function update(s) {
   if (entering || leaving) {
     keys.clear()
     cancelTravel()
-    if ($('panel').open && !refreshExpedition && !refreshShield) $('panel').close()
+    if ($('panel').open && !refreshExpedition && !refreshShield && !$('copy').querySelector('.watchfire')) $('panel').close()
   }
   if (
     (leaving || (s.battle && snapshot?.battle?.turn !== s.battle.turn)) &&
@@ -1031,7 +1104,9 @@ function update(s) {
     const turn = 'Turn ' + s.battle.turn + '  ·  '
     const actorName = display(actor)
     const shield = !watch && !expedition && s.tactics?.shield
-    const hint = shield?.answer ? 'Review Guard request' : shield?.ask ? 'Review Shield Call' : ''
+    const signal = !watch && !expedition && watchfireChoice(s)?.signal
+    const hint = shield?.answer ? 'Review Guard request' : shield?.ask ? 'Review Shield Call' :
+      signal ? 'Review ' + skillName(signal.kind) + ' Guard' : ''
     const role = '  ·  ' + (actor.controlled ? 'Bot turn' : actor.role)
     const text = turn + actorName + role
     const setup = {
@@ -1055,7 +1130,7 @@ function update(s) {
         review.className = 'shield-hint'
         review.setAttribute('aria-haspopup', 'dialog')
         review.textContent = hint
-        review.onclick = openShield
+        review.onclick = (shield?.ask || shield?.answer) ? openShield : openWatchfire
         $('turn').append(review)
       }
       if (setup) {
@@ -1141,7 +1216,7 @@ function update(s) {
         if (e.action === 'engage') return 'Encounter'
         if (e.action === 'attune') return 'Attuned to ' + label
         if (e.action === 'rest') return 'Rest · +' + e.amount + ' HP'
-        if (e.action === 'guard') return 'Guard raised'
+        if (e.action === 'guard') return e.signal ? 'Guard · ' + skillName(e.signal) : 'Guard raised'
         return e.target === self.id
           ? '−' + e.amount + ' HP'
           : e.action + ' · ' + e.amount + ' damage'
@@ -1216,6 +1291,7 @@ function controls() {
   for (const id of ['camp', 'flee', 'engage']) $(id).disabled = busy
   if ($('saveParty') && snapshot) $('saveParty').disabled = busy || !canEdit()
   if (snapshot && $('panel').open) {
+    refreshFire?.(snapshot, busy)
     refreshShield?.(busy)
     refreshAssignment?.(busy)
     if (pointDraft) {
@@ -1326,7 +1402,7 @@ async function refresh() {
   }
   if (watch ? acceptWatch(data, id) : !snapshot || data.self.rev >= snapshot.self.rev) update(data)
 }
-function poll() {
+function poll(soon = false) {
   clearTimeout(timer)
   const g = generation
   timer = setTimeout(
@@ -1338,7 +1414,7 @@ function poll() {
       }
       if (g === generation) poll()
     },
-    parentCard ? 3000 : 2200,
+    parentCard ? 3000 : soon ? 340 : 2200,
   )
 }
 async function act(action, params = {}, expectedHero) {
@@ -1355,9 +1431,14 @@ async function act(action, params = {}, expectedHero) {
     const s = await request('act', { action, rev: snapshot.self.rev, ...params }, expectedHero)
     if (g !== generation) return
     update({ ...s, sigilRecord: afterAction(snapshot, s) })
+    if (params.watchfire) notice('Watchfire · ' + skillName(params.watchfire) + ' learned')
     if (params.drill && expeditionPlan(snapshot))
       notice('Lesson saved. Party → Shared expedition has fresh drafts. Send companions first.')
-    poll()
+    // Short action replies deliberately omit personal training. Refresh at
+    // recovery for a new offer instead of retaining a prior private lesson.
+    poll(s.self.level >= 3 && (watchfireTown(s) ||
+      s.enemies.some(e => e.forecast?.guardBasis && s.battle?.slot === 0) ||
+      (s.self.level >= 4 && !s.battle && s.hunts.some(h => s.enemies.some(e => e.id === h.id && e.inRange)))))
   } catch (err) {
     if (g !== generation) return
     cancelTravel()
