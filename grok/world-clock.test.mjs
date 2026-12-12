@@ -1869,3 +1869,25 @@ test('public numeric costs do not identify an unused Marshal lesson', async t =>
   assert.deepEqual([cover.strikeDamage,cover.markDamage,cover.attackCounterDamage],[120,120,6])
   assert.deepEqual(await publicForecast('vanguard'),cover)
 })
+
+test('Survey Lodge first contact changes on respawn and matches the actual intercepted move', async t => {
+  const { db, invoke } = clockWorld(t)
+  const hero = await (await invoke('join', { name:'Scout', role:'ranger', party:[] })).json()
+  const inspect = async () => (await (await invoke('look', {}, hero.token)).json())
+  db.prepare('UPDATE players SET x=-40,z=-32 WHERE id=?').run(hero.self.id)
+  db.prepare('UPDATE enemies SET hp=0,until=?').run(Date.now() + 60000)
+  const initial = await inspect()
+  const route = initial.tactics.survey.find(h => h.id === 'e-40').direct
+  assert.equal(route.contact, null)
+  assert.equal(route.beyondSight, false)
+  assert.ok(initial.tactics.survey.find(h => h.id === 'e-45').direct.beyondSight)
+  db.prepare("UPDATE enemies SET x=?,z=?,until=? WHERE id='e-0'").run(route.next.x, route.next.z, Date.now()+1)
+  t.mock.timers.tick(1)
+  const fresh = await inspect()
+  assert.equal(fresh.self.rev, initial.self.rev)
+  const revised = fresh.tactics.survey.find(h => h.id === 'e-40').direct
+  assert.deepEqual(revised.contact, { id:'e-0', move:1 })
+  const after = await (await invoke('act', { action:'move',rev:fresh.self.rev,...revised.next }, hero.token)).json()
+  assert.equal(after.battle.target, revised.contact.id)
+  assert.equal(after.tactics.survey, undefined)
+})
