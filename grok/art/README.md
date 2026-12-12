@@ -2,6 +2,24 @@
 
 Choose **Inspect** on the roster. **Face**, **Outfit** and **Full** frame the leader. **Party** brings in the current selection of one to four adventurers. Drag or use the arrow keys to turn them, press **Home** for the front and **Escape** to return. In a standalone browser the camera button saves a PNG of the scene without the interface or local bot labels. The inspector uses the same rigs as travel and combat.
 
+## Expressions and eye contact
+
+[Thirteen pilots](../proof/expressive-portraits/roster.jpg) · [Matched close-ups](../proof/expressive-portraits/eyes.jpg) · [Profiles](../proof/expressive-portraits/profiles.jpg) · [Blink](../proof/expressive-portraits/blink.jpg) · [Movement](../proof/expressive-portraits/turn.mp4) · [Party](../proof/expressive-portraits/party.jpg) · [Phone](../proof/expressive-portraits/phone.jpg)
+
+Start with a neutral front view and check both profiles before judging the group. Pathfinder has a broad opening and flecks across the bridge. Glasswing has a relaxed upper lid. Runekeeper and Marshal have different outer corners. The catchlights should stay inside the iris as the head turns. Compare Release 39 and the revised pilots with the same camera and light.
+
+- Shape the cheek, jaw, bridge and lips in [portrait.mjs](../actors/portrait.mjs). The mouth follows the sculpted lip edges. Keep the brow, mouth and freckles registered to the original [paint](faces.webp).
+- Set each pilot's opening, tilt, curve, ink and gaze in [eyes.mjs](../actors/eyes.mjs). The same expression weights that deform the mesh shape the moving lid. Keep the iris, reflected lights and sclera inside its coverage. Tune fine strokes in both **Face** and **Party**.
+- Run `node --test grok/actors/{face-paint,expressions,reflections,lilac-drop}.test.mjs` in a shell with brace expansion. Run `python grok/eye-proof.py` with Playwright and Chromium for a separate WebGL check. Set `CHROMIUM_BIN` for a local Chrome executable. It compares four lid positions per pilot with and without the texture. A deliberate change of iris color must be invisible at full closure.
+
+### Editing Runekeeper's earring
+
+Open [the Blender 4.5 source](source/runekeeper.blend) and edit the **Lilac drop** collection. Work in millimeters with the stud at the origin. The exporter bakes object transforms, active modifiers and material swatches. Keep the smallest edges above one tenth of a millimeter so they survive rounding.
+
+From the repository root, run `blender --background --factory-startup --python-exit-code 1 --python grok/art/source/export-pendant.py` or `python grok/art/source/export-pendant.py` in an environment with Blender's `bpy` package. Review and commit [the generated facets](../actors/rune-drop.json) alongside the source. [The game](../actors/lilac-drop.mjs) reflects the second earring, reverses its winding and combines both drops with the existing head accessories. Only the compact geometry ships with the game.
+
+In **Face**, turn through ±30°, ±60° and both profiles. The near lock can hide a drop. The stud should sit at the earlobe and the wire should never cross the cheek. Also check Guard with the upper sleeve raised.
+
 ## Hair in the travel camera
 
 [Glasswing in Release 34](../proof/travel-hair/r34.jpg) · [Revised phone view](../proof/travel-hair/r35.jpg) · [Runekeeper at Cinderwatch](../proof/travel-hair/square.jpg) · [Seven moving cuts](../proof/travel-hair/motion.mp4)
@@ -26,9 +44,9 @@ The Party and phone shots come from the packaged game in desktop Chrome. The pho
 
 [Before and after](../proof/eye-light/compare.jpg) · [Blink](../proof/eye-light/blink.jpg) · [Turning in the same light](../proof/eye-light/orbit.mp4) · [Party](../proof/eye-light/party.jpg) · [Phone](../proof/eye-light/phone.jpg)
 
-The comparison pairs Release 22 with the revised eye paint on the same four WebGL models. The group and phone shots use the packaged game in Chrome. The [studio interview with Lasengle](https://cgworld.jp/special-feature/202611-lasengle.html) describes separate control over the light reflected in a character’s eye. Here each pair of highlights uses the original painting as its guide.
+The comparison pairs Release 22 with the revised eye paint on the same four WebGL models. The group and phone shots use the packaged game in Chrome. The [studio interview with Lasengle](https://cgworld.jp/special-feature/202611-lasengle.html) describes separate control over the light reflected in a character’s eye. This earlier treatment used the original painting to place each pair of highlights.
 
-- For a new face cell, measure each reflection separately, from the cell’s upper left. Enter both centers beside the paper colors in [face-paint.mjs](../actors/face-paint.mjs). Check the entire blink. At full closure the extra light must disappear.
+- For a new face cell, sample the paper colors in [face-paint.mjs](../actors/face-paint.mjs) and fit the lens separately in [eyes.mjs](../actors/eyes.mjs). Check the entire blink. At full closure the extra light must disappear.
 - Set the lower lid before softening the cheek. A single height across all faces blurred the lower lashes of the taller eyes.
 - Inspect a slow turn under the same light and then a full party. Keep the original texture filtering and vary the weight of the painted line with screen size. Check the nose in profile and the jaw against the neck.
 

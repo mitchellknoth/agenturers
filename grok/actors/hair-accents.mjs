@@ -69,25 +69,6 @@ export function ornaments(w, head, loose, alias) {
     }
   }
   if (alias === 'runekeeper') {
-    // Lilac prism drops on ear wires. The hook passes around the front
-    // section, then hangs vertically with a warm catch above the facet.
-    for (const side of [-1, 1]) {
-      const hook = [side * 0.176, 0.005, 0.177]
-      const bend = [side * 0.208, -0.012, 0.098]
-      w.rod(head, gold, [side * 0.191, 0.002, 0.021], bend, 0.002)
-      w.rod(head, gold, bend, hook, 0.002)
-      w.gem(head, pearl, hook, [0.009, 0.01, 0.008])
-      w.rod(head, gold, hook, [side * 0.161, -0.043, 0.201], 0.003)
-      const x = side * 0.161
-      const cut = [
-        [x, -0.041],
-        [x - 0.014, -0.068],
-        [x, -0.116],
-        [x + 0.014, -0.068],
-      ]
-      w.plate(head, 0xbf8ce2, cut, 0.204, 0.013)
-      w.plate(head, 0x9e77bb, cut, 0.204, -0.01)
-    }
     // The dark setting runs from the crown to the raised rim.
     const cz = -0.278
     w.gem(head, 0x563958, [0, 0.124, -0.246], [0.055, 0.057, 0.038])

@@ -1,3 +1,4 @@
+import { lilacDrop } from './lilac-drop.mjs'
 import * as T from 'three'
 import { coiffure } from './coiffure.mjs'
 import { joint } from './forge.mjs'
@@ -48,13 +49,13 @@ const proportions = {
 const sections = new T.CatmullRomCurve3(
   [
     [-0.161, 0.006, 0.022],
-    [-0.157, 0.022, 0.042],
-    [-0.146, 0.045, 0.067],
-    [-0.119, 0.082, 0.108],
-    [-0.083, 0.114, 0.135],
-    [-0.049, 0.135, 0.151],
-    [-0.012, 0.155, 0.165],
-    [0.015, 0.169, 0.17],
+    [-0.157, 0.016, 0.041],
+    [-0.146, 0.039, 0.066],
+    [-0.119, 0.084, 0.106],
+    [-0.083, 0.118, 0.136],
+    [-0.049, 0.144, 0.151],
+    [-0.012, 0.16, 0.166],
+    [0.015, 0.168, 0.17],
     [0.041, 0.18, 0.173],
     [0.106, 0.184, 0.179],
     [0.183, 0.181, 0.169],
@@ -106,14 +107,14 @@ function sculpt(
       const x = radius * Math.sin(a)
       const cheek = Math.abs(x)
       const relief =
-        0.016 * bridge * gaussian(x, y, 0, 0.023, 0.024, 0.05) +
-        0.02 * bridge * gaussian(x, y, 0, -0.01, 0.021, 0.021) +
+        0.012 * bridge * gaussian(x, y, 0, 0.023, 0.024, 0.05) +
+        0.022 * bridge * gaussian(x, y, 0, -0.01, 0.021, 0.021) +
         0.005 * gaussian(cheek, y, 0.015, -0.022, 0.014, 0.013) +
-        0.013 * gaussian(cheek, y, 0.105, 0.017, 0.058, 0.051) -
-        0.006 * gaussian(cheek, y, 0.079, 0.067, 0.051, 0.029) +
+        0.009 * gaussian(cheek, y, 0.105, 0.017, 0.058, 0.051) -
+        0.004 * gaussian(cheek, y, 0.079, 0.067, 0.051, 0.029) +
         // The open smile has a wider gap between its painted lip edges.
-        0.013 * gaussian(x, y, 0, openSmile ? -0.052 : -0.06, 0.048, 0.013) +
-        0.012 * gaussian(x, y, 0, openSmile ? -0.088 : -0.079, 0.034, openSmile ? 0.01 : 0.008) +
+        0.012 * gaussian(x, y, 0, openSmile ? -0.052 : -0.06, 0.048, 0.013) +
+        0.011 * gaussian(x, y, 0, openSmile ? -0.088 : -0.079, 0.034, openSmile ? 0.01 : 0.008) +
         0.008 * gaussian(x, y, 0, -0.119, 0.05, 0.023)
       // Taper the underside toward the ear and keep the mouth fixed. This
       // gives the chin a readable edge in profile without stretching the lips.
@@ -184,6 +185,10 @@ export function portrait(w, head, kind, alias, iris) {
       null,
       'skin',
     )
+    if (alias === 'runekeeper') {
+      lilacDrop(w, head, side)
+      continue
+    }
     w.ring(head, metal, [side * 0.19, 0.004, 0.016], 0.016, 0.0027, [0, side * 0.5, 0])
     if (side === Math.sign(sweep) || length > 0.39) {
       w.rod(head, metal, [side * 0.19, -0.009, 0.016], [side * 0.193, -0.045, 0.015], 0.0025)
