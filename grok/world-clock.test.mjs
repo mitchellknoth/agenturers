@@ -2840,3 +2840,176 @@ test('a rival finish and a respawn change actual road contact after inspection',
   replay = (await watch()).replay
   assert.deepEqual(replay.slice(-2).map(e => [e.action,e.pass]),[['flee',undefined],['rest',undefined]])
 })
+
+test('only the active owner can use a reviewed Watchfire Guard within the marked window', async t => {
+  const {db,invoke,reopen} = clockWorld(t)
+  const join = async (name,party) => (await invoke('join',{name,role:'warden',party})).json()
+  const captain = await join('Marshal',['Ironwright']), guest = await join('Ironwright',[])
+  const owner = captain.self.id, pilot = guest.self.id, target = 'e-40'
+  const read = async (op,body,p=captain) => (await invoke(op,body,p.token,p.self.id)).json()
+  const look = () => read('look',{})
+  const watch = () => read('watch',{id:owner,replay:true})
+  const act = (cmd,p=captain) => invoke('act',cmd,p.token,p.self.id)
+  const playGuest = cmd => invoke('companion',{captain:owner,...cmd},guest.token,pilot)
+  db.exec('UPDATE players SET xp=150,level=4')
+  const train = {action:'train',watchfire:'shelter',rev:0}
+  assert.equal((await act(train)).status,409)
+  assert.equal((await look()).tactics.watchfire,undefined)
+  db.prepare("INSERT INTO watchfire VALUES(?,'shelter',0)").run(owner)
+  db.prepare("INSERT INTO watchfire VALUES(?,'flare',0)").run(pilot)
+  assert.equal((await look()).tactics.watchfire.canTrain,false)
+  assert.equal((await act({action:'assign',rev:0,member:'Ironwright',controller:pilot})).status,200)
+  db.exec("UPDATE players SET x=(SELECT x FROM enemies WHERE id='e-40'),z=(SELECT z FROM enemies WHERE id='e-40')")
+  db.prepare('INSERT INTO elite_counters(enemy,phase) VALUES(?,2)').run(target)
+  db.prepare('UPDATE enemies SET marked=? WHERE id=?').run(Date.now()+8300,target)
+  t.mock.timers.tick(300)
+  assert.equal((await act({action:'engage',target,opener:'Ironwright',rev:1})).status,200)
+  const basis = async () => (await watch()).enemies.find(e=>e.id===target).forecast.guardBasis
+  const proposal = async () => ({action:'guard',rev:2,signal:{...await basis(),kind:'flare',learnedRev:0}})
+  const original = await proposal()
+  assert.deepEqual(Object.keys(original.signal).sort(),
+    ['binding','captain','cost','hp','kind','learnedRev','rev','target'].sort())
+  const stable = await basis()
+  db.prepare("UPDATE watchfire SET kind='shelter' WHERE player=?").run(pilot)
+  assert.deepEqual(await basis(),stable)
+  db.prepare("UPDATE watchfire SET kind='flare',learnedRev=1 WHERE player=?").run(pilot)
+  t.mock.timers.tick(7999)
+  assert.deepEqual(await basis(),stable)
+  assert.equal((await playGuest(original)).status,409)
+  original.signal.learnedRev=1
+  t.mock.timers.tick(1)
+  assert.notEqual((await basis()).binding,stable.binding)
+  assert.equal((await playGuest(original)).status,409)
+  const cmd = await proposal()
+  cmd.signal.learnedRev=1
+  assert.equal((await act(cmd)).status,409) // even the authenticated captain cannot spend it
+  assert.equal((await invoke('companion',{...cmd,captain:owner},guest.token,owner)).status,409)
+  assert.equal((await playGuest(cmd)).status,200)
+  const took = (await watch()).replay.at(-1)
+  assert.equal(took.signal,'flare')
+  assert.equal(took.response.damage,cmd.signal.cost)
+  assert.equal(db.prepare('SELECT marked FROM enemies WHERE id=?').get(target).marked,Date.now()+8000)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM hits').get().n,0)
+  assert.equal(db.prepare('SELECT rev FROM players WHERE id=?').get(pilot).rev,0)
+  reopen()
+  assert.equal((await playGuest(cmd)).status,200)
+  assert.equal((await playGuest({...cmd,signal:{...cmd.signal,cost:0}})).status,409)
+  const replay = (await watch()).replay
+  assert.equal(replay.filter(e=>e.signal).length,1)
+  assert.deepEqual(replay.at(-1),took)
+  db.prepare('UPDATE controllers SET granted=99 WHERE captain=?').run(owner)
+  assert.equal((await playGuest(cmd)).status,409)
+  db.prepare('DELETE FROM controllers WHERE captain=?').run(owner)
+  assert.equal((await playGuest(cmd)).status,403)
+  t.mock.timers.tick(7999)
+  assert.equal((await look()).enemies.find(e=>e.id===target).markedMs,1)
+  t.mock.timers.tick(1)
+  assert.equal((await look()).enemies.find(e=>e.id===target).markedMs,0)
+})
+
+test('Watchfire can never combine with a shield answer, targeted Guard or another lesson', async () => {
+  const {actSchema,companionSchema} = await import('./world.mjs')
+  const captain = 'p-00000000-0000-0000-0000-000000000001'
+  const signal = {kind:'shelter',learnedRev:4,captain,rev:7,target:'e-43',hp:40,cost:6,binding:'0'.repeat(64)}
+  const guard = {action:'guard',rev:7,signal}
+  assert.ok(actSchema.safeParse(guard).success)
+  assert.ok(companionSchema.safeParse({...guard,captain}).success)
+  for (const extra of [{action:'rest'},{target:'e-43'},{signal:{...signal,other:true}},
+    {guardCall:'00000000-0000-4000-8000-000000000001',shieldQuote:{damage:0,cost:6}}]) {
+    assert.ok(!actSchema.safeParse({...guard,...extra}).success)
+    assert.ok(!companionSchema.safeParse({...guard,...extra,captain}).success)
+  }
+  const train = {action:'train',rev:1,watchfire:'flare'}
+  assert.ok(actSchema.safeParse(train).success)
+  for (const extra of [{signal},{member:'Ironwright'},{skill:'cover'},{controller:captain},{action:'guard'}])
+    assert.ok(!actSchema.safeParse({...train,...extra}).success)
+})
+
+test('a personal Guard never creates direct credit; a rival finisher earns the ordinary trophy and XP', async t => {
+  const {db,invoke} = clockWorld(t)
+  const join = async name => (await invoke('join',{name,role:'warden',party:[]})).json()
+  const captain = await join('Marshal'), rival = await join('Ironwright')
+  const target = 'e-40', id = captain.self.id
+  const read = async () => (await invoke('look',{},captain.token,id)).json()
+  const act = (p,body) => invoke('act',body,p.token,p.self.id)
+  db.exec("UPDATE players SET level=4,xp=150,x=(SELECT x FROM enemies WHERE id='e-40'),z=(SELECT z FROM enemies WHERE id='e-40')")
+  db.prepare("INSERT INTO watchfire VALUES(?,'flare',0)").run(id)
+  db.prepare("INSERT INTO elite_counters(enemy,phase) VALUES(?,2)").run(target)
+  db.prepare("UPDATE enemies SET hp=1 WHERE id=?").run(target)
+  assert.equal((await act(captain,{action:'engage',rev:0,target})).status,200)
+  assert.equal((await act(rival,{action:'engage',rev:0,target})).status,200)
+  t.mock.timers.tick(301)
+  const basis = (await read()).enemies.find(e=>e.id===target).forecast.guardBasis
+  const cmd = {action:'guard',rev:1,signal:{...basis,kind:'flare',learnedRev:0}}
+  assert.equal((await act(captain,cmd)).status,200)
+  assert.equal(db.prepare('SELECT count(*) AS n FROM hits').get().n,0)
+  const finished = await (await act(rival,{action:'strike',target,rev:1})).json()
+  assert.deepEqual([finished.self.xp,finished.self.kills],[290,1])
+  assert.deepEqual([(await read()).self.xp,(await read()).self.kills],[150,0])
+  assert.equal((await read()).battle,null)
+  assert.equal(db.prepare('SELECT marked FROM enemies WHERE id=?').get(target).marked,0)
+  t.mock.timers.tick(20001)
+  await act(captain,{action:'engage',rev:2,target})
+  t.mock.timers.tick(301)
+  assert.equal((await act(captain,{...cmd,rev:3})).status,409)
+  assert.equal((await read()).self.rev,3)
+})
+
+test('Watchfire quotes and immediate openers require an effective Guard on the actual seat', async t => {
+  const {db,invoke} = clockWorld(t)
+  const join = async (name,party) => (await invoke('join',{name,role:'warden',party})).json()
+  const cap = await join('Marshal',['Ironwright']), pilot = await join('Ironwright',[])
+  const rival = await join('Watchtower',[])
+  const id = cap.self.id, guestId = pilot.self.id, target = 'e-40'
+  const inspect = async () => (await invoke('look',{},cap.token,id)).json()
+  const watch = async () => (await invoke('watch',{id})).json()
+  const asCap = args => invoke('act',args,cap.token,id)
+  const asGuest = args => invoke('companion',{...args,captain:id},pilot.token,guestId)
+  const read = s => s.enemies.find(e => e.id === target).forecast
+  db.exec("UPDATE players SET level=4,xp=150,x=(SELECT x FROM enemies WHERE id='e-40'),z=(SELECT z FROM enemies WHERE id='e-40')")
+  db.prepare("INSERT INTO watchfire VALUES(?,'flare',0),(?,'shelter',0)").run(id,guestId)
+  db.prepare("UPDATE parties SET marshal='vanguard' WHERE player=?").run(id)
+  db.prepare("INSERT INTO controllers VALUES(?,'Ironwright',?,0)").run(id,guestId)
+  const rivalAct = args => invoke('act',args,rival.token,rival.self.id)
+  assert.deepEqual((await inspect()).tactics.watchfire.formation[target],{turn:3,openers:['Marshal']})
+  assert.equal((await rivalAct({action:'engage',rev:0,target})).status,200)
+  for (const rev of [1,2]) {
+    t.mock.timers.tick(301)
+    assert.equal((await rivalAct({action:'guard',rev})).status,200)
+  }
+  db.prepare('UPDATE enemies SET hp=hp-1 WHERE id=?').run(target)
+  assert.deepEqual((await inspect()).tactics.watchfire.formation[target],{turn:1,openers:['Marshal']})
+  db.prepare('UPDATE enemies SET hp=maxHp WHERE id=?').run(target)
+  const formation = (await inspect()).tactics.watchfire.formation[target]
+  const engaged = await (await asCap({action:'engage',rev:0,target})).json()
+  const forecast = read(engaged)
+  assert.equal(forecast.attackCounterDamage,6)
+  assert.equal(forecast.guardedDamage,6)
+  assert.equal(forecast.guardBasis,undefined)
+  assert.equal(read(await watch()).guardBasis,undefined)
+  assert.deepEqual(formation,{turn:1,openers:[]})
+
+  // A damaged guardian removes Vanguard's full-HP discount. Both projections
+  // offer the same quote, and the original captain can actually spend it.
+  db.prepare('UPDATE enemies SET hp=hp-1 WHERE id=?').run(target)
+  const basis = read(await inspect()).guardBasis
+  assert.ok(basis)
+  assert.deepEqual(read(await watch()).guardBasis,basis)
+  t.mock.timers.tick(301)
+  assert.equal((await asCap({action:'guard',rev:1,signal:{...basis,kind:'flare',learnedRev:0}})).status,200)
+
+  // At full foe HP again, the assigned Ironwright seat has its own forecast.
+  // Marshal's passive must not hide a qualifying guest Guard.
+  db.prepare('UPDATE enemies SET hp=maxHp WHERE id=?').run(target)
+  db.prepare('UPDATE elite_counters SET phase=2 WHERE enemy=?').run(target)
+  const seat = await watch()
+  assert.equal(seat.party[seat.battle.slot].name,'Ironwright')
+  const guestBasis = read(seat).guardBasis
+  assert.ok(guestBasis)
+  assert.deepEqual(read(await inspect()).guardBasis,guestBasis)
+  const cmd = {action:'guard',rev:2,signal:{...guestBasis,kind:'shelter',learnedRev:0}}
+  t.mock.timers.tick(301)
+  assert.equal((await asCap(cmd)).status,409)
+  assert.equal((await asGuest(cmd)).status,200)
+  assert.equal((await watch()).battle.setup,'cover')
+})

@@ -1,3 +1,4 @@
+import { canSignal, eligibleOwner, guardBasis, guardSignal, openingForecast, watchfireKind, watchfireTrainingOpen } from './watchfire.mjs'
 import { runeTrainingOpen } from './rune-rules.mjs'
 import { regentId, hallAction, inHall, hallView, bellTurn, forfeitBell, settleBell } from './hunt-hall.mjs'
 import { crossings, nearestPass, stride } from './crossings.mjs'
@@ -36,7 +37,7 @@ const contributionWindowMs = 60000
 const huntIds = hunts.map((hunt) => hunt.id)
 const historySize = 24
 const enemyQuery =
-  'SELECT enemies.*, elite_counters.shield, COALESCE(elite_counters.phase,0) AS phase FROM enemies LEFT JOIN elite_counters ON elite_counters.enemy=enemies.id'
+  'SELECT enemies.*, elite_counters.rowid AS exchange, elite_counters.shield, COALESCE(elite_counters.phase,0) AS phase FROM enemies LEFT JOIN elite_counters ON elite_counters.enemy=enemies.id'
 const coord = z.number().min(-100).max(100)
 const rev = z.number().int().min(0)
 const id = z.string().regex(/^p-[0-9a-f-]{36}$/)
@@ -55,6 +56,8 @@ export const watchSchema = z.strictObject({ id, replay: z.boolean().optional() }
 export const actShape = {
   action: z.enum(['move', 'strike', 'guard', 'mark', 'rest', 'attune', 'party', 'engage', 'flee', 'train', 'assign', 'pin_bell', 'mount_pennant']),
   party: partySchema.optional(),
+  signal: guardSignal,
+  watchfire: watchfireKind.optional(),
   guardCall: z.union([z.literal('ask'), z.uuid()]).optional().describe('Captain only, pin expectedHero. Attach ask to an eligible Strike/Mark, or the exact private answer key to Guard without a target.'),
   shieldQuote: z.strictObject({damage: z.number().int().nonnegative(), cost: z.number().int().nonnegative()}).optional().describe("Required with guardCall. Copy the reviewed damage and HP cost. Guard deals zero outgoing damage."),
   opener: z.enum(pilots.map(pilot => pilot.name)).optional().describe('On deliberate L4+ engage only, choose one active companion by alias. Pin expectedHero. Omit for captain first.'),
@@ -76,8 +79,10 @@ export const actShape = {
 }
 export const actSchema = z.strictObject(actShape).refine((a) => {
   const move = a.action === 'move'
+  if (a.watchfire) return a.action === 'train' && Object.keys(a).every(k => ['action','rev','watchfire'].includes(k))
   const combat = ['strike', 'mark', 'engage'].includes(a.action)
   return (
+    (!a.signal || (a.action === 'guard' && !a.guardCall)) &&
     (!!a.guardCall === !!a.shieldQuote) &&
     (!a.guardCall || (a.guardCall === 'ask' ? ['strike','mark'].includes(a.action) : a.action === 'guard')) &&
     (!a.opener || a.action === 'engage') &&
@@ -98,10 +103,11 @@ export const companionShape = {
   captain: id,
   rev,
   action: z.enum(['strike', 'mark', 'guard', 'rest']),
+  signal: guardSignal,
   target: actShape.target
 }
 export const companionSchema = z.strictObject(companionShape).refine(
-  (a) => (a.target !== undefined) === (a.action === 'strike' || a.action === 'mark')
+  (a) => (!a.signal || a.action === 'guard') && (a.target !== undefined) === (a.action === 'strike' || a.action === 'mark')
 )
 const actions = ['move', 'strike', 'guard', 'mark', 'rest']
 const fields = 'id,name,role,x,z,hp,maxHp,xp,level,kills,rev,sigil'
@@ -116,6 +122,11 @@ export class WorldError extends Error {
   }
 }
 function receiptFields(a, grant) {
+  if (a.signal) {
+    const {kind,learnedRev,captain,rev,target,hp,cost,binding} = a.signal
+    return ['watchfire',grant?.guest,grant?.granted,kind,learnedRev,captain,rev,target,hp,cost,binding]
+  }
+  if (a.watchfire) return ['watchfire-train',a.watchfire]
   if (grant) return ['companion', grant.guest, grant.granted, a.action, a.target]
   if (a.guardCall) return ['shield', a.guardCall, a.action, a.target, a.shieldQuote?.damage, a.shieldQuote?.cost]
   if (a.opener) return ['engage', a.target, a.opener]
@@ -382,12 +393,16 @@ export class WorldRoom {
       CREATE TABLE IF NOT EXISTS companion_credit(enemy TEXT,life INTEGER,captain TEXT,guest TEXT,time INTEGER,PRIMARY KEY(enemy,life,captain,guest));
       CREATE TABLE IF NOT EXISTS sigil_record(player TEXT PRIMARY KEY,rev INTEGER NOT NULL,choice TEXT,moments TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS hero_replay(player TEXT NOT NULL,rev INTEGER NOT NULL,entry TEXT NOT NULL,PRIMARY KEY(player,rev));
+      CREATE TABLE IF NOT EXISTS watchfire_room(id INTEGER PRIMARY KEY CHECK(id=1),salt TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS watchfire(player TEXT PRIMARY KEY, kind TEXT NOT NULL, learnedRev INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS rune_memory(player TEXT PRIMARY KEY,partyFact TEXT,personalFact TEXT);
       CREATE TABLE IF NOT EXISTS receipts(player TEXT,rev INTEGER,body TEXT,PRIMARY KEY(player,rev));
       CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,actor TEXT,target TEXT,action TEXT,amount INTEGER,x REAL,z REAL);
       CREATE INDEX IF NOT EXISTS hero_history ON events(${eventHero},id DESC);
       CREATE TABLE IF NOT EXISTS population(n INTEGER, nextSlot INTEGER);
     `)
+    this.watchfireKey = (this.first('SELECT salt FROM watchfire_room WHERE id=1') ??
+      this.first('INSERT INTO watchfire_room VALUES(1,hex(randomblob(32))) RETURNING salt')).salt
     if (!this.rows('PRAGMA table_info(players)').some((column) => column.name === 'sigil')) {
       this.sql.exec('ALTER TABLE players ADD COLUMN sigil TEXT')
     }
@@ -405,6 +420,8 @@ export class WorldRoom {
     if (!partyColumns.includes('openingSlot')) this.sql.exec('ALTER TABLE parties ADD COLUMN openingSlot INTEGER NOT NULL DEFAULT 0')
     if (!this.rows('PRAGMA table_info(events)').some(column => column.name === 'companion'))
       this.sql.exec('ALTER TABLE events ADD COLUMN companion TEXT')
+    if (!this.rows('PRAGMA table_info(events)').some(column => column.name === 'signal'))
+      this.sql.exec('ALTER TABLE events ADD COLUMN signal TEXT')
     if (!partyColumns.includes('setup')) this.sql.exec('ALTER TABLE parties ADD COLUMN setup TEXT')
     if (!this.first('SELECT n FROM population'))
       this.storage.transactionSync(() => {
@@ -463,6 +480,7 @@ export class WorldRoom {
     if (!p.hp) return 'captain_down'
     if (p.kills - startKills >= 2) return 'kill_limit'
     if (p.rev - startRev >= 24) return 'revision_limit'
+    if (this.first('SELECT learnedRev FROM watchfire WHERE player=?', p.id)?.learnedRev > startRev) return 'training_changed'
     if (this.first('SELECT runeRev FROM parties WHERE player=?', p.id)?.runeRev > startRev) return 'rune_changed'
     // At most 23 accepted actions since the baseline, all within replay retention.
     const stop = this.first(
@@ -557,7 +575,7 @@ export class WorldRoom {
         if (!p) throw new WorldError(401, 'Invalid bearer.')
         // A public ID can narrow the bearer to a watched save, never grant access.
         const expected = req.headers.get('x-expected-hero')
-        if ((hallAction(body.action) || body.guardCall || body.opener || (body.action === 'train' && body.member === 'Runekeeper')) && !expected) throw new WorldError(400, 'Pin the captain with expectedHero.')
+        if ((hallAction(body.action) || body.guardCall || body.signal || body.watchfire || body.opener || (body.action === 'train' && body.member === 'Runekeeper')) && !expected) throw new WorldError(400, 'Pin the captain with expectedHero.')
         if (body.expedition && !expected) throw new WorldError(400, 'An expedition requires expectedHero.')
         if (expected && expected !== p.id)
           throw new WorldError(409, 'This token belongs to a different hero. Stop this quest.')
@@ -652,6 +670,10 @@ export class WorldRoom {
     const huntStates = new Map()
     const enemies = []
     const shield = owner && mode?.answered ? { answered: true } : {}
+    const lesson = owner && inspect && eligibleOwner(hero) && this.first('SELECT kind,learnedRev FROM watchfire WHERE player=?', id)
+    const canTrain = Boolean(owner && inspect && watchfireTrainingOpen && eligibleOwner(hero) && mode?.town &&
+      !mode.battle && hero.hp && hero.ready <= now)
+    const formation = {}
     let regent
     for (const row of this.rows(enemyQuery)) {
       if (row.id === regentId) regent = row
@@ -675,6 +697,19 @@ export class WorldRoom {
       const target = mode?.battle?.target === enemy.id
       const prediction = enemy.hp ? forecast(hero, enemy, row.phase, actor?.role,
         target ? mode.battle.setup : null, target ? training[actor.name] : null) : null
+      if (huntIds.includes(row.id) && enemy.hp && mode) {
+        if (target) {
+          const basis = guardBasis(hero, row, prediction, now, this.watchfireKey)
+          if (basis) prediction.guardBasis = basis
+        } else if (lesson && !mode.battle && hero.hp && range <= reach) {
+          const opening = openingForecast(mode, hero, row.phase)
+          // On turn one only slot zero can put this owner on the charge.
+          // Later seats depend on still-unknown intervening combat actions.
+          if (opening.turn === 1 && !canSignal(hero, forecast(hero, enemy, row.phase, hero.role, null, training[hero.name])))
+            opening.openers = []
+          formation[row.id] = opening
+        }
+      }
       if (owner && target && self.hp && prediction && !actor.controlled && huntIds.includes(row.id)) {
         const ask = askMoves(hero, enemy, row.phase, prediction)
         if (ask.length) {
@@ -723,6 +758,7 @@ export class WorldRoom {
     const regions = hunts.map((h) => ({ ...h, ...huntStates.get(h.id), earned: earned.has(h.id) }))
     const routes = owner && inspect && crossings(self, mode, reach, regions, enemies)
     const tactics = {
+      ...((lesson || canTrain) && { watchfire: { kind: null, learnedRev: null, ...lesson, canTrain, formation } }),
       ...(routes && { crossings: routes }),
       ...(Object.keys(shield).length && { shield }),
       ...(hall && { huntHall: hall }),
@@ -794,7 +830,7 @@ export class WorldRoom {
          FROM events INDEXED BY hero_history
          WHERE ${eventHero} IN (${local.map(() => '?').join(',')})
        )
-       SELECT id,actor,target,action,amount,x,z,companion FROM history
+       SELECT id,actor,target,action,amount,x,z,companion,signal FROM history
        WHERE position <= ? AND (actor=target OR
          (CASE WHEN actor=hero THEN target ELSE actor END) IN (${visible.map(() => '?').join(',')}))
        ORDER BY (hero=?) DESC, id DESC LIMIT 64`,
@@ -805,9 +841,10 @@ export class WorldRoom {
     )
       // Restore chronological order for the client's high-water mark.
       .sort((a, b) => a.id - b.id)
-      .map(({ companion, ...e }) => {
+      .map(({ companion, signal, ...e }) => {
         const event = { ...e, id: String(e.id) }
         // NULL is legacy or field play. Record captain turns without copying a free-form name.
+        if (signal) event.signal = signal
         if (companion === '') event.captainTurn = true
         else if (companion) event.companion = companion
         return event
@@ -815,16 +852,16 @@ export class WorldRoom {
     const sigilRecord = sigilHistory && readSigilRecord(this, self)
     return { ...(sigilRecord && { sigilRecord }), self, players, enemies, events, actions: available, tactics, hunts: regions, ...partyView }
   }
-  event(actor, target, action, amount, x, z, companion = null) {
+  event(actor, target, action, amount, x, z, companion = null, signal = null) {
     this.sql.exec(
-      'INSERT INTO events(actor,target,action,amount,x,z,companion) VALUES(?,?,?,?,?,?,?)',
+      'INSERT INTO events(actor,target,action,amount,x,z,companion,signal) VALUES(?,?,?,?,?,?,?,?)',
       actor,
       target,
       action,
       amount,
       x,
       z,
-      companion
+      companion, signal
     )
     const hero = actor.startsWith('p-') ? actor : target
     this.sql.exec(
@@ -853,6 +890,8 @@ export class WorldRoom {
     const battle = mode?.battle
     if (a.guardCall && (!battle || !huntIds.includes(battle.target) || mode.party[battle.slot].controlled))
       throw new WorldError(409, 'Shield Calls require your own unlinked guardian turn outside an expedition.')
+    if (a.signal && (!battle || (!grant && battle.slot !== 0)))
+      throw new WorldError(409, 'A personal Guard needs your own active seat.')
     if (window) {
       if (grant && grant.granted >= window.startRev)
         throw new WorldError(403, 'Assignment unavailable for this baseline.')
@@ -899,6 +938,12 @@ export class WorldRoom {
           p.id, seat.name, a.controller, p.rev)
       }
       this.event(p.id, p.id, 'assign', 0, p.x, p.z)
+    } else if (a.watchfire) {
+      if (!watchfireTrainingOpen || !eligibleOwner(p) || !mode?.town || mode.battle || !p.hp)
+        throw new WorldError(409, 'Personal training unavailable.')
+      const learned = this.first('INSERT INTO watchfire(player,kind,learnedRev) VALUES(?,?,?) ON CONFLICT(player) DO UPDATE SET kind=excluded.kind,learnedRev=excluded.learnedRev WHERE kind<>excluded.kind RETURNING player', p.id,a.watchfire,p.rev+1)
+      if (!learned) throw new WorldError(409, 'Choose a different personal lesson.')
+      this.event(p.id,p.id,'train',0,p.x,p.z)
     } else if (a.action === 'train') {
       if (a.member === 'Runekeeper') {
         if (!runeTrainingOpen || p.level < 5) throw new WorldError(409, 'Rune lessons require open training and level 5.')
@@ -1029,6 +1074,16 @@ export class WorldRoom {
     const hit = defensive ? 0 : mark ? next.markDamage : next.strikeDamage
     if (a.guardCall && (a.shieldQuote?.damage !== hit || a.shieldQuote?.cost !== damage))
       throw new WorldError(409, 'Shield Call damage or HP cost changed. Inspect again.')
+    const signal = a.signal?.kind
+    if (signal) {
+      const owner = guest ? this.first('SELECT id,name,role,level FROM players WHERE id=?',guest) : p
+      const lesson = this.first('SELECT kind,learnedRev FROM watchfire WHERE player=?',owner.id)
+      const basis = hunt && guardBasis(p,row,next,now,this.watchfireKey)
+      if (!eligibleOwner(owner) || lesson?.kind !== signal || lesson.learnedRev !== a.signal.learnedRev ||
+          !basis || Object.entries(basis).some(([key,value]) => a.signal[key] !== value))
+        throw new WorldError(409, 'Personal Guard changed. Inspect again.')
+      if (signal === 'flare') this.sql.exec('UPDATE enemies SET marked=? WHERE id=?',now+8000,e.id)
+    }
     let answered, opened
     if (a.guardCall === 'ask') {
       if (!askMoves(p, e, row.phase, next).includes(a.action))
@@ -1046,7 +1101,7 @@ export class WorldRoom {
     p.hp += heal
     if (a.action === 'guard') p.guard = 1
     const hp = e.hp - hit
-    if (defensive) this.event(p.id, p.id, a.action, heal, p.x, p.z, companion)
+    if (defensive) this.event(p.id, p.id, a.action, heal, p.x, p.z, companion, signal ?? null)
     else {
       this.sql.exec(
         'UPDATE enemies SET hp=?,until=?,marked=?,life=life+? WHERE id=?',
@@ -1081,7 +1136,7 @@ export class WorldRoom {
         e.id
       )
     }
-    const prepared = next.prepares?.[a.action]
+    const prepared = signal === 'shelter' ? 'cover' : next.prepares?.[a.action]
     const record = { enemyLife: row.life, foe, damage: hit, counter: 0, ...(prepared && { setup: prepared }) }
     if (mark && (skill === 'dawn' || skill === 'dusk')) {
       const without = forecast(p, e, row.phase, activeRole, setup)
@@ -1123,7 +1178,7 @@ export class WorldRoom {
       p.hp -= damage
       if (!p.hp) forfeitBell(this.sql, p.id, e.id === regentId)
       this.event(e.id, p.id, 'strike', damage, p.x, p.z, companion)
-      if (defensive) return { enemyLife: row.life, ...(answered && { shield: 'answered' }), response: { foe, damage }, ...(record.applied && { applied: record.applied }), ...(prepared && { setup: prepared }), ...(a.action === 'rest' && { heal }) }
+      if (defensive) return { enemyLife: row.life, ...(signal && { signal }), ...(answered && { shield: 'answered' }), response: { foe, damage }, ...(record.applied && { applied: record.applied }), ...(prepared && { setup: prepared }), ...(a.action === 'rest' && { heal }) }
       record.counter = damage
       return record
     }
