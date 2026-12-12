@@ -102,26 +102,28 @@ export function openingPortrait(count, width, height) {
   return { center, distance: (view * zoom) / (2 * tangent), zoom, offsets }
 }
 
-// Frame the whole travelling party. Bring the seats closer together on
-// a phone while keeping a clear band for every face.
+// Keep a straight, open line for four pilots. The slimmer margin is
+// available to the sleeves in the center, even in a portrait viewport.
 export function partyPortrait(count, width, height, turn = 0) {
   const aspect = width / height
   const upright = aspect < 0.88
-  const space = upright ? (count < 4 ? 0.56 : 0.49) : 0.64
+  const space = count === 4 ? 0.728 : upright ? 0.56 : 0.64
   const seats = count === 4 ? [1, 0, 2, 3] : count === 3 ? [1, 0, 2] : count === 2 ? [0, 1] : [0]
   const offsets = seats.map((place, i) => {
-    // Give the captain's belt and the opposite raised arm separate outlines.
-    const step = count === 4 && !upright ? 0.044 : 0
-    const x = (place - (count - 1) * 0.5) * space + (i === 0 ? -step : i === 2 ? step : 0)
+    const x = (place - (count - 1) * 0.5) * space
     const z = i === 0 ? 0.1 : i === 2 ? -0.27 : i === 1 ? -0.16 : -0.008
     const yaw = i === 0 ? (count === 1 ? 0 : 0.07) : i === 3 ? -0.39 : -Math.sign(x) * 0.22
     return { x, z, yaw }
   })
-  // As the outer elbow turns toward the lens it projects farther sideways.
-  // Ease to the full orbit allowance by the first 30-degree inspection step.
-  const straightMargin = count === 4 && upright ? 1.18 : count === 2 ? 1.14 : 1.11
-  const turnWeight = Math.min(1, Math.abs(Math.sin(turn / 2)) / Math.sin(Math.PI / 12))
-  const margin = straightMargin + (1.35 - straightMargin) * turnWeight
+  // The four-seat view needs its widest frame at the hair silhouette
+  // around 60–75 degrees. Avoid jumping to full width on the first turn.
+  const front = count === 4 ? 0.974 : count === 2 ? 1.14 : 1.11
+  const profile = count === 4 ? 1.43 : 1.35
+  const turnWeight = Math.min(
+    1,
+    Math.abs(Math.sin(turn / 2)) / Math.sin(Math.PI / (count === 4 ? 6 : 12)),
+  )
+  const margin = front + (profile - front) * turnWeight
   const actorWidth = (count - 1) * space + margin
   const top = Math.min(0.2, Math.max(0.11, 78 / height))
   const view = Math.max(1.49, actorWidth / aspect)

@@ -100,7 +100,10 @@ test('the walking pilot swings the forward foot opposite its own shoulder', () =
 })
 
 test('the pocket and hip gestures touch the belt while the other hand hangs free', () => {
-  for (const [role, name, side] of [['warden', 'Ironwright', -1], ['ranger', 'Pathfinder', 1]]) {
+  for (const [role, name, side, seat] of [
+    ['warden', 'Ironwright', -1], ['ranger', 'Pathfinder', 1],
+    ['warden', 'Ironwright', -1, 2], ['ranger', 'Pathfinder', 1, 0],
+  ]) {
     const actor = createActor(role, name)
     try {
       const get = id => actor.root.getObjectByName(id)
@@ -109,7 +112,7 @@ test('the pocket and hip gestures touch the belt while the other hand hangs free
       const ray = new Raycaster()
       for (let frame = 0; frame < 12; frame++) {
         actor.update(0.17)
-        actor.poseForRoster()
+        actor.poseForRoster(seat, 4)
         actor.root.updateMatrixWorld(true)
         const freePalm = get('wrist' + -side).localToWorld(new Vector3(0, -0.286, 0.008))
         assert.ok(chest.worldToLocal(freePalm).y < -0.03, name + ' free hand')
@@ -242,10 +245,15 @@ test('every pilot can take either outside place across the full party orbit', (t
           if (mesh.isMesh) parts.push(mesh)
         })
       }
+      const trains = []
+      get('mantle').traverseVisible(mesh => {
+        if (mesh.isMesh) trains.push(mesh)
+      })
       for (const [width, height] of [[320, 568], [850, 900]]) {
         const camera = new PerspectiveCamera(fieldOfView, width / height, 0.08, 300)
         for (const count of [2, 3, 4]) {
-          for (let degree = -180; degree < 180; degree += 30) {
+          const silhouette = count === 4 ? parts.concat(trains) : parts
+          for (let degree = -180; degree < 180; degree += count === 4 ? 15 : 30) {
             const turn = degree * Math.PI / 180
             const lens = partyPortrait(count, width, height, turn)
             camera.position.set(0, lens.center, lens.distance)
@@ -261,7 +269,7 @@ test('every pilot can take either outside place across the full party orbit', (t
               actor.poseForRoster(seat, count)
               actor.root.updateMatrixWorld(true)
               let margin = Infinity
-              for (const mesh of parts) {
+              for (const mesh of silhouette) {
                 matrix.multiplyMatrices(clip, mesh.matrixWorld)
                 for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
                   mesh.getVertexPosition(i, point).applyMatrix4(matrix)
