@@ -268,8 +268,8 @@ $('company').onclick = () => {
           : 'Visit a town to change your party. Select a town on the map to travel.',
   )
   const hall = snapshot.tactics?.huntHall
-  if (!watch && hall && (town?.name === 'Dawnpost' || snapshot.battle?.target === hall.target))
-    option(town ? 'Hunt Hall' : 'Under the Bell', openHuntHall)
+  if (!watch && hall && (hall.status === 'won' || town?.name === 'Dawnpost' || snapshot.battle?.target === hall.target))
+    option(town?.name === 'Dawnpost' ? 'Hunt Hall' : 'Under the Bell', openHuntHall)
   if (expedition || expeditionPlan(snapshot)) {
     option('Shared expedition', showExpedition)
   }
@@ -753,6 +753,7 @@ function update(s) {
   }
   const before = snapshot?.self
   const previousTown = snapshot?.town
+  const previousHall = snapshot?.tactics?.huntHall?.status
   const priorTraining = snapshot?.tactics?.training
   const previousHunts = snapshot?.hunts
   const { self, players, enemies: foes, events } = s
@@ -935,6 +936,13 @@ function update(s) {
     notice('Trophy earned · ' + prize.name + ' · +' + prize.bonusXp + ' XP bonus')
     if (prize.id === tracked?.id) cancelTravel()
   }
+  if (!watch && s.tactics?.huntHall?.status === 'won') {
+    const atHall = s.town === 'Dawnpost' && !s.battle && self.hp > 0
+    $('hint').textContent = atHall ? 'Kiln pennant ready · Party → Hunt Hall' : 'Kiln pennant ready · Party → Under the Bell'
+    if (previousHall !== 'won' || before?.id !== self.id || (atHall && previousTown !== s.town))
+      notice(atHall ? 'Under the Bell complete. Mount your kiln pennant here.' :
+        'Under the Bell complete. Return to Dawnpost to mount your kiln pennant.')
+  }
   if (tracked && arrived && !quarry.hp)
     $('readout').textContent =
       tracked.name + ' returns in ' + Math.ceil(quarry.respawnMs / 1000) + 's'
@@ -1038,6 +1046,8 @@ $('exit').onclick = () => {
   keys.clear()
   snapshot = null
   expedition = completedReturn = null
+  clearTimeout(noticeTimer)
+  $('notice').hidden = true
   token = ''
   watch = ''
   focus = ''

@@ -16,7 +16,7 @@ export function huntHallPanel(root, state, { confirm, browse, busy }) {
   }
   section.append(title)
   if (hall.status === 'mounted') text('Mounted at Dawnpost for your victory under the bell.')
-  else if (hall.status === 'won') text('Challenge complete. Return to Dawnpost to mount your kiln pennant.')
+  else if (hall.status === 'won') text(atHall ? 'Challenge complete. Mount your kiln pennant here.' : 'Challenge complete. Return to Dawnpost to mount your kiln pennant.')
   else {
     text('On one Kiln Regent life, command Guard against its charged counter and land a Strike or Mark yourself. A shared kill counts while your personal hit still qualifies. Delegated turns cannot fill either requirement.')
     if (hall.status === 'pinned') {
