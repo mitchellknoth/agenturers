@@ -132,7 +132,7 @@ function survey(w, foot) {
   for (const y of [0.55, 1.9, 2.56, 2.86]) rod(brass, [0, y, 0], [0, y + 0.11, 0], 0.19, 0.2)
   // Route engraving and brass pins lie on the same sloped field board.
   const tilt = -0.36,
-    boardY = 1.45
+    boardY = 1.13
   const point = (x, y, h) => [
     x,
     boardY + y * Math.cos(tilt) - h * Math.sin(tilt),
@@ -184,7 +184,7 @@ function survey(w, foot) {
         [-0.92, -0.44],
         [-0.52, -0.14],
         [-0.12, -0.21],
-        [0.32, 0.18],
+        [0.32, -0.12],
         [0.83, 0.37],
       ],
       russet,
@@ -194,7 +194,7 @@ function survey(w, foot) {
         [-0.93, 0.38],
         [-0.62, 0.23],
         [-0.17, 0.32],
-        [0.32, 0.18],
+        [0.32, -0.12],
         [0.85, -0.33],
       ],
       moss,
@@ -280,8 +280,8 @@ export function townInstruments(scene, towns, ground) {
     side: T.DoubleSide,
   })
   const sites = [
-    [-7.3, -5.0, 0.9],
-    [-8.25, -4.7, 0.98],
+    [-6.89, -4.88, 0.9],
+    [-6.25, -3.82, 0.98],
     [9.15, 5.55, -2.03],
   ]
   const fixtures = towns.map(({ x, z }, i) => {

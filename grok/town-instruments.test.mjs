@@ -4,6 +4,7 @@ import { Color, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { towns } from './settlements.mjs'
 import { elevation } from './terrain-surface.mjs'
 import { townInstruments } from './town-instruments.mjs'
+import { settlements } from './dawn.mjs'
 
 test('the instruments stand on the plaza perimeter, with a bounded shadow caster budget', () => {
   const { fixtures } = townInstruments(new Scene(), towns, elevation)
@@ -54,4 +55,57 @@ test('only nearby field fixtures draw, and a zero motion delta holds the vane st
   assert.equal(lodge.root.visible, false)
   update(camera, 0, false, clear)
   assert.ok(fixtures.every(({ root }) => !root.visible))
+})
+
+test('the training frame and the full rotating survey vane clear the existing rooflines', () => {
+  const { fixtures } = townInstruments(new Scene(), towns, elevation)
+  const lodge = fixtures[1].root,
+    board = lodge.children[0]
+  const corners = board.geometry.attributes.position
+  let rim = 0
+  for (let i = 0; i < corners.count; i++) {
+    const p = new Vector3().fromBufferAttribute(corners, i)
+    // The corner edges of the framed board span 2.38 units.
+    if (Math.abs(Math.abs(p.x) - 1.19) > 0.0001) continue
+    board.localToWorld(p)
+    assert.ok(p.y - elevation(p.x, p.z) > 0.05, 'board corner must clear the sloped plaza')
+    rim++
+  }
+  assert.ok(rim >= 8)
+  // Project both meshes onto the horizontal line between their centers. A
+  // positive gap separates every triangle, including between animation frames.
+  const p = new Vector3()
+  settlements(
+    () => {},
+    elevation,
+    towns,
+    (u, v, z0, height, treeRadius) => (type, color, x, y, z, w, h, d) => {
+      if (treeRadius || (type !== 'tower' && type !== 'spire')) return
+      for (const { root, bounds, vane } of fixtures) {
+        if (bounds.max.y < y - h / 2 || bounds.min.y > y + h / 2) continue
+        const dx = x - root.position.x,
+          dz = z - root.position.z
+        const dist = Math.hypot(dx, dz)
+        if (dist > 7) continue
+        const roofExtent = (type === 'tower' ? 0.55 : 0.52) * Math.max(w, d)
+        for (const mesh of root.children) {
+          const pos = mesh.geometry.attributes.position
+          let reach = -Infinity
+          for (let j = 0; j < pos.count; j++) {
+            p.fromBufferAttribute(pos, j)
+            if (mesh === vane) {
+              reach = Math.max(reach, Math.hypot(p.x, p.z))
+            } else {
+              mesh.localToWorld(p).sub(root.position)
+              reach = Math.max(reach, (p.x * dx + p.z * dz) / dist)
+            }
+          }
+          assert.ok(
+            dist - reach - roofExtent > 0.02,
+            'insufficient clearance at ' + [x, y, z].join(', '),
+          )
+        }
+      }
+    },
+  )
 })
