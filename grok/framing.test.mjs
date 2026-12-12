@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { beaconScale } from './beacons.mjs'
 import {
-  approachingRally, combatView, stageOpponent, travelOffset, travelPitch, watchedRally,
+  aimYaw, approachingRally, combatView, stageOpponent, stageParty, travelOffset, travelPitch, watchedOpponent, watchedRally,
 } from './framing.mjs'
 
 test('fit the whole encounter between the top HUD and action bar, including a steep Crowspire orbit', () => {
@@ -92,7 +92,8 @@ test('close fighters keep their bearing and separate on screen without moving th
 test('the hunt camera frames a distant signal on the road without overriding a low orbit', () => {
   for (const aspect of [320 / 680, 390 / 844, 1280 / 720]) {
     for (const range of [32, 45, 80, 140]) {
-      const yaw = travelOffset(aspect)
+      const yaw = aimYaw({ x: 0, z: 0 }, { x: 0, z: -range, kind: 'king' }, aspect, true)
+      assert.equal(yaw, travelOffset(aspect))
       const camera = new PerspectiveCamera(45, aspect, 0.08, 300)
       const pitch = travelPitch(0.34, range)
       const center = new Vector3(0, 1.07, 0)
@@ -132,4 +133,44 @@ test('the last hero step in a watch poll determines the rally and a stop clears 
   // An attack carries the enemy's position, even if the attacker hasn't moved.
   const strike = { ...step(8, -3), target: 'e-0', action: 'strike' }
   assert.equal(watchedRally(before, [step(0, 0), strike, step(0, -5)], [keep]), keep)
+})
+
+test('spectators find the active opponent on arrival, guard and fresh Mark', () => {
+  const hero = 'p-1'
+  const regent = { id: 'e-43', hp: 197, maxHp: 200, inRange: true }
+  const mark = { actor: hero, target: regent.id, action: 'mark' }
+  const hit = { actor: regent.id, target: hero, action: 'strike' }
+  const peer = { ...mark, actor: 'p-2' }
+  const guard = { actor: hero, target: hero, action: 'guard' }
+  const history = [mark, hit, guard, peer]
+  assert.equal(watchedOpponent(hero, history, [regent]), regent)
+  // An ally can wound the next incarnation before the viewer joins.
+  const hunt = { id: regent.id, contributors: 1, creditMs: 0 }
+  assert.equal(watchedOpponent(hero, history, [regent], [hunt]), undefined)
+  assert.equal(watchedOpponent(hero, history, [regent], [{ ...hunt, creditMs: 1 }]), regent)
+  assert.equal(watchedOpponent(hero, [guard, peer], [regent]), undefined)
+  assert.equal(watchedOpponent(hero, [peer, mark, hit], [regent]), regent)
+  assert.equal(watchedOpponent(hero, [...history, { ...guard, action: 'move' }], [regent]), undefined)
+  for (const change of [{ hp: 0 }, { hp: 200 }, { inRange: false }])
+    assert.equal(watchedOpponent(hero, history, [{ ...regent, ...change }]), undefined)
+  assert.equal(watchedOpponent(hero, [...history, { ...mark, target: 'e-1' }], [regent]), undefined)
+})
+
+test('coincident allies keep their positions across activity changes and leave the fight clear', () => {
+  const self = { x: 5, z: 4 }
+  const peers = Array.from({ length: 32 }, (_, i) => Object.freeze({ ...self, id: 'p-' + i }))
+  const far = { id: 'away', x: 7, z: 10 }
+  for (const axis of [null, 0, 1.3, -2.2]) {
+    const party = stageParty(self, [...peers, far], axis)
+    assert.equal(party.pop(), far)
+    assert.deepEqual(party, stageParty(self, peers.toReversed(), axis).reverse())
+    for (const p of party) {
+      if (axis != null) {
+        const side = (p.x - self.x) * Math.cos(axis) - (p.z - self.z) * Math.sin(axis)
+        assert.ok(side < -2 || side > 4)
+      }
+      for (const q of party)
+        if (p !== q) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 1.5)
+    }
+  }
 })
