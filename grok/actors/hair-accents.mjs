@@ -20,45 +20,65 @@ export function ornaments(w, head, loose, alias) {
     w.gem(head, pearl, [side * x, y + 0.002, z + 0.014], [0.005 * scale, 0.005 * scale, 0.005 * scale])
   }
   if (alias === 'marshal') {
-    w.ring(loose, 0x68454a, [0, -.132, -.218], .072, .009, [Math.PI / 2, 0, 0])
-    // Folded brass laurel at the right temple, following the skull to its rear quarter.
-    for (let i = 0; i < 6; i++) {
-      const a = 1.06 + 0.237 * i,
-        x = 0.225 * Math.sin(a),
-        z = 0.221 * Math.cos(a) - 0.006
-      w.gem(
+    w.ring(loose, 0x68454a, [0, -0.132, -0.218], 0.072, 0.009, [Math.PI / 2, 0, 0])
+    // Twin folded blades form a single V across the temple.
+    const clasp = [0.167, 0.206, 0.199]
+    for (const tip of [
+      [0.113, 0.276, 0.204],
+      [0.149, 0.273, 0.195],
+    ]) {
+      w.rod(head, 0xb17c43, clasp, tip, 0.008, 0.0015)
+      w.rod(
         head,
-        i % 2 ? gold : 0xebc589,
-        [x, 0.166 + 0.012 * i, z],
-        [0.008, 0.031, 0.014],
-        [0.2, a - 0.1, 0.56],
+        0xf0d598,
+        [clasp[0], clasp[1], clasp[2] + 0.005],
+        [tip[0], tip[1], tip[2] + 0.003],
+        0.004,
+        0.001,
       )
-      if (i < 5)
-        w.rod(
-          head,
-          gold,
-          [x, 0.154 + 0.012 * i, z],
-          [0.225 * Math.sin(a + 0.237), 0.166 + 0.012 * i, 0.221 * Math.cos(a + 0.237) - 0.006],
-          0.003,
-        )
     }
+    w.gem(head, gold, clasp, [0.012, 0.013, 0.009])
   }
   if (alias === 'ironwright') {
+    // Hammered amber studs mark the exposed temple and earlobe.
+    for (const [x, y, z, r] of [
+      [-0.184, 0.212, 0.142, 0.014],
+      [-0.201, 0.178, 0.117, 0.011],
+      [-0.198, 0.014, 0.031, 0.014],
+    ]) {
+      w.gem(head, 0x97663c, [x, y, z], [r * 1.2, r * 1.2, r])
+      w.gem(head, 0xedb865, [x - 0.002, y + 0.003, z + 0.005], [r, r, 0.7 * r])
+    }
     // A hammered silver staple follows the short left temple into the back.
     for (const height of [0.178, 0.201]) {
       for (let j = 0; j < 5; j++) {
-        const a = -1.04 - j * 0.24,
+        const a = -0.88 - j * 0.24,
           b = a - 0.24
-        const pin = (t) => [
-          0.22 * Math.sin(t),
-          height + 0.018 * Math.cos(t),
-          0.212 * Math.cos(t) - 0.007,
-        ]
-        w.rod(head, 0xaebfce, pin(a), pin(b), 0.0045, 0.004)
+        const pin = (t) => [0.234 * Math.sin(t), height + 0.018 * Math.cos(t), 0.235 * Math.cos(t) - 0.007]
+        w.rod(head, 0x867e76, pin(a), pin(b), 0.0038, 0.003)
       }
     }
   }
   if (alias === 'runekeeper') {
+    // Lilac prism drops on ear wires. The hook passes around the front
+    // section, then hangs vertically with a warm catch above the facet.
+    for (const side of [-1, 1]) {
+      const hook = [side * 0.176, 0.005, 0.177]
+      const bend = [side * 0.208, -0.012, 0.098]
+      w.rod(head, gold, [side * 0.191, 0.002, 0.021], bend, 0.002)
+      w.rod(head, gold, bend, hook, 0.002)
+      w.gem(head, pearl, hook, [0.009, 0.01, 0.008])
+      w.rod(head, gold, hook, [side * 0.161, -0.043, 0.201], 0.003)
+      const x = side * 0.161
+      const cut = [
+        [x, -0.041],
+        [x - 0.014, -0.068],
+        [x, -0.116],
+        [x + 0.014, -0.068],
+      ]
+      w.plate(head, 0xbf8ce2, cut, 0.204, 0.013)
+      w.plate(head, 0x9e77bb, cut, 0.204, -0.01)
+    }
     const cz = -0.239
     w.ring(head, gold, [0, 0.133, cz], 0.047, 0.0045, [0, 0, 0.3], false, Math.PI * 1.65)
     w.gem(head, 0xc6a5fa, [0.019, 0.117, cz - 0.005], [0.013, 0.023, 0.009], [0, 0, -0.36])
@@ -89,6 +109,40 @@ export function ornaments(w, head, loose, alias) {
     }
   }
   if (alias === 'pathfinder') {
+    const sun = [-0.219, 0.341, -0.017]
+    w.gem(loose, 0xe8b15b, sun, [0.024, 0.024, 0.012])
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4
+      w.rod(
+        loose,
+        gold,
+        [sun[0] + 0.022 * Math.cos(a), sun[1] + 0.022 * Math.sin(a), sun[2]],
+        [sun[0] + 0.044 * Math.cos(a), sun[1] + 0.044 * Math.sin(a), sun[2]],
+        0.007,
+        0.0015,
+      )
+    }
+    // A split, citron-enamel fletching turns towards the front of the
+    // ponytail. Both fins share the tie's pinned base.
+    for (const [tilt, height] of [
+      [-0.047, 0.072],
+      [0.019, 0.053],
+    ]) {
+      w.shell(
+        loose,
+        (u) => (u < 0.3 ? gold : 0xb4ba6b),
+        3,
+        9,
+        (u, t) => {
+          const width = 0.017 * Math.sin(Math.PI * t) ** 0.75
+          return [
+            -0.21 + tilt * t + (2 * u - 1) * width,
+            0.34 + height * t,
+            -0.037 + 0.033 * Math.sin(Math.PI * t) + 0.008 * Math.sin(Math.PI * u),
+          ]
+        },
+      )
+    }
     // Clasp the tail at its pin. Its metal follows the same loose joint as
     // the hair while all vertices here remain above the drape bend.
     w.shell(
@@ -116,10 +170,13 @@ export function ornaments(w, head, loose, alias) {
         12,
         (u, t) => {
           const across = (u - 0.5) * 0.033 * Math.sin(Math.PI * t)
-          const reach = Math.sin(Math.PI * t) * (0.08 + 0.01 * side)
+          const reach = Math.sin(Math.PI * t) * (0.091 + 0.017 * side)
           return [
             -0.207 + side * reach,
-            0.343 + 0.041 * Math.sin(t * Math.PI) - 0.019 * Math.sin(t * Math.PI * 2) + across,
+            0.343 +
+              (0.077 + 0.02 * side) * Math.sin(t * Math.PI) -
+              0.019 * Math.sin(t * Math.PI * 2) +
+              across,
             -0.096 + 0.022 * Math.sin(2 * Math.PI * t) + 0.011 * side * t,
           ]
         },

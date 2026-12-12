@@ -2,9 +2,10 @@ import * as T from 'three'
 
 // The gradients are anchored to the sculpt. Turning under the world key
 // modulates their intensity without sliding painted marks across the face.
-export function hairMaterial(base, shine) {
+export function hairMaterial(base, shine, silkEdges) {
   return new T.ShaderMaterial({
     side: T.DoubleSide,
+    defines: silkEdges ? { SILK_EDGES: 1 } : {},
     fog: true,
     uniforms: T.UniformsUtils.merge([
       T.UniformsLib.fog,
@@ -96,6 +97,20 @@ export function hairMaterial(base, shine) {
         float rim=1.-smoothstep(.06,.34,abs(dot(n,normalize(sight))));
         float rimKey=smoothstep(-.25,.70,dot(n,normalize(vec3(.60,.39,-.53))));
         col=mix(col,silk,rim*(.06+.48*rimKey));
+        #ifdef SILK_EDGES
+        // A long reflection rides one shoulder of each lock. Break it
+        // along the flow and filter the fine edge at companion scale.
+        float curve=.75+.105*sin(t*5.+seed*3.);
+        float lobe=(s-curve)/(.09+.055*seed);
+        float sheen=exp(-lobe*lobe);
+        float span=smoothstep(.12,.36,t)*(1.-smoothstep(.62,.94,t));
+        float facing=smoothstep(-.4,.55,key);
+        float edgeLight=stroke(s-curve,.012,aa)*(1.-smoothstep(.08,.26,aa));
+        col*=.89+.11*ridge;
+        col=mix(col,silk,span*facing*(.25*sheen+.21*edgeLight)*(1.-crop));
+        float filamentRim=1.-smoothstep(.025,.22,abs(dot(n,normalize(sight))));
+        col=mix(col,mix(silk,vec3(.95,.9,.86),.25),.33*filamentRim*rimKey*(1.-crop));
+        #endif
         gl_FragColor=vec4(col,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
