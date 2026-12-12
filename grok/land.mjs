@@ -296,15 +296,22 @@ export function landscape(scene) {
     part('block', stone, x, y + 0.42, z, 1, 1.5, 1)
     part('tower', iron, x, y + 1.28, z, 1.43, 0.26, 1.43)
     part('crystal', rim, x, y + 1.6, z, 1.23, 0.72, 1.23)
-    fixture.burn = hearth(scene, x, y, z)
+    // Scale the flame about the bowl lip while keeping hearth's world-space
+    // coordinates for its distance check and billboard orientation.
+    const fire = new T.Group()
+    const scale = 0.57
+    fire.scale.setScalar(scale)
+    fire.position.set(x, y + 1.62, z).multiplyScalar(1 - scale)
+    scene.add(fire)
+    fixture.burn = hearth(fire, x, y, z)
     if (gate) gateFires.push(fixture)
     return part
   }
   function column(x, y, z, height) {
     return append.bind(null, roadFixture(x, y, z, 1.2, height + 4.5))
   }
-  settlements(add, elevation, towns, (x, y, z, h) =>
-    append.bind(null, roadFixture(x, y, z, 2.25, h)),
+  settlements(add, elevation, towns, (x, y, z, h, radius = 2.5) =>
+    append.bind(null, roadFixture(x, y, z, radius, h)),
   )
   furnish(add, rand, elevation, brazier, column)
   const hidden = new T.Matrix4().makeScale(0, 0, 0)
@@ -402,7 +409,7 @@ export function landscape(scene) {
     fire.position.set(x, elevation(x, z) + 2, z + 0.25)
     fixture.halo = fire
     scene.add(fire)
-    const l = new T.PointLight(0xff7428, 18, 9)
+    const l = new T.PointLight(0xff882f, 6, 7)
     l.position.set(x, elevation(x, z) + 2.2, z)
     scene.add(l)
     fixture.light = l
@@ -468,9 +475,9 @@ export function landscape(scene) {
         fixture.burn?.(camera, dt, visible)
         if (fixture.halo) {
           fixture.halo.visible = visible
-          fixture.halo.scale.setScalar(preview ? 4.1 : 3.2)
-          fixture.halo.material.opacity = preview ? 0.56 : 0.44
-          if (dt) fixture.intensity = 16 + 5 * rand()
+          fixture.halo.scale.setScalar(1.8)
+          fixture.halo.material.opacity = 0.24
+          if (dt) fixture.intensity = 5 + 2 * rand()
           fixture.light.intensity = visible ? fixture.intensity : 0
         }
       }
