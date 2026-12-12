@@ -127,34 +127,57 @@ export function vegetationShapes() {
       )
     }
   })
-  // Build one layered crown. Its shaded core closes gaps between sprays,
-  // with lighter upward-facing petals defining the sunlit silhouette.
+  // Each bough is a closed scalloped mound. A cool underside, mossy middle
+  // and warm crest describe the volume even when individual leaves are subpixel.
   const crown = plant((triangle, leaf) => {
-    for (let j = 0; j < 112; j++) {
-      const a = j * 2.4,
-        t = ((j + 0.5) / 112) * 2 - 1,
-        r = Math.sqrt(1 - t * t) * (0.69 + 0.12 * Math.sin(j))
-      const y = 0.72 * t
-      const base = polar(a, r * 0.53, y * 0.63)
-      const tint = t > 0.24 ? 0xfffaed : t > -0.35 ? 0xf3e0df : 0xb5acbf
-      leaf(
-        base,
-        polar(a - 0.48, r + 0.02, y - 0.07),
-        polar(a, r + 0.1, y + 0.16),
-        polar(a + 0.48, r + 0.03, y),
-        polar(a + 0.18, r + 0.21, y + 0.09),
-        t > 0.2 ? 0xefd7c9 : 0xa996af,
-        tint,
-      )
-      for (let k = -1; k < 2; k++)
-        triangle(
-          polar(a, r, y),
-          polar(a + k * 0.31, r + 0.27, y + 0.19),
-          polar(a + k * 0.31 + 0.18, r + 0.17, y - 0.04),
-          tint,
-        )
+    const sides = 13
+    const rings = [[0.08, -0.48], [0.64, -0.38], [0.96, -0.07],
+      [0.84, 0.26], [0.49, 0.49], [0, 0.55]]
+    const shades = [0xb0a5b5, 0xc1bcc0, 0xd9d7c4, 0xe6e9bd, 0xfff1cf]
+    const point = (ring, i) => {
+      const a = (i % sides) * turn / sides
+      const [r, y] = rings[ring]
+      const scallop = Math.sin(a * 5 + ring * 0.4)
+      return polar(a + 0.09 * ring, r * (1 + scallop * 0.1), y + r * scallop * 0.105)
+    }
+    for (let i = 0; i < sides; i++) {
+      for (let j = 0; j < rings.length - 1; j++) {
+        const a = point(j, i), b = point(j, i + 1)
+        const c = point(j + 1, i), d = point(j + 1, i + 1)
+        triangle(a, b, c, shades[j])
+        if (j < rings.length - 2) triangle(b, d, c, shades[j])
+      }
+      triangle(point(0, i + 1), point(0, i), [0, -0.48, 0], shades[0])
+    }
+    // Follow the skin of the mound. Neighboring leaflets share a twig
+    // direction but drift in size, so clusters break up the large planes.
+    for (let i = 0; i < 76; i++) {
+      const a = i * 2.4, t = (i + 0.5) / 76
+      const ring = 1 + Math.floor(3.99 * t), blend = 3.99 * t % 1
+      const [r0, y0] = rings[ring], [r1, y1] = rings[ring + 1]
+      const r = r0 + (r1 - r0) * blend + 0.035
+      const y = y0 + (y1 - y0) * blend
+      for (let j = 0; j < 2; j++) {
+        const b = a + j * 0.16, tip = 0.13 + 0.07 * Math.sin(i * 3 + j)
+        leaf(polar(b, r - 0.12, y + 0.035), polar(b - 0.105, r, y + 0.04),
+          polar(b, r + 0.025, y + 0.08), polar(b + 0.09, r, y + 0.04),
+          polar(b + 0.12, r + tip, y - 0.08), 0xd8d6c0, i % 4 ? 0xf4efdb : 0xffefd1)
+      }
     }
   })
+  // Bias facet normals toward the rounded bough, including the tiny blades.
+  // This keeps a soft painted light gradient across each overlapping cluster.
+  const vertices = crown.attributes.position, normals = crown.attributes.normal
+  const normal = new T.Vector3(), radial = new T.Vector3()
+  for (let i = 0; i < vertices.count; i++) {
+    radial.fromBufferAttribute(vertices, i)
+    radial.y = radial.y * 1.4 + 0.25
+    radial.normalize()
+    normal.fromBufferAttribute(normals, i)
+    if (normal.dot(radial) < 0) normal.negate()
+    normal.lerp(radial, 0.78).normalize()
+    normals.setXYZ(i, normal.x, normal.y, normal.z)
+  }
   const flowers = plant((triangle) => {
     for (let i = 0; i < 4; i++) {
       const a = i * 2.4,
