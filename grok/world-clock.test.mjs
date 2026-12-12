@@ -2092,3 +2092,20 @@ test('a displaced Bell hit cannot return with delegated credit and a new persona
   assert.equal(finish.tactics.huntHall.status,'won')
   assert.equal(finish.self.xp-normal.self.xp,125)
 })
+
+test('rollback accepts a pinned opener receipt but refuses new opening choices', async t => {
+  const { db, invoke } = clockWorld(t)
+  const hero = await (await invoke('join', { name: 'Marshal', role: 'warden', party: ['Pathfinder'] })).json()
+  const engage = { action: 'engage', target: 'e-0', rev: 0, opener: 'Pathfinder' }
+  const act = (cmd, id = hero.self.id) => invoke('act', cmd, hero.token, id)
+  db.exec('UPDATE players SET xp=150,level=4')
+  assert.equal((await act(engage)).status, 409)
+  db.exec("UPDATE parties SET target='e-0',life=0,turn=1,openingSlot=1; UPDATE players SET rev=1")
+  db.prepare('INSERT INTO receipts(player,rev,body) VALUES(?,0,?)').run(hero.self.id, JSON.stringify(['engage','e-0','Pathfinder']))
+  const retried = await (await act(engage)).json()
+  assert.deepEqual(retried.battle, { target: 'e-0', slot: 1, turn: 1 })
+  assert.equal(retried.self.rev, 1)
+  assert.equal((await act(engage, 'another-hero')).status, 409)
+  assert.equal((await invoke('act', engage, hero.token)).status, 400)
+  assert.equal((await act({ ...engage, opener: 'Glasswing' })).status, 409)
+})

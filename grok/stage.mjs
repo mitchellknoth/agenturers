@@ -34,6 +34,7 @@ import {
 import {
   company,
   encounterSeats,
+  motionSeat,
   stagePosition,
   encounterEffects,
   encounterCamera,
@@ -461,7 +462,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
     const involvesHero = (event) => event.actor === hero || event.target === hero
     for (const e of events) {
       if (battle && !involvesHero(e)) continue
-      const slot = seats?.get(e)
+      const slot = motionSeat(e, members, seats?.get(e))
       // Leave an ambiguous counter on the wide shot. The HUD reports the
       // shared HP change without assigning a reaction to the wrong pilot.
       if (slot === null) continue

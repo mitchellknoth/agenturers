@@ -264,3 +264,10 @@ test('charged Rest reports only the recorded Regroup saving even with a secondar
   }
   assert.doesNotMatch(encounter(self,entry).summary,/Regroup/)
 })
+
+test('replay names the accepted opener independently of the current formation', () => {
+  const opening = { action: 'engage', before, after, battle: { target: 'e-7', turn: 1, slot: 2 }, opener: 'Pathfinder' }
+  const shot = encounter(self, opening)
+  assert.equal(shot.summary, 'Engage · e-7 · Pathfinder opens')
+  assert.deepEqual(shot.events, [])
+})

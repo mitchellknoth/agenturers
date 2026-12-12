@@ -64,6 +64,16 @@ export function encounterSeats(events, hero, size, previous, reported) {
   return seats
 }
 
+// A whole encounter can resolve between polls. Accepted battle events carry
+// the acting public alias independently of either snapshot's battle state.
+export function motionSeat(event, members, inferred) {
+  if (event.actor !== members[0].id && event.target !== members[0].id) return inferred
+  if (event.captainTurn) return 0
+  if (!event.companion) return inferred
+  const slot = members.findIndex((m, index) => index > 0 && m.name === event.companion)
+  return slot < 0 ? null : slot
+}
+
 export function offset(center, axis, right, forward) {
   return {
     x: center.x + right * Math.cos(axis) - forward * Math.sin(axis),

@@ -52,6 +52,7 @@ export const watchSchema = z.strictObject({ id, replay: z.boolean().optional() }
 export const actShape = {
   action: z.enum(['move', 'strike', 'guard', 'mark', 'rest', 'attune', 'party', 'engage', 'flee', 'train', 'assign', 'pin_bell', 'mount_pennant']),
   party: partySchema.optional(),
+  opener: z.enum(pilots.map(pilot => pilot.name)).optional().describe('Only for an exact retry of an accepted Engage. Pin expectedHero and repeat the original revision and alias. Omit for a new Engage.'),
   member: z.enum(pilots.map((pilot) => pilot.name)).optional(),
   controller: id.nullable().optional(),
   skill: z.enum(Object.values(lessons).flat()).optional(),
@@ -72,6 +73,7 @@ export const actSchema = z.strictObject(actShape).refine((a) => {
   const move = a.action === 'move'
   const combat = ['strike', 'mark', 'engage'].includes(a.action)
   return (
+    (!a.opener || a.action === 'engage') &&
     (a.party !== undefined) === (a.action === 'party') &&
     (a.sigil !== undefined) === (a.action === 'attune') &&
     (a.member !== undefined) === (a.action === 'assign' || a.action === 'train') &&
@@ -108,6 +110,7 @@ export class WorldError extends Error {
 }
 function receiptFields(a, grant) {
   if (grant) return ['companion', grant.guest, grant.granted, a.action, a.target]
+  if (a.opener) return ['engage', a.target, a.opener]
   switch (a.action) {
     case 'assign': return ['assign', a.member, a.controller]
     case 'party': return ['party', a.party]
@@ -374,6 +377,9 @@ export class WorldRoom {
       const column = alias.toLowerCase()
       if (!partyColumns.includes(column)) this.sql.exec('ALTER TABLE parties ADD COLUMN ' + column + ' TEXT')
     }
+    if (!partyColumns.includes('openingSlot')) this.sql.exec('ALTER TABLE parties ADD COLUMN openingSlot INTEGER NOT NULL DEFAULT 0')
+    if (!this.rows('PRAGMA table_info(events)').some(column => column.name === 'companion'))
+      this.sql.exec('ALTER TABLE events ADD COLUMN companion TEXT')
     if (!partyColumns.includes('setup')) this.sql.exec('ALTER TABLE parties ADD COLUMN setup TEXT')
     if (!this.first('SELECT n FROM population'))
       this.storage.transactionSync(() => {
@@ -532,7 +538,7 @@ export class WorldRoom {
         if (!p) throw new WorldError(401, 'Invalid bearer.')
         // A public ID can narrow the bearer to a watched save, never grant access.
         const expected = req.headers.get('x-expected-hero')
-        if (hallAction(body.action) && !expected) throw new WorldError(400, 'Pin the captain with expectedHero.')
+        if ((hallAction(body.action) || body.opener) && !expected) throw new WorldError(400, 'Pin the captain with expectedHero.')
         if (body.expedition && !expected) throw new WorldError(400, 'An expedition requires expectedHero.')
         if (expected && expected !== p.id)
           throw new WorldError(409, 'This token belongs to a different hero. Stop this quest.')
@@ -572,7 +578,7 @@ export class WorldRoom {
     const mode = publicParty(
       hero,
       this.first(
-        'SELECT p.companions,p.turn,p.glasswing,p.ironwright,p.pathfinder,p.marshal,p.setup,e.id AS target FROM parties p LEFT JOIN enemies e ON e.id=p.target AND e.life=p.life WHERE p.player=?',
+        'SELECT p.companions,p.openingSlot,p.turn,p.glasswing,p.ironwright,p.pathfinder,p.marshal,p.setup,e.id AS target FROM parties p LEFT JOIN enemies e ON e.id=p.target AND e.life=p.life WHERE p.player=?',
         hero.id
       )
     )
@@ -582,14 +588,15 @@ export class WorldRoom {
     mode.party = mode.party.map((m) => Object.hasOwn(mode.controllers, m.name) ? { ...m, controlled: true } : m)
     return mode
   }
-  startBattle(id, target) {
+  startBattle(id, target, slot = 0) {
     this.sql.exec(
-      'UPDATE parties SET target=?,life=(SELECT life FROM enemies WHERE id=?),turn=1,setup=NULL WHERE player=?',
+      'UPDATE parties SET target=?,life=(SELECT life FROM enemies WHERE id=?),turn=1,openingSlot=?,setup=NULL WHERE player=?',
       target,
       target,
+      slot,
       id
     )
-    return { battle: { target, turn: 1, slot: 0 } }
+    return { battle: { target, turn: 1, slot } }
   }
   snapshot(id, now, { briefAction = null, owner = false, inspect = false } = {}) {
     const hero = this.first('SELECT ' + fields + ',guard,ready FROM players WHERE id=?', id)
@@ -738,7 +745,7 @@ export class WorldRoom {
          FROM events INDEXED BY hero_history
          WHERE ${eventHero} IN (${local.map(() => '?').join(',')})
        )
-       SELECT id,actor,target,action,amount,x,z FROM history
+       SELECT id,actor,target,action,amount,x,z,companion FROM history
        WHERE position <= ? AND (actor=target OR
          (CASE WHEN actor=hero THEN target ELSE actor END) IN (${visible.map(() => '?').join(',')}))
        ORDER BY (hero=?) DESC, id DESC LIMIT 64`,
@@ -749,18 +756,25 @@ export class WorldRoom {
     )
       // Restore chronological order for the client's high-water mark.
       .sort((a, b) => a.id - b.id)
-      .map((e) => ({ ...e, id: String(e.id) }))
+      .map(({ companion, ...e }) => {
+        const event = { ...e, id: String(e.id) }
+        // NULL is legacy or field play. Record captain turns without copying a free-form name.
+        if (companion === '') event.captainTurn = true
+        else if (companion) event.companion = companion
+        return event
+      })
     return { self, players, enemies, events, actions: available, tactics, hunts: regions, ...partyView }
   }
-  event(actor, target, action, amount, x, z) {
+  event(actor, target, action, amount, x, z, companion = null) {
     this.sql.exec(
-      'INSERT INTO events(actor,target,action,amount,x,z) VALUES(?,?,?,?,?,?)',
+      'INSERT INTO events(actor,target,action,amount,x,z,companion) VALUES(?,?,?,?,?,?,?)',
       actor,
       target,
       action,
       amount,
       x,
-      z
+      z,
+      companion
     )
     const hero = actor.startsWith('p-') ? actor : target
     this.sql.exec(
@@ -783,6 +797,8 @@ export class WorldRoom {
         return
       throw new WorldError(409, 'Revision conflict. Inspect current state.')
     }
+    // This rollback build reads prior openings but never initiates one.
+    if (a.opener) throw new WorldError(409, 'New opener choices are disabled.')
     const mode = this.partyState(p)
     const battle = mode?.battle
     if (window) {
@@ -856,17 +872,17 @@ export class WorldRoom {
       p.x = town.x
       p.z = town.z
       p.guard = 0
-      this.sql.exec('UPDATE parties SET target=NULL,turn=0,setup=NULL WHERE player=?', p.id)
+      this.sql.exec('UPDATE parties SET target=NULL,turn=0,openingSlot=0,setup=NULL WHERE player=?', p.id)
       this.event(p.id, p.id, 'flee', 0, p.x, p.z)
     } else if (battle) {
       if (a.target && a.target !== battle.target)
         throw new WorldError(409, 'Target is outside this battle.')
       const member = mode.party[battle.slot]
-      combat = this.fight(p, { ...a, target: battle.target }, now, changed, member.role, battle.setup, grant?.guest, mode.training[member.name])
+      combat = this.fight(p, { ...a, target: battle.target }, now, changed, member.role, battle.setup, grant?.guest, mode.training[member.name], battle.slot ? member.name : '')
       combat.member = member
       combat.turn = battle.turn
       if (!p.hp || (combat.foe && combat.damage === combat.foe.hp))
-        this.sql.exec('UPDATE parties SET target=NULL,turn=0,setup=NULL WHERE player=?', p.id)
+        this.sql.exec('UPDATE parties SET target=NULL,turn=0,openingSlot=0,setup=NULL WHERE player=?', p.id)
       else {
         this.sql.exec('UPDATE parties SET turn=turn+1,setup=? WHERE player=?', combat.setup ?? null, p.id)
       }
@@ -936,7 +952,7 @@ export class WorldRoom {
     this.event(p.id, p.id, 'move', contact?.distance ?? length * step, p.x, p.z)
     if (contact) return this.startBattle(p.id, contact.target)
   }
-  fight(p, a, now, changed, activeRole, setup, guest, skill) {
+  fight(p, a, now, changed, activeRole, setup, guest, skill, companion = null) {
     const row = this.first(enemyQuery + ' WHERE enemies.id=?', a.target)
     if (!row) throw new WorldError(404, 'Unknown enemy.')
     const e = enemyAt(row, now)
@@ -958,7 +974,7 @@ export class WorldRoom {
     if (a.action === 'guard') p.guard = 1
     const hit = defensive ? 0 : mark ? next.markDamage : next.strikeDamage
     const hp = e.hp - hit
-    if (defensive) this.event(p.id, p.id, a.action, heal, p.x, p.z)
+    if (defensive) this.event(p.id, p.id, a.action, heal, p.x, p.z, companion)
     else {
       this.sql.exec(
         'UPDATE enemies SET hp=?,until=?,marked=?,life=life+? WHERE id=?',
@@ -977,7 +993,7 @@ export class WorldRoom {
       )
       if (e.id === regentId) for (const lost of evicted)
         this.sql.exec("UPDATE bell_contract SET hit=NULL WHERE player=? AND status='pinned' AND life=?", lost.player, row.life)
-      this.event(p.id, e.id, a.action, hit, e.x, e.z)
+      this.event(p.id, e.id, a.action, hit, e.x, e.z, companion)
     }
     if (e.id === regentId && !guest)
       bellTurn(this.sql, p.id, row.life, now, hit > 0, a.action === 'guard' && next.charged && damage > 0 && damage < p.hp)
@@ -1020,7 +1036,7 @@ export class WorldRoom {
       p.guard = 0
       p.hp -= damage
       if (!p.hp) forfeitBell(this.sql, p.id, e.id === regentId)
-      this.event(e.id, p.id, 'strike', damage, p.x, p.z)
+      this.event(e.id, p.id, 'strike', damage, p.x, p.z, companion)
       if (defensive) return { response: { foe, damage }, ...(record.applied && { applied: record.applied }), ...(prepared && { setup: prepared }), ...(a.action === 'rest' && { heal }) }
       record.counter = damage
       return record
