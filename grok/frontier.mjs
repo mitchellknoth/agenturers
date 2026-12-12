@@ -4,7 +4,7 @@ import { theater } from './theater.mjs'
 import { showSigils, sigilTitle } from './sigils.mjs'
 import { counterWarning } from './forecast.mjs'
 import { stage } from './stage.mjs'
-import { watchedRally } from './framing.mjs'
+import { watchedOpponent, watchedRally } from './framing.mjs'
 import { place } from './land.mjs'
 import { drawMap, huntList, rallying } from './atlas.mjs'
 import { pilots, expedition } from './pilots.mjs'
@@ -339,7 +339,8 @@ function update(s) {
     : self.hp
       ? 'Tap to travel · Drag to look · Map to explore'
       : 'Rest to revive at Cinderwatch'
-  const aimed = watch && fresh.findLast((e) => e.actor === self.id && e.target !== self.id)
+  // History can guide initial framing without reanimating previous turns.
+  const aimed = watch && watchedOpponent(self.id, before ? fresh : events, foes)
   const quarry = tracked && foes.find((e) => e.id === tracked.id)
   // Elites orbit their home by one unit. Stop inside that margin, even while
   // the quarry is respawning, so it cannot walk out of reach before the next turn.
@@ -353,16 +354,10 @@ function update(s) {
     ? quarry.hp
       ? quarry
       : undefined
-    : (aimed && foes.find((e) => e.id === aimed.target && e.hp)) || current() || enemies()[0]
+    : aimed || current() || enemies()[0]
   focus = chosen?.id || ''
   world?.setWorld(snapshot, focus, fresh)
-  setTarget(
-    chosen,
-    acquired ||
-      !before ||
-      !!(watch && fresh.some((e) => e.actor === self.id && e.action === 'strike')),
-    true,
-  )
+  setTarget(chosen, acquired || !before || !!aimed, true)
   const own = fresh.filter((e) => e.actor === self.id || e.target === self.id)
   if (watch && before && own.length) {
     const route = watchedRally(before, own, snapshot.hunts)

@@ -63,6 +63,15 @@ export function stageOpponent(player, foe) {
 // A normal combat orbit looks down at the ground. Bring the horizon into
 // view on a rally route, then ease back as the lantern fades near the fight.
 export const travelOffset = (aspect) => Math.min(0.16, aspect * 0.15)
+export function aimYaw(player, point, aspect, rally = false) {
+  const dx = player.x - point.x
+  const dz = player.z - point.z
+  const bearing = Math.atan2(dx, dz)
+  if (rally) return bearing + travelOffset(aspect)
+  const offset = MathUtils.clamp(3.2 / Math.hypot(dx, dz), 0.36, 0.91)
+  return bearing + offset * (aspect < 0.76 ? 0.68 : 1)
+}
+
 export function travelPitch(orbit, range) {
   return MathUtils.lerp(orbit, Math.min(orbit, 0.055), MathUtils.smoothstep(range, 16, 32))
 }
@@ -91,4 +100,42 @@ export function watchedRally(before, own, hunts) {
     if (own[i].target === before.id) return approachingRally(own[i], last, hunts)
   }
   return approachingRally(before, last, hunts)
+}
+
+// Watch links can open in the middle of a fight. Skip counters, allies and
+// self buffs. A later move or a full-health respawn ends the old framing.
+export function watchedOpponent(hero, events, foes) {
+  const last = events.findLast(
+    (e) => e.actor === hero && ['strike', 'mark', 'move'].includes(e.action),
+  )
+  if (!last || last.action === 'move') return
+  return foes.find((e) => e.id === last.target && e.inRange && e.hp > 0 && e.hp < e.maxHp)
+}
+
+// Heroes can occupy the same point. Order them by identity, not the last
+// activity timestamp, so taking a turn doesn't reshuffle the whole party.
+export function stageParty(self, players, axis) {
+  const together = players
+    .filter((p) => Math.hypot(p.x - self.x, p.z - self.z) <= 1.2)
+    .map((p) => p.id)
+    .sort()
+  return players.map((p) => {
+    const i = together.indexOf(p.id)
+    if (i < 0) return p
+    if (axis == null) {
+      const a = i * 2.4 + 1.2
+      const r = 2 + Math.sqrt(i) * 0.75
+      return { ...p, x: self.x + Math.sin(a) * r, z: self.z + Math.cos(a) * r }
+    }
+    // Aimed shots place the enemy to the right. Leave both sightlines open.
+    const row = Math.floor(i / 2) % 4
+    const column = Math.floor(i / 8)
+    const right = (i % 2 ? 4.1 : -2.2) + (i % 2 ? 1 : -1) * 1.95 * column
+    const forward = (row - 1) * 2 + 0.65 * (column % 2)
+    return {
+      ...p,
+      x: self.x + right * Math.cos(axis) - forward * Math.sin(axis),
+      z: self.z - right * Math.sin(axis) - forward * Math.cos(axis),
+    }
+  })
 }

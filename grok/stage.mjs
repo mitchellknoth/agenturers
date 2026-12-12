@@ -4,7 +4,9 @@ import { strikeEffects } from './actors/strikes.mjs'
 import { contact, sigil } from './ornaments.mjs'
 import { createActor } from './actors.mjs'
 import { landscape, elevation } from './land.mjs'
-import { combatView, fieldOfView, stageOpponent, travelOffset, travelPitch } from './framing.mjs'
+import {
+  aimYaw, combatView, fieldOfView, stageOpponent, stageParty, travelPitch,
+} from './framing.mjs'
 import { beacons } from './beacons.mjs'
 import { hunts } from './regions.mjs'
 
@@ -62,6 +64,7 @@ export function stage(canvas, labels, onPoint) {
     orbit = 0.34,
     pitch = orbit,
     route,
+    formation,
     manualOrbit = false,
     lift = 0,
     pan = 0,
@@ -127,6 +130,7 @@ export function stage(canvas, labels, onPoint) {
     route = null
     pitch = orbit
     manualOrbit = false
+    formation = null
     onImpact = null
     watchingHistory = history
     frozen = false
@@ -172,13 +176,15 @@ export function stage(canvas, labels, onPoint) {
     guarding = s.tactics?.guarding
     target = id
     hero = s.self.id
-    // Separate coincident arrivals visually without changing authoritative positions.
-    const arrivals = s.players.map((other, i) => {
-      if (Math.hypot(other.x - s.self.x, other.z - s.self.z) > 1.2) return other
-      const a = i * 2.4 + 1.2,
-        r = 2 + Math.sqrt(i) * 0.75
-      return { ...other, x: other.x + Math.sin(a) * r, z: other.z + Math.cos(a) * r }
-    })
+    const foe = s.enemies.find((e) => e.id === id && e.inRange && e.hp && e.hp < e.maxHp)
+    if (!foe) formation = null
+    else {
+      const axis = aimYaw(s.self, stageOpponent(s.self, foe), camera.aspect)
+      // Ignore small changes in the guardian's idle orbit between polls.
+      if (formation?.id !== id || Math.cos(axis - formation.axis) < 0.96)
+        formation = { id, axis }
+    }
+    const arrivals = stageParty(s.self, s.players, formation?.axis)
     const entries = [s.self, ...arrivals, ...s.enemies]
     const keep = new Set(entries.map((d) => d.id))
     for (const k of actors.keys()) if (!keep.has(k)) remove(k)
@@ -543,16 +549,15 @@ export function stage(canvas, labels, onPoint) {
     },
     aim(d, rally = false) {
       route = rally ? d : null
-      const p = actors.get(hero)?.root.position
+      // A watch update can contain both travel and combat. Frame from the
+      // accepted arrival, even if the walking animation is still catching up.
+      const player = actors.get(hero)
+      const p = d?.kind && !rally && player?.destination ? player.destination : player?.root.position
       if (p && d) {
         dirty = true
         if (watchingHistory && d.kind && target && !actors.get(target)?.faced) cut = true
         const point = d.kind ? stageOpponent(p, d) : d
-        const range = Math.hypot(point.x - p.x, point.z - p.z)
-        const offset = d.kind ? clamp(3.2 / range, 0.36, 0.91) : 0.36
-        const bearing = Math.atan2(p.x - point.x, p.z - point.z)
-        desiredYaw =
-          bearing + (rally ? travelOffset(camera.aspect) : offset * (camera.aspect < 0.76 ? 0.68 : 1))
+        desiredYaw = aimYaw(p, point, camera.aspect, rally)
         actors.get(hero).root.rotation.y = Math.atan2(point.x - p.x, point.z - p.z)
       }
     },
