@@ -1,110 +1,80 @@
-// A cambered sheet of hair, painted in the mesh's existing vertex colors.
-// Samples are shared by its width, edge ink and broken reflection stroke.
+// The crown and loose ends share a paint direction, stored in UVs from
+// root to tip. One indexed batch per joint also keeps the swing weights
+// continuous across duplicated seams.
 import * as T from 'three'
+import { bakeDrape } from './drape.mjs'
+import { hairMaterial } from './hair-paint.mjs'
 
-export function hairBrush(w, light) {
-  const bright = new T.Color(light),
-    root = new T.Color(0x191423)
-  return function ribbon(parent, path, width, color, glint = false, forward = false) {
+export function hairBrush(loose, base, shine) {
+  const batches = new Map()
+  let stroke = 31
+  function grid(parent, cols, rows, point, strands = 1, tone = 1, offset = 0) {
+    if (!batches.has(parent)) batches.set(parent, { p: [], uv: [], shade: [], ix: [] })
+    const { p, uv, shade, ix } = batches.get(parent),
+      start = p.length / 3
+    for (let j = 0; j <= rows; j++)
+      for (let i = 0; i <= cols; i++) {
+        const u = i / cols,
+          t = j / rows
+        p.push(...point(u, t))
+        uv.push(offset + u * strands, t)
+        shade.push(tone)
+        if (i < cols && j < rows) {
+          const a = start + j * (cols + 1) + i,
+            b = a + cols + 1
+          ix.push(a, b, a + 1, a + 1, b, b + 1)
+        }
+      }
+  }
+  function ribbon(parent, path, width, tone = 1) {
     const curve = new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)))
-    const rows = path.length > 7 ? 13 : width < 0.015 ? 7 : 9
-    const frames = Array.from({ length: rows + 1 }, (_, j) => {
-      const t = j / rows,
-        p = curve.getPoint(t)
-      // For long sections, keep the frame facing out from the shoulder.
-      const surface = new T.Vector3(p.x, Math.max(-0.08, p.y - 0.12) * 0.74, p.z + 0.014).normalize()
-      if (forward) surface.lerp(new T.Vector3(0, 0, 1), 0.8).normalize()
-      const tangent = curve.getTangent(t)
-      const across = tangent.clone().cross(surface).normalize()
-      const normal = across.clone().cross(tangent).normalize()
-      const radius = width * (0.14 + 0.99 * Math.sin(Math.PI * t ** 0.78) ** 0.68) * (1 - t ** 2.2)
-      const band = Math.exp(-(((p.y - 0.249 + 0.1 * p.x + 0.04 * p.z) / 0.078) ** 2))
-      return { p, across, normal, radius, band }
+    const steps = Math.ceil(Math.max(11, path.length * (path.length > 12 ? 1.5 : 2.3)))
+    const frames = Array.from({ length: steps + 1 }, (_, j) => {
+      const t = j / steps,
+        p = curve.getPoint(t),
+        tangent = curve.getTangent(t)
+      const out = new T.Vector3(p.x, Math.max(-0.06, p.y - 0.12) * 0.58, p.z + 0.012).normalize()
+      const side = tangent.clone().cross(out).normalize()
+      return { p, side, normal: side.clone().cross(tangent).normalize() }
     })
-    const point = (frame, u, raise = 0) => {
-      const { p, across, normal, radius } = frame
-      return p
-        .clone()
-        .addScaledVector(across, u * radius)
-        .addScaledVector(normal, raise + radius * (0.095 * (1 - u * u) - 0.08 * u))
-        .toArray()
-    }
-    const base = new T.Color(color),
-      tint = new T.Color()
-    w.shell(
+    // Keep the same edge on the same side around a tight curl.
+    for (let j = 1; j < frames.length; j++)
+      if (frames[j].side.dot(frames[j - 1].side) < 0) {
+        frames[j].side.negate()
+        frames[j].normal.negate()
+      }
+    grid(
       parent,
+      width < 0.013 ? 1 : 2,
+      steps,
       (u, t) => {
-        const frame = frames[Math.round(t * rows)]
-        const edge = Math.max(0, (u - 0.73) / 0.27)
-        return tint
-          .copy(base)
-          .lerp(root, 0.4 * (1 - t) ** 4 + 0.64 * edge)
-          .lerp(
-            bright,
-            (0.025 + 0.54 * frame.band) * (1 - 0.81 * u) * (0.42 + 0.58 * Math.sin(Math.PI * t)),
-          )
-          .getHex()
+        const { p, side, normal } = frames[Math.round(t * steps)]
+        const widthAt = width * (0.16 + 0.98 * Math.sin(Math.PI * t ** 0.76) ** 0.68) * (1 - t ** 2.4)
+        return p
+          .clone()
+          .addScaledVector(side, (2 * u - 1) * widthAt)
+          .addScaledVector(normal, (0.14 * Math.sin(Math.PI * u) - 0.035 * u) * widthAt)
+          .toArray()
       },
-      width < 0.025 ? 1 : 3,
-      rows,
-      (u, t) => point(frames[Math.round(t * rows)], 2 * u - 1),
-      true,
-    )
-    // A tapered dark separation mark curves inside the silhouette. Vary
-    // its length and position; at medium distance only the main edge remains.
-    if (width > 0.027 && glint) {
-      const start = 3,
-        span = rows - 4
-      w.shell(
-        parent,
-        tint.copy(base).lerp(root, 0.66).getHex(),
-        1,
-        span,
-        (u, t) =>
-          point(
-            frames[start + Math.round(span * t)],
-            0.51 + 0.22 * t + u * 0.045 * Math.sin(Math.PI * t),
-            0.0013,
-          ),
-        true,
-      )
-    }
-    // A broken, lens-shaped glint across a few grouped locks. Interpolate
-    // within the sampled segment so it follows the same surface at any bend.
-    if (glint && width > 0.027) {
-      const j = frames.reduce((best, f, k) => (f.band > frames[best].band ? k : best), 1)
-      if (j > 0 && j < rows)
-        w.shell(
-          parent,
-          tint.copy(base).lerp(bright, 0.55).getHex(),
-          5,
-          1,
-          (u, v) => {
-            const cross = -0.75 + u * 0.86
-            const a = point(frames[j - 1], cross, 0.002),
-              b = point(frames[j], cross, 0.002)
-            const f = 0.59 + 0.23 * u + v * 0.19 * Math.sin(Math.PI * u)
-            return a.map((x, k) => x + (b[k] - x) * f)
-          },
-          true,
-        )
-    }
-    if (!glint) return
-    // Sample the same frame rows as the underlying sheet to avoid coplanar flicker.
-    const start = 2,
-      span = Math.min(6, rows - start)
-    w.shell(
-      parent,
-      tint.copy(base).lerp(bright, 0.61).getHex(),
       1,
-      span,
-      (u, t) =>
-        point(
-          frames[start + Math.round(span * t)],
-          -0.53 + 0.13 * t + 0.21 * u * Math.sin(Math.PI * t),
-          0.0016,
-        ),
-      true,
+      tone,
+      stroke++,
     )
   }
+  function finish() {
+    const material = hairMaterial(base, shine)
+    for (const [joint, { p, uv, shade, ix }] of batches) {
+      const g = new T.BufferGeometry()
+      g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
+      g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+      g.setAttribute('pigment', new T.Float32BufferAttribute(shade, 1))
+      g.setIndex(ix)
+      g.computeVertexNormals()
+      if (joint === loose) bakeDrape('tresses', g, [g])
+      const mesh = new T.Mesh(g, material)
+      mesh.name = joint === loose ? 'looseHair' : 'hairCrown'
+      joint.add(mesh)
+    }
+  }
+  return { grid, ribbon, finish }
 }

@@ -1,0 +1,81 @@
+import * as T from 'three'
+
+// The gradients are anchored to the sculpt. Turning under the world key
+// modulates their intensity without sliding painted marks across the face.
+export function hairMaterial(base, shine) {
+  return new T.ShaderMaterial({
+    side: T.DoubleSide,
+    fog: true,
+    uniforms: T.UniformsUtils.merge([
+      T.UniformsLib.fog,
+      {
+        ground: { value: new T.Color(base) },
+        silk: { value: new T.Color(shine) },
+      },
+    ]),
+    vertexShader: `
+      attribute float pigment;
+      varying vec2 brush;
+      varying float dye;
+      varying vec3 local;
+      varying vec3 wn;
+      #include <common>
+      #include <morphtarget_pars_vertex>
+      #include <fog_pars_vertex>
+      void main(){
+        #include <begin_vertex>
+        #include <morphtarget_vertex>
+        vec4 mvPosition=modelViewMatrix*vec4(transformed,1.);
+        wn=normalize(inverseTransformDirection(normalMatrix*normal,viewMatrix));
+        local=position;
+        brush=uv;
+        dye=pigment;
+        gl_Position=projectionMatrix*mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      uniform vec3 ground;
+      uniform vec3 silk;
+      varying vec2 brush;
+      varying float dye;
+      varying vec3 local;
+      varying vec3 wn;
+      #include <fog_pars_fragment>
+      float stroke(float d,float radius,float aa){
+        return 1.-smoothstep(radius,radius+aa,abs(d));
+      }
+      void main(){
+        float u=brush.x,t=brush.y,k=floor(u),s=fract(u);
+        float seed=fract(sin(k*71.37+1.42)*317.19);
+        float aa=clamp(fwidth(u)*.64,.002,.22);
+        float key=dot(normalize(wn)*(gl_FrontFacing?1.:-1.),normalize(vec3(-.41,.76,.51)));
+        float ridge=sin(s*3.14159);
+        vec3 col=ground*(dye*(.68+.38*ridge)*(.86+.19*smoothstep(-.3,.5,key)));
+        float flow=.065*sin(4.8*t+k)*sin(3.14159*t);
+        float groove=stroke(min(s,1.-s),.013,aa);
+        float filament=stroke(s-.20-flow,.008,aa)*smoothstep(.03,.27,t)*(1.-smoothstep(.70,.98,t));
+        col*=1.-(.31*groove+.24*filament)*(1.-smoothstep(.08,.22,aa));
+        float arc=local.y+.19*local.x-.06*local.z;
+        float band=(arc-.256)/.083;
+        float halo=exp(-band*band);
+        float spread=(s-.42-flow)/.29;
+        float shoulder=exp(-spread*spread);
+        col=mix(col,silk,.27*halo*shoulder*(.65+.35*seed));
+        // Broken broad reflections across the crown and a fine tapered
+        // glancing stroke down selected side locks.
+        float center=.268+.021*sin(1.3*k)+.019*s+.009*sin(s*4.);
+        float width=.001+.007*pow(max(0.,sin(3.14159*s)),1.4);
+        float glint=stroke(arc-center,width,max(.004,fwidth(arc)));
+        float cut=smoothstep(.10,.26,s)*(1.-smoothstep(.69,.87,s));
+        col=mix(col,silk,glint*cut*(.02+.38*smoothstep(.23,.77,seed))*smoothstep(-.34,.47,key));
+        float fiber=stroke(s-.31-flow*.8,.005,aa)*smoothstep(.22,.43,t)*(1.-smoothstep(.71,.92,t));
+        col*=1.-.17*fiber*(1.-smoothstep(.06,.18,aa));
+        float streak=stroke(s-.65-flow,.010,aa)*sin(3.14159*t);
+        col=mix(col,silk,.31*streak*(1.-smoothstep(.08,.22,aa)));
+        gl_FragColor=vec4(col,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+  })
+}
