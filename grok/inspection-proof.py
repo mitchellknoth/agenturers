@@ -89,6 +89,7 @@ with sync_playwright() as pw:
     with page.expect_response('**/world/join') as reply:
         find('#join').click()
     assert reply.value.ok and reply.value.json()['self']['name'] == 'Marshal'
+    hero = reply.value.json()['self']['id']
     expect(find('#lens')).to_be_visible(timeout=15000)
     capture('leader', 700)
     for i in range(4):
@@ -134,6 +135,19 @@ with sync_playwright() as pw:
     find('#exit').click()
     expect(find('#inspect')).to_be_visible()
     expect(find('#lineup .face')).to_have_count(4)
+    # The live encounter remains active while a watcher replays the entry.
+    # Even on a short screen the live formation and camera stay inaccessible.
+    page.goto(url + '/?watch=' + hero)
+    expect(find('#turn')).to_be_visible()
+    find('#replay').tap()
+    expect(find('#seek')).to_be_visible()
+    for w, h in [(844, 390), (320, 568)]:
+        resize(w, h)
+        for control in ['#focus', '#bearing', '#company', '#lens']:
+            expect(find(control)).to_be_hidden()
+        expect(find('#live')).to_be_in_viewport(ratio=1)
+    find('#live').tap()
+    expect(find('#company')).to_be_visible()
     assert not errors, errors
     browser.close()
     print('Local inspection, turn, selection, responsive framing and gameplay cameras passed')

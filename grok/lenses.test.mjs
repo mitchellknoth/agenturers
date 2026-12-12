@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { fieldOfView, aimYaw } from './framing.mjs'
-import { blocksLeader, portraitLens, roadLens, followYaw, heading } from './lenses.mjs'
+import { blocksSightline, portraitLens, roadLens, followYaw, heading } from './lenses.mjs'
 
 const screens = [
   [320, 568],
@@ -87,9 +87,9 @@ test('road framing keeps the leader in view and lifts the feet above the action 
 
 test('local occlusion distinguishes the sightline from neighbors and the far side of the leader', () => {
   const hero = new Vector3(-1.5, 0.5, -6)
-  assert.ok(blocksLeader(hero, new Vector3(-0.5, 0.2, -2)))
-  assert.ok(!blocksLeader(hero, new Vector3(-1.5, 0.2, -2)))
-  assert.ok(!blocksLeader(hero, new Vector3(-1.5, 0.5, -6.1)))
-  assert.ok(!blocksLeader(hero, new Vector3(-0.5, 2, -2)))
-  assert.ok(!blocksLeader(hero, new Vector3(0, 0.5, 2)))
+  assert.ok(blocksSightline(hero, new Vector3(-0.5, 0.2, -2)))
+  assert.ok(!blocksSightline(hero, new Vector3(-1.5, 0.2, -2)))
+  assert.ok(!blocksSightline(hero, new Vector3(-1.5, 0.5, -6.1)))
+  assert.ok(!blocksSightline(hero, new Vector3(-0.5, 2, -2)))
+  assert.ok(!blocksSightline(hero, new Vector3(0, 0.5, 2)))
 })

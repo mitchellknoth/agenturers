@@ -1,6 +1,8 @@
 .inspecting header,
 .fighting #lens,
-.history #lens {
+.history #lens,
+#realm.history #company,
+#realm.history #focus {
   display: none;
 }
 #inspect {
@@ -300,8 +302,7 @@
     padding: 0 8px;
     min-height: 40px;
   }
-  #company,
-  .playing.fighting #company {
+  .playing:not(.history) #company {
     top: 141px;
     left: 14px;
     right: auto;
@@ -398,7 +399,7 @@
     bottom: 40%;
   }
 }
-#realm:not(.fighting) #focus:has(#bearing:not([hidden])) {
+#realm:not(.fighting, .history) #focus:has(#bearing:not([hidden])) {
   display: grid;
   grid-template-columns: 44px auto;
 }

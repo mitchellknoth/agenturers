@@ -30,14 +30,18 @@ export function roadLens(width, height, bar, zoom) {
   const opening = Math.max(0.31, 1 - top - bottom)
   const distance = (1.96 * zoom) / (2 * tangent * opening)
   const lift = (top - bottom) * distance * tangent - 0.1
-  const pan = Math.min(0.78, Math.max(0, (side - 0.65) * 0.74))
+  const pan = Math.min(
+    0.78,
+    distance * tangent * side * 0.27,
+    0.25 + Math.max(0, side - 0.58) * 0.68,
+  )
   return { distance, lift, pan }
 }
 
 // Compare each companion to the ray from the eye to the leader's chest at
 // that depth. Camera space faces -Z. The margin excludes bystanders at the
 // sides and avoids hiding a figure passing below on steep terrain.
-export function blocksLeader(crown, at) {
+export function blocksSightline(crown, at) {
   if (crown.z >= -0.08 || at.z <= crown.z || at.z >= 1) return false
   const ratio = Math.max(0, at.z / crown.z)
   return Math.abs(at.x - crown.x * ratio) < 0.59 && Math.abs(at.y - crown.y * ratio) < 1.5

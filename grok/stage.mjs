@@ -21,7 +21,7 @@ import {
   travelPitch,
 } from './framing.mjs'
 import { companyStride, exchangeReady } from './travel.mjs'
-import { blocksLeader, portraitLens, roadLens, followYaw, heading } from './lenses.mjs'
+import { blocksSightline, portraitLens, roadLens, followYaw, heading } from './lenses.mjs'
 import {
   company,
   turnSlots,
@@ -129,6 +129,7 @@ export function stage(canvas, labels, onPoint) {
     shake = 0,
     turn = 0
   const crown = V(),
+    opponent = V(),
     companion = V()
   const closeView = () =>
     follow &&
@@ -739,18 +740,26 @@ export function stage(canvas, labels, onPoint) {
       camera,
     )
     camera.updateMatrixWorld()
-    // A companion can step directly between the chase camera and the hero
-    // during an orbit. Hide only that local costume until it clears the shot.
+    // Keep both the leader and selected opponent readable when a companion
+    // crosses the sightline. Other players remain visible throughout.
     if (closeView()) {
       crown.copy(player.root.position)
       crown.y += 1.22
       crown.applyMatrix4(camera.matrixWorldInverse)
+      const foe = actors.get(target)
+      if (foe) {
+        opponent.copy(foe.root.position)
+        opponent.y += heightOf(foe) * 0.46
+        opponent.applyMatrix4(camera.matrixWorldInverse)
+      }
       for (const a of field) {
         if (a === player || !a.root.visible) continue
         companion.copy(a.root.position)
         companion.y += 1.14
         companion.applyMatrix4(camera.matrixWorldInverse)
-        if (blocksLeader(crown, companion)) a.root.visible = a.shade.visible = false
+        if (blocksSightline(crown, companion) || (foe && blocksSightline(opponent, companion))) {
+          a.root.visible = a.shade.visible = false
+        }
       }
     }
     shake = damp(shake, 0, 12, dt)
@@ -789,6 +798,7 @@ export function stage(canvas, labels, onPoint) {
         x > canvas.clientWidth - 42 ||
         preview ||
         a === player ||
+        (closeView() && camera.aspect < 0.8 && a.data.kind && a.data.id !== target) ||
         (a.data.partySlot != null && (!battle || a !== fighter)) ||
         a.dead ||
         out ||
