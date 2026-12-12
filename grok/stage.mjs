@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { technique, beatLength, timing } from './actors/combat.mjs'
 import { strikeEffects } from './actors/strikes.mjs'
+import { watchfireEffects } from './actors/watchfire.mjs'
 import { contact, sigil } from './ornaments.mjs'
 import { createActor } from './actors.mjs'
 import { loadFacePaint } from './actors/face-paint.mjs'
@@ -67,6 +68,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
     ceremony = encounterEffects(scene, canvas),
     actors = new Map(),
     fx = strikeEffects(scene),
+    watchfire = watchfireEffects(scene),
     impacts = new Map(),
     replay = []
   let encounterReady = 0
@@ -276,11 +278,13 @@ export function stage(canvas, labels, onPoint, onBeat) {
         target: battle.target,
         slot: next.a.data.partySlot ?? 0,
         action: next.counter ? 'counter' : next.action,
+        signal: next.signal,
       },
     )
   }
   function resetShot() {
     showBeat(null)
+    watchfire.clear()
     if (camera.zoom !== 1) {
       camera.zoom = 1
       camera.updateProjectionMatrix()
@@ -571,6 +575,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
             a: member ? a : b,
             style,
             action: e.action,
+            signal: member && e.action === 'guard' ? e.signal : undefined,
             counter: !member,
             linked,
             // The pose and flight already consume dt on this first frame.
@@ -593,7 +598,11 @@ export function stage(canvas, labels, onPoint, onBeat) {
           fx.start(a, b, style, e.amount)
         }
       }
-      if (!reduced) a.play(e.action === 'attune' ? 'level' : e.action)
+      if (!reduced) {
+        a.play(e.action === 'attune' ? 'level' : e.action)
+        if (e.action === 'guard' && e.actor === hero && (member || watchingHistory))
+          watchfire.start(a, e.signal)
+      }
     }
   }
   const center = V()
@@ -619,6 +628,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
     const reduced = motion.matches
     if (reduced) {
       acting = null
+      watchfire.clear()
       fx.finishStatic(valid, (b, amount) =>
         showDamage(b.root.position.clone().add(V(0, 1.2, 0)), amount, true),
       )
@@ -872,6 +882,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
       dt,
       valid,
       (b, pos, color, amount) => {
+        watchfire.contact(b)
         b.play('hit')
         sampleActor(b, 0)
         light.color.setHex(color)
@@ -883,6 +894,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
       },
       camera,
     )
+    watchfire.update(dt, valid)
     for (const [tag, point] of impacts) placeDamage(tag, point)
     const placed = []
     land.beginView(player.root.position, actors.get(target)?.root.position)

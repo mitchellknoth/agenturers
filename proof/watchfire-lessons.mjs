@@ -2,7 +2,7 @@
 // No database edits. Four independent clients start at level one on the closed reader.
 import { pilots } from '../grok/pilots.mjs'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -75,6 +75,31 @@ async function play(i, action, extra = {}) {
 const walk = (i, x, z) => play(i, 'move', { x, z })
 const wait = (i, baseline) => call(i, 'await_party_turn', { ...auth[i], ...baseline, waitMs: 50 })
 const training = []
+// Optional packaged-client capture. The viewer only gets a public ID. Its
+// paused playback clock is independent of the Worker's Mark deadline.
+const record = process.env.WATCHFIRE_VIEW
+let viewer, done
+async function observe() {
+  viewer = spawn(
+    'uv',
+    ['run', '--with', 'playwright', 'python', '-u', 'proof/watchfire-viewer.py'],
+    {
+      env: {
+        ...process.env,
+        WORLD_URL: 'http://127.0.0.1:' + worker.port,
+        WATCHFIRE_CAPTAIN: captain(),
+      },
+      stdio: ['pipe', 'pipe', 'inherit'],
+    },
+  )
+  const started = new Promise((resolve) => viewer.stdout.once('data', resolve))
+  done = new Promise((resolve, reject) => {
+    viewer.once('exit', resolve)
+    viewer.once('error', reject)
+  })
+  viewer.stdout.pipe(process.stdout)
+  assert.ok((await Promise.race([started, done]))?.toString().includes('READY'))
+}
 const foe = (s) => s.enemies.find((e) => e.id === s.battle.target)
 try {
   const tar = join(dir, 'base.tar')
@@ -162,11 +187,12 @@ try {
     if (hp === maxHp) break
     await play(0, 'rest')
   }
+  if (record) await boot(current)
   const baseline = { captain: captain(), startRev: (await look(0)).self.rev, startKills: 1 }
   const signals = []
   let prior
-  // The compatibility build can still accept a real guest's signal. Resume
-  // the same four clients after the upgrade and spend the existing Mark.
+  // The default run exercises a live upgrade mid-battle. Browser runs stay
+  // on the candidate throughout this hunt to keep the same loopback URL.
   for (let step = 0; step < 24; step++) {
     const visible = await watch()
     if (visible.self.kills === 2) break
@@ -197,7 +223,16 @@ try {
       } else Object.assign(args, { action: 'strike', target: enemy.id })
     }
     const tool = i ? 'companion_turn' : 'act_in_world'
+    if (record && s.battle?.turn === 3) await observe()
     const result = await call(i, tool, args)
+    if (record && s.battle?.turn === 6) {
+      viewer.stdin.end('STEP\n')
+      assert.equal(await done, 0)
+      // Recording hundreds of frames can straddle the eight-second Mark.
+      // Resume from an unambiguous post-expiry inspection.
+      const remaining = foe(await watch()).markedMs
+      if (remaining) await delay(remaining + 25)
+    }
     assert.equal(result.self.rev, s.self.rev + 1)
     if (args.signal) {
       const replay = (await watch()).replay.at(-1)
@@ -207,7 +242,7 @@ try {
       else assert.equal(result.battle.setup, 'cover')
       if (!prior) {
         prior = { i, tool, args }
-        await boot(current)
+        if (!record) await boot(current)
         const retry = await call(i, tool, args)
         assert.equal(retry.self.rev, result.self.rev)
         assert.ok(foe(retry).markedMs > 0)
@@ -237,6 +272,7 @@ try {
     JSON.stringify({ direct: '4 × Ivory Castellan', shared: 'Mire Lantern', signals, totals }),
   )
 } finally {
+  if (viewer && viewer.exitCode === null) viewer.kill()
   await stop()
   await rm(dir, { recursive: true, force: true })
 }
