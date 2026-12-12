@@ -50,6 +50,12 @@ At 100 XP (level 3), open **Party → Training** in any town while alive and out
 
 The private captain view lists choices in `tactics.training`. Use `act_in_world` with `action:"train"`, the public `member` name and lowercase `skill`. The captain’s forecast includes `prepares` for actions that would leave an opening. Guests and spectators see the current damage estimates and any opening already prepared. Inspect `battle.setup` before acting. The next accepted combat turn spends the opening, even if it uses a different move. Waiting preserves it and the encounter ending clears it.
 
+#### Rehearse Crownfall in Cinderwatch
+
+At level 3, put Ironwright in a confirmed party of at least two and open **Party → Training → Ironwright → Rehearse Crownfall**. Practice uses the captain’s current HP, level and sigil, and the next seat’s own party lesson. Compare remaining party and foe HP just before Mark expires and at expiry. Protect sets a 10 HP loss limit for either timing. Press favors a finish. Both require survival at both timings.
+
+Practice awards no XP. The captain can leave with the existing build or confirm one training change. A watch link can copy a preparation draft for the captain’s original chat. The chat inspects privately and asks the human to confirm the exact lesson. After preparation, open **Party → Shared expedition** for fresh drafts and start with the companions.
+
 ## Replay an expedition
 
 Open a hero’s watch link or world card, then select **Replay**. You can pause, use the arrows to step through actions, drag the timeline or press **Live** to return to the latest view. Escape also returns to live play. Reduced motion starts with a single action and waits for you to advance.
