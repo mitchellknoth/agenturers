@@ -3,6 +3,7 @@ import { regentId, hallAction, inHall, hallView, bellTurn, forfeitBell, settleBe
 import { lodgeSurvey } from './survey.mjs'
 import { PartyWaits } from './world-waits.mjs'
 import { z } from 'zod'
+import { readSigilRecord, rememberSigil } from './sigil-record.mjs'
 import { actionBrief } from './brief.mjs'
 import {
   firstContact,
@@ -378,6 +379,7 @@ export class WorldRoom {
       CREATE TABLE IF NOT EXISTS trophies(player TEXT, enemy TEXT, PRIMARY KEY(player,enemy));
       CREATE TABLE IF NOT EXISTS hits(enemy TEXT,player TEXT,time INTEGER,PRIMARY KEY(enemy,player));
       CREATE TABLE IF NOT EXISTS companion_credit(enemy TEXT,life INTEGER,captain TEXT,guest TEXT,time INTEGER,PRIMARY KEY(enemy,life,captain,guest));
+      CREATE TABLE IF NOT EXISTS sigil_record(player TEXT PRIMARY KEY,rev INTEGER NOT NULL,choice TEXT,moments TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS hero_replay(player TEXT NOT NULL,rev INTEGER NOT NULL,entry TEXT NOT NULL,PRIMARY KEY(player,rev));
       CREATE TABLE IF NOT EXISTS rune_memory(player TEXT PRIMARY KEY,partyFact TEXT,personalFact TEXT);
       CREATE TABLE IF NOT EXISTS receipts(player TEXT,rev INTEGER,body TEXT,PRIMARY KEY(player,rev));
@@ -543,7 +545,7 @@ export class WorldRoom {
           return { ...this.snapshot(player, now, { owner: true }), token }
         }
         if (op === 'watch') {
-          const snapshot = this.snapshot(body.id, now)
+          const snapshot = this.snapshot(body.id, now, { sigilHistory: true })
           if (body.replay)
             snapshot.replay = this.rows(
               'SELECT entry FROM hero_replay WHERE player=? ORDER BY rev',
@@ -629,7 +631,7 @@ export class WorldRoom {
     )
     return { battle: { target, turn: 1, slot } }
   }
-  snapshot(id, now, { briefAction = null, owner = false, inspect = false } = {}) {
+  snapshot(id, now, { briefAction = null, owner = false, inspect = false, sigilHistory = inspect } = {}) {
     const hero = this.first('SELECT ' + fields + ',guard,ready FROM players WHERE id=?', id)
     if (!hero) throw new WorldError(404, 'Unknown hero.')
     const { guard, ready, ...self } = hero
@@ -814,7 +816,8 @@ export class WorldRoom {
         else if (companion) event.companion = companion
         return event
       })
-    return { self, players, enemies, events, actions: available, tactics, hunts: regions, ...partyView }
+    const sigilRecord = sigilHistory && readSigilRecord(this, self)
+    return { ...(sigilRecord && { sigilRecord }), self, players, enemies, events, actions: available, tactics, hunts: regions, ...partyView }
   }
   event(actor, target, action, amount, x, z, companion = null) {
     this.sql.exec(
@@ -977,11 +980,14 @@ export class WorldRoom {
       now,
       p.id
     )
+    const { enemyLife, ...detail } = combat ?? {}
+    const entry = { action: a.action, before, after: replayState(after), ...detail }
+    rememberSigil(this, p.id, entry, enemyLife)
     if (!hallAction(a.action)) this.sql.exec(
       'INSERT INTO hero_replay(player,rev,entry) VALUES(?,?,?)',
       p.id,
       after.rev,
-      JSON.stringify({ action: a.action, before, after: replayState(after), ...combat })
+      JSON.stringify(entry)
     )
     this.sql.exec('DELETE FROM hero_replay WHERE player=? AND rev<=?', p.id, after.rev - 24)
     this.sql.exec('INSERT INTO receipts VALUES(?,?,?)', p.id, a.rev, key)
@@ -1084,7 +1090,7 @@ export class WorldRoom {
       )
     }
     const prepared = next.prepares?.[a.action]
-    const record = { foe, damage: hit, counter: 0, ...(prepared && { setup: prepared }) }
+    const record = { enemyLife: row.life, foe, damage: hit, counter: 0, ...(prepared && { setup: prepared }) }
     if (mark && (skill === 'dawn' || skill === 'dusk')) {
       const without = forecast(p, e, row.phase, activeRole, setup)
       const amount = skill === 'dawn' ? hit - without.markDamage
@@ -1125,7 +1131,7 @@ export class WorldRoom {
       p.hp -= damage
       if (!p.hp) forfeitBell(this.sql, p.id, e.id === regentId)
       this.event(e.id, p.id, 'strike', damage, p.x, p.z, companion)
-      if (defensive) return { ...(answered && { shield: 'answered' }), response: { foe, damage }, ...(record.applied && { applied: record.applied }), ...(prepared && { setup: prepared }), ...(a.action === 'rest' && { heal }) }
+      if (defensive) return { enemyLife: row.life, ...(answered && { shield: 'answered' }), response: { foe, damage }, ...(record.applied && { applied: record.applied }), ...(prepared && { setup: prepared }), ...(a.action === 'rest' && { heal }) }
       record.counter = damage
       return record
     }

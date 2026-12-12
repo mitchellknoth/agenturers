@@ -2648,3 +2648,140 @@ test('a whole counter cycle at the same caller revision invalidates a Vanguard S
   const accepted = await a.act('strike',{rev:before.self.rev,target,guardCall:'ask',shieldQuote:fresh})
   assert.equal(accepted.self.hp,before.self.hp-fresh.cost)
 })
+
+test('sigil moments use the committed captain ledger across delegation, retries, flee and respawn', async t => {
+  const {db,invoke,reopen} = clockWorld(t)
+  const join = async (name,role,party) => (await invoke('join',{name,role,party})).json()
+  const cap = await join('Private alias','warden',['Aegis'])
+  const guest = await join('Aegis','warden',[])
+  const watch = async h => (await invoke('watch',{id:h.self.id,replay:true})).json()
+  const look = async h => (await invoke('look',{},h.token,h.self.id)).json()
+  const send = async (who,op,body,status=200) => {
+    t.mock.timers.tick(301)
+    const r = await invoke(op,body,who.token,who.self.id)
+    const data = await r.json()
+    assert.equal(r.status,status,data.error)
+    return data
+  }
+  const act = (action,params,rev) => send(cap,'act',{action,rev,...params})
+  assert.equal((await watch(cap)).sigilRecord,undefined)
+  db.exec('UPDATE players SET level=4,xp=150')
+  await send(guest,'act',{action:'attune',sigil:'ember',rev:0})
+  await act('attune',{sigil:'stone'},0)
+  await act('assign',{member:'Aegis',controller:guest.self.id},1)
+  const target = 'e-0'
+  await act('engage',{target,opener:'Aegis'},2)
+  const cmd = {action:'mark',target,rev:3,captain:cap.self.id}
+  await send(guest,'companion',cmd)
+  await send(guest,'companion',cmd)
+  reopen()
+  const record = (await watch(cap)).sigilRecord
+  assert.deepEqual(record.choice,{sigil:'stone',level:4,rev:1})
+  assert.deepEqual(record.moments,[{rev:4,seat:'Aegis',foe:'wraith 1',sigil:'stone',action:'mark',hp:89,counter:1}])
+  assert.deepEqual((await look(cap)).sigilRecord,record)
+  assert.deepEqual((await look(guest)).sigilRecord.moments,[])
+  await act('flee',{},4)
+  await act('engage',{target},5)
+  await act('guard',{},6)
+  assert.deepEqual((await watch(cap)).sigilRecord,record)
+  // Another captain finishes the shared foe. Passive XP cannot invent a moment.
+  const ally = await join('Finisher','warden',[])
+  db.prepare('UPDATE enemies SET hp=1 WHERE id=?').run(target)
+  await send(ally,'act',{action:'engage',target,rev:0})
+  await send(ally,'act',{action:'strike',target,rev:1})
+  assert.deepEqual((await watch(cap)).sigilRecord,record)
+  t.mock.timers.tick(20001)
+  await act('engage',{target},7)
+  await act('guard',{},8)
+  assert.equal((await watch(cap)).sigilRecord.moments[1].seat,'Leader')
+  assert.equal((await watch(cap)).sigilRecord.moments.length,2)
+  const publicData = await watch(cap)
+  assert.ok(publicData.replay.every(entry=>!('enemyLife' in entry)))
+  assert.ok(publicData.players.every(player=>!('sigilRecord' in player)))
+})
+
+test('bounded sigil history survives replay eviction and separates Ember finishes, Bloom healing and death', async t => {
+  const {db,invoke} = clockWorld(t)
+  const cap = await (await invoke('join',{name:'Private',role:'warden',party:[]})).json()
+  const watch = async () => (await invoke('watch',{id:cap.self.id,replay:true})).json()
+  let rev = 0
+  async function act(action,params={}) {
+    t.mock.timers.tick(3100)
+    const r = await invoke('act',{action,rev,...params},cap.token,cap.self.id)
+    assert.equal(r.status,200,await r.clone().text())
+    rev++
+    return r.json()
+  }
+  const hp = n => db.prepare('UPDATE players SET hp=? WHERE id=?').run(n,cap.self.id)
+  db.exec('UPDATE players SET level=2,xp=50')
+  await act('attune',{sigil:'ember'})
+  for (let i=0;i<26;i++) await act('rest')
+  assert.deepEqual((await watch()).sigilRecord.choice,{sigil:'ember',level:2,rev:1})
+  assert.ok((await watch()).replay.every(e=>e.action!=='attune'))
+  await act('engage',{target:'e-0'})
+  db.exec("UPDATE enemies SET hp=2 WHERE id='e-0'")
+  await act('strike',{target:'e-0'})
+  const finish = (await watch()).sigilRecord.moments[0]
+  assert.deepEqual([finish.damage,finish.finished,finish.foe],[2,true,'wraith 1'])
+  await act('attune',{sigil:'bloom'})
+  hp(20)
+  await act('rest')
+  await act('rest')
+  assert.equal((await watch()).sigilRecord.moments.length,2)
+  const field = (await watch()).sigilRecord.moments[1]
+  assert.deepEqual([field.foe,field.heal,field.hp],[null,22,42])
+  hp(80)
+  await act('rest')
+  hp(0)
+  await act('rest')
+  assert.deepEqual((await watch()).sigilRecord.moments[1],field)
+  db.exec("UPDATE players SET x=15,z=-14,hp=40")
+  await act('engage',{target:'e-1'})
+  await act('rest')
+  const bloom = (await watch()).sigilRecord.moments.at(-1)
+  assert.equal(bloom.heal,22)
+  assert.ok(bloom.hp<62)
+  await act('flee')
+  hp(90)
+  await act('attune',{sigil:'stone'})
+  await act('engage',{target:'e-0'})
+  hp(1)
+  await act('guard')
+  const rows = (await watch()).sigilRecord.moments
+  assert.deepEqual(rows.map(m=>m.sigil),['bloom','bloom','stone'])
+  assert.deepEqual([rows.at(-1).hp,rows.at(-1).counter],[0,1])
+})
+
+test('identical captain-led turns on a linked seat expose identical sigil facts across private rune lessons', async t => {
+  const {db,invoke} = clockWorld(t)
+  const guest = await (await invoke('join',{name:'Runekeeper',role:'seer',party:[]})).json()
+  const results = []
+  for (const skill of ['dawn','dusk']) {
+    const cap = await (await invoke('join',{name:'Unlisted captain '+skill,role:'warden',party:['Runekeeper']})).json()
+    db.prepare('UPDATE players SET level=5,xp=200 WHERE id=?').run(cap.self.id)
+    let rev = 0
+    async function act(action,params) {
+      t.mock.timers.tick(301)
+      const r = await invoke('act',{action,rev,...params},cap.token,cap.self.id)
+      assert.equal(r.status,200,await r.clone().text())
+      rev++
+    }
+    await act('attune',{sigil:'ember'})
+    await act('assign',{member:'Runekeeper',controller:guest.self.id})
+    await act('train',{member:'Runekeeper',skill})
+    t.mock.timers.tick(20001)
+    await act('engage',{target:'e-0',opener:'Runekeeper'})
+    // Identical Strike for either lesson, using captain fallback on a linked seat.
+    db.exec("UPDATE enemies SET hp=10,until=0,marked=0 WHERE id='e-0'")
+    await act('strike',{target:'e-0'})
+    const old = (await (await invoke('watch',{id:cap.self.id})).json()).sigilRecord
+    await act('party',{party:[]})
+    const owner = await (await invoke('look',{},cap.token,cap.self.id)).json()
+    assert.deepEqual(owner.sigilRecord,old)
+    results.push(old)
+  }
+  assert.deepEqual(results[0],results[1])
+  assert.deepEqual(results[0].moments,[{rev:5,seat:'Runekeeper',foe:'wraith 1',sigil:'ember',
+    action:'strike',hp:90,damage:10,finished:true}])
+  assert.equal((await (await invoke('look',{},guest.token,guest.self.id)).json()).sigilRecord,undefined)
+})
