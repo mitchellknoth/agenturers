@@ -121,7 +121,10 @@ function sculpt({ breadth, mandible, extension, bridge, spacing, span, tilt, top
         (top + bottom) * 0.5 + (0.054 - y) / span + tilt * (cheek / 0.077 - 1),
         eye,
       )
-      uv.push(u, v)
+      // Register the painted nose mark on the model's tip. Keep the
+      // eyelids, lips and cheek pigment outside this small adjustment.
+      const tip = 0.048 * gaussian(cheek, y, 0, -0.019, 0.022, 0.021)
+      uv.push(u, v + tip)
       if (j === rows) continue
       const k = j * columns + i,
         b = j * columns + ((i + 1) % columns)
