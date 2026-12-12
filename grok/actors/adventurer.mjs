@@ -335,9 +335,11 @@ export function buildAdventurer(kind, design, alias, palette, equip) {
   const model = new T.Group(),
     body = joint(model, 'body')
   const chest = joint(body, 'chest', 0, 0.99, 0)
-  const head = joint(chest, 'head', 0, slim ? 0.691 : 0.719, 0.023)
+  const head = joint(chest, 'head', 0, slim ? 0.681 : 0.714, 0.025)
   const mantle = joint(chest, 'mantle', 0, 0.509, -0.105)
-  head.scale.setScalar(slim ? 0.533 : 0.54)
+  // Broaden the face together with its hairline and ears. Keep the
+  // vertical scale independent so the jaw can turn above the collar.
+  head.scale.set(slim ? 0.566 : 0.572, slim ? 0.544 : 0.546, 0.55)
   const [base, , gold, cloth, glow] = palette
   const ink = new T.Color(base).lerp(new T.Color(0x110f1f), 0.52).getHex()
   const accent =

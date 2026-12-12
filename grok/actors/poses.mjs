@@ -74,6 +74,14 @@ export function rosterPose(bone, alias, angle, age, seat) {
   // Counterbalance the raised elbow before solving either boot.
   if (gathered && (alias === 'thorn' || (alias === 'pathfinder' && seat === 0)))
     body.position.x -= alias === 'thorn' ? 0.016 : 0.029
+  // Balance the heavier sleeves across the four-person line. Apply the
+  // shift before solving the legs so neither foot follows the shoulder.
+  if (gathered) {
+    if (alias === 'watchtower' && seat === 1) body.position.x -= 0.019
+    if (alias === 'ironwright' && seat === 1) body.position.x -= 0.014
+    if (alias === 'astrolabe') body.position.x += 0.015
+    if (alias === 'augur' && seat === 2) body.position.x += 0.014
+  }
   for (const s of [-1, 1]) {
     const loaded = s === support
     plant(bone, s, s * (loaded ? 0.023 : broad ? 0.087 : 0.043),
@@ -154,7 +162,12 @@ export function rosterPose(bone, alias, angle, age, seat) {
     const clearance = alias === 'herald' ? 0.25 : 0.22
     bone.arm1.rotation.set(0.16, -0.11, gathered ? clearance : 0.24)
     if (alias === 'watchtower') {
-      // The front view used to see four fingertip ends in a row.
+      // Ease the folded sleeve toward the chest for the scout's elbow,
+      // but keep the opposite wrist clear of the coat in profile.
+      if (gathered) {
+        bone.arm1.rotation.z = 0.209
+        bone['arm-1'].rotation.z = -0.147
+      }
       bone['hand-1'].rotation.set(-0.94, 0.51, 0.68)
     }
   } else if (alias === 'goldveil' && gathered) {

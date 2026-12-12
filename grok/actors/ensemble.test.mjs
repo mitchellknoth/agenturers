@@ -70,7 +70,9 @@ test('each four-person lineup leaves a break between sleeves in the front photo'
         if (a.name === b.name) continue
         let gap = Infinity
         for (let y = 0; y < height; y++) gap = Math.min(gap, b.left[y] - a.right[y])
-        assert.ok(gap > 0 && Number.isFinite(gap), a.name + ' / ' + b.name + ' sleeve gap ' + gap)
+        // Leave a full CSS pixel even on the narrowest portrait. A positive
+        // fraction can disappear once both sleeves are antialiased.
+        assert.ok(gap >= 1 && Number.isFinite(gap), a.name + ' / ' + b.name + ' sleeve gap ' + gap)
       }
   }
 })

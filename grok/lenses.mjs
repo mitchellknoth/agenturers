@@ -107,17 +107,18 @@ export function openingPortrait(count, width, height) {
 export function partyPortrait(count, width, height, turn = 0) {
   const aspect = width / height
   const upright = aspect < 0.88
-  const space = count === 4 ? 0.728 : upright ? 0.56 : 0.64
+  const space = count === 4 ? 0.717 : upright ? 0.56 : 0.64
   const seats = count === 4 ? [1, 0, 2, 3] : count === 3 ? [1, 0, 2] : count === 2 ? [0, 1] : [0]
+  const depths = count === 4 ? [0.1, -0.12, -0.23, 0.02] : [0.1, -0.16, -0.27]
   const offsets = seats.map((place, i) => {
     const x = (place - (count - 1) * 0.5) * space
-    const z = i === 0 ? 0.1 : i === 2 ? -0.27 : i === 1 ? -0.16 : -0.008
+    const z = depths[i]
     const yaw = i === 0 ? (count === 1 ? 0 : 0.07) : i === 3 ? -0.39 : -Math.sign(x) * 0.22
     return { x, z, yaw }
   })
   // The four-seat view needs its widest frame at the hair silhouette
   // around 60–75 degrees. Avoid jumping to full width on the first turn.
-  const front = count === 4 ? 0.974 : count === 2 ? 1.14 : 1.11
+  const front = count === 4 ? 0.95 : count === 2 ? 1.14 : 1.11
   const profile = count === 4 ? 1.43 : 1.35
   const turnWeight = Math.min(
     1,
@@ -125,7 +126,7 @@ export function partyPortrait(count, width, height, turn = 0) {
   )
   const margin = front + (profile - front) * turnWeight
   const actorWidth = (count - 1) * space + margin
-  const top = Math.min(0.2, Math.max(0.11, 78 / height))
+  const top = Math.min(0.2, Math.max(count === 4 ? 0.1 : 0.11, 78 / height))
   const view = Math.max(1.49, actorWidth / aspect)
   const center = Math.max(0.99, 2.08 - view * (0.5 - top))
   const distance = 6.8

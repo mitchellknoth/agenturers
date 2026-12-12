@@ -24,9 +24,9 @@ const silks = {
 // Cross sections through the shoulder, upper arm and elbow in arm space.
 const contours = [
   // Height, across-arm and front-to-back radii.
-  [0.054, 0.003, 0.004],
-  [0.05, 0.025, 0.024],
-  [0.04, 0.041, 0.039],
+  [0.049, 0.003, 0.004],
+  [0.046, 0.025, 0.024],
+  [0.037, 0.041, 0.039],
   [0.022, 0.053, 0.049],
   [-0.004, 0.056, 0.054],
   [-0.035, 0.055, 0.054],

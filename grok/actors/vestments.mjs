@@ -91,7 +91,7 @@ export function tailor(w, chest, mantle, style) {
       const a = tau * (u - 0.5)
       if (j < 0) {
         const [y, width, depth, center] =
-          j === -2 ? [0.704, 0.055, 0.064, 0.013] : [0.615, 0.044, 0.048, 0.004]
+          j === -2 ? [0.704, 0.055, 0.064, 0.013] : [0.609, 0.0395, 0.046, 0.006]
         return [width * Math.sin(a), y, center + depth * Math.cos(a), 0.5, 0, 0, 1]
       }
       return fit(rings[j], a, j / rows)
