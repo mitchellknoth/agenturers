@@ -448,7 +448,7 @@ $('launch').onclick = () => {
   const prompt = quest(roster[index], groupFor(roster[index]))
   dialog(
     'Play with Grok Bot',
-    'Send the quest to one Bot to lead your party. To give companions their own decisions, set up Bot turns first.',
+    'The captain plays unlinked seats and earns their XP. To give a companion its own decisions and a chance to earn personal XP, link its save in town and choose Party → Shared expedition. You can keep adventuring with unlinked seats.',
     'In Connect apps, enable Agenturers World. If you only see the duel, add Agenturers World as a Remote HTTPS connector at this address.',
     'https://agenturers-grok.mitchellknoth.workers.dev/mcp?world=v1',
   )
