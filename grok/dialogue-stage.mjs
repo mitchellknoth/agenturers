@@ -106,6 +106,9 @@ export function dialogueShot(line, other, side) {
         linger(listening.acting, wait)
       }
       return {
+        seconds: reduced ? 0 : elapsed,
+        two: Boolean(two),
+        replyAt: line.response === 'glow' ? line.change : undefined,
         center,
         close: line.close ? side : 0,
         distance,
@@ -152,6 +155,18 @@ function answer(pose, line, t, side, elapsed) {
     pose.smile = 0.04 + 0.09 * t + 0.81 * smile
     pose.brow = (0.61 - 0.36 * smile) * t
     pose.blink = Math.max(pose.blink, blink(delay - 0.56))
+  } else if (response === 'glow') {
+    // Follow the answering light across the ford before the cheeks lift.
+    const look = Math.min(1, Math.max(0, (elapsed - line.change + 0.17) / 0.24))
+    const turn = Math.min(1, Math.max(0, (elapsed - line.change - 0.05) / 0.47))
+    const smile = turn * turn * (3 - 2 * turn)
+    pose.lower = 0.52 * (1 - look) * t
+    pose.gaze += side * (0.04 * t - 0.052 * look)
+    pose.turn += side * 0.135 * t * (1 - smile)
+    pose.brow = 0.72 * t - 0.31 * smile
+    pose.smile = 0.05 + 0.84 * smile
+    pose.wide = 0.45 * t - 0.86 * smile
+    pose.nod += 0.055 * t - 0.113 * smile
   } else if (response === 'caught') {
     // Give the scout an answer with an averted look and a half smile.
     pose.gaze += side * 0.101 * t

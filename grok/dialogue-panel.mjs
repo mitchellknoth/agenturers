@@ -1,5 +1,5 @@
 import { atBridge } from './dialogue.mjs'
-import { townStory } from './town-stories.mjs'
+import { storyAtRest, stillAtStory } from './trail-stories.mjs'
 import './dialogue.css'
 
 // Use the names on the currently rendered stage. A local label, prompt
@@ -112,7 +112,7 @@ export function storyPanel(world, shieldRoadTransition) {
       begin(event)
     },
     enter(s, event) {
-      const play = townStory(s)
+      const play = storyAtRest(s)
       if (!world || !story.hidden || !play) return
       visit = { play, captain: s.self.id, rev: s.self.rev }
       lines = play.lines
@@ -121,11 +121,11 @@ export function storyPanel(world, shieldRoadTransition) {
       begin(event)
     },
     observe(s) {
-      // A live watch can leave the town between two lines. Never
+      // A live watch can leave the scene between two lines. Never
       // hold an encounter or a new formation behind the captions.
       if (
         visit &&
-        (townStory(s) !== visit.play || s.self.id !== visit.captain || s.self.rev !== visit.rev)
+        (!stillAtStory(s, visit.play) || s.self.id !== visit.captain || s.self.rev !== visit.rev)
       )
         close()
     },
