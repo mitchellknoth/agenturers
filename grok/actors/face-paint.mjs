@@ -1,5 +1,6 @@
 import { bakeContact } from './contact-print.mjs'
 import * as T from 'three'
+import { eyeUniforms, eyeShader } from './eyes.mjs'
 import { portraitLighting } from './face-light.mjs'
 import { pilots } from '../pilots.mjs'
 
@@ -12,16 +13,6 @@ const hasPaint = { value: false }
 const paper = [
   0xf5aa8f, 0xbb6f51, 0xf8a682, 0xdd8f75, 0xf8af96, 0xe18c67, 0xb16a4f, 0xdb8363, 0xbf7253,
   0xf4a385, 0xfcab88, 0xf6a993, 0xe6906e,
-]
-// Centers of the two white reflections in each face cell, in texture order.
-// The off-center pairs preserve the gaze of Thorn and Astrolabe.
-// prettier-ignore
-const glints = [
-  [.248, .356, .760, .354], [.247, .352, .767, .351], [.257, .362, .756, .359],
-  [.256, .370, .762, .369], [.249, .353, .757, .352], [.243, .335, .768, .335],
-  [.249, .336, .773, .335], [.276, .375, .801, .368], [.217, .351, .755, .363],
-  [.256, .370, .759, .370], [.257, .359, .753, .362], [.254, .377, .759, .378],
-  [.246, .349, .762, .348],
 ]
 
 export function loadFacePaint(url, ready) {
@@ -58,6 +49,8 @@ const vertexShader = /* glsl */ `
   varying vec3 n;
   varying vec2 paint;
   varying vec3 keyLocal;
+  varying vec3 reaction;
+  varying float focusAngle;
   varying vec3 sceneTint;
   ${portraitLighting}
   #include <fog_pars_vertex>
@@ -65,6 +58,12 @@ const vertexShader = /* glsl */ `
   void main() {
     vec3 key;
     portraitLight(key,sceneTint);
+    #ifdef USE_MORPHTARGETS
+      reaction=vec3(morphTargetInfluences[0],morphTargetInfluences[1],morphTargetInfluences[2]);
+    #else
+      reaction=vec3(0.);
+    #endif
+    focusAngle=dot(normalize(cameraPosition-modelMatrix[3].xyz),normalize(modelMatrix[0].xyz));
     keyLocal=vec3(dot(normalize(modelMatrix[0].xyz),key),dot(normalize(modelMatrix[1].xyz),key),
       dot(normalize(modelMatrix[2].xyz),key));
     #include <beginnormal_vertex>
@@ -86,7 +85,6 @@ const fragmentShader = /* glsl */ `
   uniform sampler2D fringe;
   uniform vec2 cell;
   uniform vec2 lash;
-  uniform vec4 glints;
   uniform vec3 skin;
   uniform vec3 ground;
   uniform float openLid;
@@ -95,88 +93,55 @@ const fragmentShader = /* glsl */ `
   varying vec3 n;
   varying vec2 paint;
   varying vec3 keyLocal;
+  varying vec3 reaction;
+  varying float focusAngle;
   varying vec3 sceneTint;
   #include <common>
   #include <fog_pars_fragment>
+  ${eyeShader}
   void main() {
     vec2 uv = paint;
     float x = abs(uv.x - .5);
     // Fade into the complexion around the temples, chin and back. Clamp
     // *before* addressing the atlas to avoid sampling the neighbouring face.
-    float eyelash = 1.-smoothstep(.09,.194,abs(uv.y-.35));
-    float fade = (1.-smoothstep(.205 + .211*eyelash,.49,x))
-      * smoothstep(.05,.151,uv.y) * (1.-smoothstep(.842,.975,uv.y))
-      * smoothstep(.041,.104,local.z);
-    // The stipple softener belongs to the blush below each painted lower
-    // lid. The taller eyes extend into the cheek's head-space falloff.
-    float cheekPaint = smoothstep(.05,.10,abs(local.x)) *
-      (1.-smoothstep(.018,.055,abs(local.y-.009))) *
-      smoothstep(lash.y+.019,lash.y+.083,uv.y);
-    vec2 pixel = fwidth(paint);
-    // Keep the finer atlas level only while lashes and lips still span
-    // several pixels. Avoid amplifying high-frequency freckles in motion.
-    float detail = smoothstep(.005,.013,pixel.y) * (1.-smoothstep(.026,.055,pixel.y));
-    float linework = max(eyelash,1.-smoothstep(.047,.12,abs(uv.y-.81)));
-    float bias = 1.65*cheekPaint - .55*detail*linework;
-    vec3 ink = texture2D(atlas,(cell + clamp(uv,.025,.975)) * .25,bias).rgb;
-    // At party distance a dark pen stroke shares a texel with many bright
-    // skin samples. Restore its weight without dropping mipmap filtering.
-    float contour = smoothstep(.06,.15,x)*(1.-smoothstep(lash.y+.01,lash.y+.06,uv.y));
-    float mouth = (1.-smoothstep(.1,.17,x))*(1.-smoothstep(.032,.085,abs(uv.y-.813)));
-    float weightAtScale = smoothstep(.003,.021,pixel.y);
-    float coverage = 1.-smoothstep(.03,.98,max(ink.r/ground.r,ink.b*.93));
-    ink *= 1.-coverage*(.17+.55*weightAtScale)*max(contour,mouth);
-    ink *= mix(vec3(1.),skin/ground,smoothstep(.04,.23,ink.r));
-    vec3 albedo = mix(skin,ink,fade);
-    vec2 blush = vec2((abs(local.x)-.101)/.056,(local.y-.017)/.030);
-    albedo *= 1. - vec3(.0,.184,.119)*exp(-dot(blush,blush));
-    // Keep a small reflection on each pupil when the painting is filtered.
-    // Integrate over the pixel footprint and let the lid occlude it too.
-    vec2 center = uv.x < .5 ? glints.xy : glints.zw;
-    vec2 radius = vec2(.008,.010) + min(.38*pixel,vec2(.013));
-    vec2 point = (uv-center)/radius;
-    float scale = smoothstep(.003,.013,pixel.y) * (1.-smoothstep(.022,.057,max(pixel.x,pixel.y)));
-    float shine = smoothstep(.08,.38,openLid)*scale*exp(-dot(point,point));
-    if (hasPaint) albedo = mix(albedo,vec3(1.02,.99,.96),.70*shine*fade);
-    // Occlude the iris with an arched upper lid. Keep the brow, eye paint,
-    // freckles and cheek perfectly stationary through the full blink.
-    float close = 1.-smoothstep(.08,1.,openLid);
-    float d = (x-.265)/.197;
-    float socket = (1.-smoothstep(.81,1.048,abs(d))) * fade;
-    float lower = lash.y - .026*d*d - .013*d;
-    float upper = min(lower-.018,lash.x + .033*d*d - .038*d);
-    // A minimal face for untextured preview rigs or an image decode failure.
-    if (!hasPaint) {
-      float eye = smoothstep(upper-.012,upper,uv.y)*(1.-smoothstep(lower,lower+.007,uv.y));
-      float iris = 1.-smoothstep(.055,.064,length(uv-vec2(.5+sign(uv.x-.5)*.267,(lash.x+lash.y)*.5)));
-      albedo = mix(skin,mix(vec3(.91,.86,.80),vec3(.05,.031,.025),iris),eye*socket);
-      float line = (1.-smoothstep(.045,.154,x)) * (1.-smoothstep(.003,.011,abs(uv.y-.802+.5*x*x)));
-      albedo = mix(albedo,vec3(.18,.056,.047),line*fade);
+    float fade = (1.-smoothstep(.405,.496,x)) * smoothstep(.024,.105,local.z);
+    vec2 pixel=fwidth(uv);
+    vec3 albedo=skin*mix(vec3(1.018,1.115,1.229),vec3(1.055,1.235,1.443),.32+.68*flourish);
+    vec2 blush = vec2((abs(local.x)-.097)/.049,(local.y-.013)/.033);
+    float glow=exp(-dot(blush,blush))*fade;
+    albedo=mix(albedo,vec3(.95,.19,.19)*(.58+skin*.61),glow*(.082+.176*flourish));
+    // A soft wash along the cheekbone ties the painted details into the skin.
+    float warm=pen(local.y-.012,.008,.039)*fade*(1.-smoothstep(.13,.17,abs(local.x)));
+    albedo*=1.-vec3(.003,.068,.055)*warm*(.63+.37*flourish);
+    // Lift just the drawing from the atlas. Reject its paper tone to
+    // keep the skin gradient continuous around the new eye openings.
+    vec2 source=(cell+clamp(uv,.022,.978))*.25;
+    vec3 ink=texture2D(atlas,source,-.29).rgb;
+    vec3 wash=texture2D(atlas,source,2.25).rgb;
+    vec3 pigment=min(ink/max(ground,wash),vec3(1.));
+    float mask=smoothstep(.058,.17,uv.y)*(1.-smoothstep(.861,.959,uv.y));
+    // The inner tips of the straight brows sit below the outer arch.
+    float lift=.065*(1.-smoothstep(.062,.237,x));
+    float brow=1.-smoothstep(.234+lift,.275+lift,uv.y);
+    float cheeks=smoothstep(.445,.496,uv.y)*(1.-smoothstep(.609,.656,uv.y));
+    float mouth=smoothstep(.698,.758,uv.y)*(1.-smoothstep(.117,.166,x));
+    float scale=smoothstep(.004,.025,pixel.y);
+    vec3 color=mix(ink,albedo*pigment,smoothstep(.135,.38,ink.r/ground.r));
+    color*=1.-(.134+.54*scale)*(1.-smoothstep(.17,.88,ink.r/ground.r));
+    if(hasPaint){
+      albedo=mix(albedo,color,clamp(brow+mouth,0.,1.)*fade*mask);
+      // A little color along the lip edge survives even at Party distance.
+      float lip=pen(uv.y-.82,.014,.026)*pen(x,.102,.041)*fade;
+      albedo*=1.-vec3(.012,.109,.081)*lip;
+      float glimmer=smoothstep(1.31,1.72,ink.g/ground.g)*mouth;
+      albedo=mix(albedo,vec3(1.049,.797,.681),.59*glimmer*fade);
+      vec3 stipple=min(ink/max(wash,.005*ground),vec3(1.));
+      albedo*=mix(vec3(1.),stipple*stipple,cheeks*fade*(1.-smoothstep(.005,.022,pixel.y))*.78);
+    }else{
+      albedo=mix(albedo,vec3(.124,.038,.045),pen(uv.y-.812+.39*x*x,.005,.003+pixel.y*.51)*pen(x,.108,.025)*fade);
     }
-    // Paint over the old fringe before drawing the travelling lash. A
-    // broad soft socket keeps flecks of the open-eye ink off the skin.
-    float wing = smoothstep(.49,1.12,d);
-    float stroke = mix(upper,lower,close)-(.008+.016*close)*wing;
-    float gap = uv.y-stroke;
-    float feather = clamp(.58*fwidth(gap),.002,.013);
-    float closing = smoothstep(.068,.27,close);
-    float socketEdge = smoothstep(.052,.11,x)*(1.-smoothstep(.447,.488,x))*fade;
-    float crease = lash.x-.039+.075*max(0.,-d)*max(0.,-d);
-    float cover = smoothstep(crease-.033,crease-.005,uv.y)
-                  *(1.-smoothstep(-.002+.033*smoothstep(.67,1.,close),.01+.054*smoothstep(.67,1.,close),gap));
-    float fold = 1.-smoothstep(.008,.14,abs(uv.y-lash.x+.008));
-    float roundness = 1.-smoothstep(.35,1.2,abs(d));
-    vec3 lid = skin*mix(vec3(1.,.96,.925),vec3(.95,.81,.76),fold*(.3+.7*roundness));
-    albedo = mix(albedo,lid,closing*socketEdge*cover);
-    float taper = smoothstep(-1.02,-.28,d)*(1.-smoothstep(.61,1.06,d));
-    float width = (.008+.006*smoothstep(-.4,.6,d))*taper;
-    float sweep = (1.-smoothstep(width-feather,width+feather,abs(gap)))*smoothstep(0.,.24,taper);
-    // A pair of short outer lashes turns upward with the outside corner.
-    float tail = smoothstep(.44,.55,d)*(1.-smoothstep(.67,.97,d));
-    float flick = abs(gap+.128*(d-.49));
-    float accent = min(flick,abs(gap+.21*(d-.68)));
-    sweep = max(sweep,tail*(1.-smoothstep(.002,.007+feather,accent))*smoothstep(-.003,.01,-gap));
-    albedo = mix(albedo,vec3(.027,.011,.021),sweep*closing*fade);
+    if(fade>0. && x>.025 && uv.y>.108 && uv.y<.566)
+       albedo=eyePaint(albedo,uv,pixel,openLid,fade);
     // A broad directional cheek shadow, independent of the fine nose and
     // eyelid normals. Run it up under the bangs, then turn it below the jaw.
     vec3 light=keyLocal;
@@ -191,16 +156,13 @@ const fragmentShader = /* glsl */ `
                     * (1.-smoothstep(.071,.14,local.z));
     float transition = max(.063, fwidth(shade));
     float lit = mix(smoothstep(-.47,.26,shade),smoothstep(-.065-transition,-.065+transition,shade),.62);
-    vec3 band = mix(vec3(.79,.64,.69),vec3(1.105,1.064,1.053),lit*(1.-.78*underside));
+    vec3 band = mix(vec3(.817,.656,.748),vec3(1.112,1.073,1.06),lit*(1.-.78*underside));
     vec2 maskUV = (local.xy + vec2(.2,.1) + light.xy * vec2(.022,.031)) / .4;
-    float contact = texture2D(fringe,maskUV,1.08).r * smoothstep(.014,.11,local.z)
+    float contact = texture2D(fringe,maskUV,1.38).r * smoothstep(.014,.11,local.z)
       * smoothstep(.013,.085,local.y);
-    band *= mix(vec3(1.),vec3(.709,.553,.573),contact);
+    band *= mix(vec3(1.),vec3(.748,.574,.656),contact);
     band *= mix(vec3(1.),vec3(.84,.72,.73),smoothstep(.085,.19,local.y));
     float edge = max(dot(normalize(n),normalize(view)),0.);
-    // Cool shadow above the lashes, warm bounce along the lower cheek.
-    float lidShade = smoothstep(upper-.094,upper,uv.y)*(1.-smoothstep(upper,upper+.036,uv.y));
-    band *= 1. - vec3(.09,.22,.18) * lidShade * socket * (1.-.79*closing);
     vec3 outgoing = albedo * band;
     float contourTint = smoothstep(-.107,-.01,local.y)*(1.-smoothstep(.01,.068,local.y));
     outgoing *= 1. - vec3(.0,.092,.072) * contourTint * (1.-lit);
@@ -211,13 +173,20 @@ const fragmentShader = /* glsl */ `
     float base = -.021 + .35*flank;
     float tip = smoothstep(base-.004,base,local.y)*(1.-smoothstep(.005,.018,local.y+flank*.85));
     float nose = smoothstep(-.001,.005,flank)*(1.-smoothstep(.009,.022,flank));
-    outgoing *= 1.-vec3(.142,.315,.264)*nose*tip*fade*smoothstep(.06,.44,abs(light.x));
-    outgoing += vec3(.074,.034,.022) * (1.-smoothstep(.0,.36,edge)) * smoothstep(.02,.82,shade);
-    outgoing *= mix(vec3(.82,.73,.74),vec3(1.),smoothstep(.025,.36,edge));
+    outgoing *= 1.-vec3(.085,.175,.16)*nose*tip*fade*smoothstep(.06,.44,abs(light.x));
+    float noseStroke=pen(local.x-.0017,.00135,.0014+fwidth(local.x)*.57)
+      *smoothstep(-.022,-.019,local.y)*(1.-smoothstep(-.015,-.007,local.y));
+    outgoing=mix(outgoing,vec3(.15,.031,.025),noseStroke*fade*.95);
+    float peak=pen(local.x+.001,.0016,.0011+fwidth(local.x)*.48)*pen(local.y+.007,.0023,fwidth(local.y)+.002);
+    outgoing=mix(outgoing,vec3(1.,.904,.803),peak*fade*.43);
+    outgoing += vec3(.195,.116,.087) * (1.-smoothstep(.05,.38,edge)) * smoothstep(.02,.82,shade);
+    float bounce=(1.-smoothstep(.125,.39,edge))*(1.-lit);
+    outgoing+=vec3(.039,.027,.059)*bounce;
+    outgoing*=mix(vec3(.829,.759,.776),vec3(1.),smoothstep(.025,.31,edge));
     // A fine warm line separates the chin from the neck. For a curved
     // surface, the square of the facing cosine grows with screen distance.
-    float rim = 1.-smoothstep(.03,.98,edge/max(.001,2.08*fwidth(edge)));
-    outgoing *= 1. - vec3(.61,.774,.754)*rim*(1.-smoothstep(.015,.10,local.y));
+    float rim = 1.-smoothstep(.03,.98,edge/max(.001,2.74*fwidth(edge)));
+    outgoing *= 1. - vec3(.739,.838,.85)*rim*(1.-smoothstep(.015,.10,local.y));
     gl_FragColor = vec4(outgoing*sceneTint,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -234,11 +203,11 @@ export function faceMaterial(alias, skin, eyelids) {
     lights: true,
     uniforms: {
       ...T.UniformsUtils.merge([T.UniformsLib.fog, T.UniformsLib.lights]),
+      ...eyeUniforms(alias, eyelids),
       atlas: sheet,
       hasPaint,
       fringe: { value: null },
       cell: { value: new T.Vector2(i % 4, Math.floor(i / 4)) },
-      glints: { value: new T.Vector4(...glints[i]) },
       lash: { value: new T.Vector2(...eyelids) },
       skin: { value: new T.Color(skin) },
       ground: { value: new T.Color(paper[i]) },
