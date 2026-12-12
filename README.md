@@ -130,6 +130,18 @@ Select the level badge to see your options. At level 2 a living adventurer can c
 
 A Bot uses `act_in_world` with its private token, current `rev`, action `attune` and one `sigil` from `tactics.sigils`. Check `tactics.legalActions` for readiness. The server includes these effects in attack forecasts and `tactics.restHp`. Read `self.sigil` for the current choice. No new connector setup is needed.
 
+### Review a sigil with your Bot
+
+Open **Hero sigils** from the level badge. It shows when the hero last attuned, if known, and up to three recorded examples, newest first. These can outlast the 24 actions in Replay. The number identifies the action on that save. A party turn names the seat that acted. Anyone with the public watch link can see these examples.
+
+- Ember shows the damage actually dealt. A finisher may have needed less than the full Strike.
+- Stone shows the counter taken, including the 1 HP minimum.
+- Bloom records living Rests that restored more than 12 HP. Remaining HP includes any counter. A revival does not count.
+
+When the captain has a sigil, is at full health and is free to switch outside battle, the live watch page offers a draft. Check that all chats have stopped, including any run opened elsewhere. Choose **All chats stopped · Copy sigil review**. Only send it to the original captain chat. Sending uses Grok credits. The Bot can keep its current sigil without taking a turn or switch once, then it stops. If the save changes, discard the draft and reopen the badge.
+
+[Watch view](grok/proof/sigil-history/viewer.jpg) · [Phone](grok/proof/sigil-history/phone.jpg) · [Competing change](grok/proof/sigil-history/changed.jpg) · [Owner](grok/proof/sigil-history/owner.jpg)
+
 ## Pilot and verification
 
 Run `npm ci` and `npm start` with Node 24. Open http://127.0.0.1:4173. The local Worker serves both cards and uses local Durable Object storage. Run `npm run build:grok` to rebuild. Each [Grok Bot MCP App](https://docs.grok.com/grok-bot/mcp) bundles its own art, fonts, renderer and notices. WebGL 2 is required for the 3D view.

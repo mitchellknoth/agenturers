@@ -3,6 +3,7 @@ import { runeResult } from './rune-text.mjs'
 import { newerWatch } from './replay.mjs'
 import { theater } from './theater.mjs'
 import { showSigils, sigilTitle } from './sigils.mjs'
+import { afterAction } from './sigil-history.mjs'
 import { counterWarning } from './forecast.mjs'
 import { stage } from './stage.mjs'
 import { watchedOpponent, watchedRally } from './framing.mjs'
@@ -632,6 +633,14 @@ $('sigils').onclick = () => {
           cancelTravel()
           act('attune', { sigil })
         },
+    watch
+      ? async () => {
+          const data = await replayData()
+          if (live !== data || historyView.active || expedition) return null
+          update(data)
+          return data
+        }
+      : null,
   )
   controls()
 }
@@ -903,9 +912,14 @@ const historyView = theater(
 )
 function update(s) {
   if (watch) {
-    const { self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay, lastPartyRune } =
-      s
-    live = { self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay, lastPartyRune }
+    const {
+      self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay,
+      lastPartyRune, sigilRecord,
+    } = s
+    live = {
+      self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay,
+      lastPartyRune, sigilRecord,
+    }
   }
 
   if (expedition) {
@@ -969,6 +983,7 @@ function update(s) {
     town: s.town,
     battle: s.battle,
     lastPartyRune: s.lastPartyRune,
+    sigilRecord: s.sigilRecord,
   }
   const fresh = before ? events.filter((e) => Number(e.id) > lastEvent) : []
   lastEvent = Math.max(lastEvent, ...events.map((e) => Number(e.id)))
@@ -1194,7 +1209,7 @@ function controls() {
       for (const button of pointDraft.buttons) button.disabled = busy || Boolean(pointDraft.checking)
     }
     refreshDrill?.(snapshot, busy, Boolean(expedition))
-    refreshSigils?.(snapshot, busy)
+    refreshSigils?.(snapshot, busy, Boolean(expedition))
     refreshTraining?.(snapshot, busy)
   }
   for (const b of buttons) {
@@ -1326,7 +1341,7 @@ async function act(action, params = {}, expectedHero) {
   try {
     const s = await request('act', { action, rev: snapshot.self.rev, ...params }, expectedHero)
     if (g !== generation) return
-    update(s)
+    update({ ...s, sigilRecord: afterAction(snapshot, s) })
     if (params.drill && expeditionPlan(snapshot))
       notice('Lesson saved. Party → Shared expedition has fresh drafts. Send companions first.')
     poll()
