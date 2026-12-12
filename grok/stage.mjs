@@ -4,7 +4,7 @@ import { strikeEffects } from './actors/strikes.mjs'
 import { contact, sigil } from './ornaments.mjs'
 import { createActor } from './actors.mjs'
 import { landscape, elevation } from './land.mjs'
-import { combatView, fieldOfView } from './framing.mjs'
+import { combatView, fieldOfView, stageOpponent } from './framing.mjs'
 import { hunts } from './regions.mjs'
 
 const eliteNames = new Map(hunts.map((h) => [h.id, h.name]))
@@ -113,12 +113,23 @@ export function stage(canvas, labels, onPoint) {
     a.tag.classList.toggle('elite', eliteNames.has(data.id))
     return a
   }
-  function roster(role, name) {
+  let watchingHistory = false,
+    frozen = false,
+    cut = false
+  function resetScene(history) {
     dirty = true
+    watchingHistory = history
+    frozen = false
+    cut = true
     for (const id of actors.keys()) remove(id)
+    labels.replaceChildren()
     fx.clear()
     replay.length = 0
-    playbackTime = 0
+    playbackTime = shake = light.intensity = 0
+    lift = pan = pullback = 0
+  }
+  function roster(role, name) {
+    resetScene(false)
     preview = true
     hero = 'main'
     turn = 0
@@ -158,12 +169,17 @@ export function stage(canvas, labels, onPoint) {
     const keep = new Set(entries.map((d) => d.id))
     for (const k of actors.keys()) if (!keep.has(k)) remove(k)
     for (const d of entries) {
+      const pos = d.kind && (d.id === target || !d.hp) ? stageOpponent(s.self, d) : d
+      const entering = !actors.has(d.id) || (actors.get(d.id).dead && d.hp)
       const a = entity(d)
+      a.destination = pos
+      if (entering) a.root.position.set(pos.x, elevation(pos.x, pos.z), pos.z)
       if (!d.hp && !a.dead) {
         a.dead = true
         a.dying = true
       }
-      if (d.kind && !a.faced) a.root.rotation.y = Math.atan2(s.self.x - d.x, s.self.z - d.z)
+      if (d.kind && (!a.faced || watchingHistory))
+        a.root.rotation.y = Math.atan2(s.self.x - pos.x, s.self.z - pos.z)
       if (!a.faced && d.id === hero) {
         a.root.rotation.y = Math.PI + yaw
         a.faced = true
@@ -259,9 +275,9 @@ export function stage(canvas, labels, onPoint) {
   function frame(now) {
     requestAnimationFrame(frame)
     if (document.hidden || now - last < 1000 / (motion.matches ? 24 : 48)) return
-    if (motion.matches && !dirty) return
+    if ((motion.matches || frozen) && !dirty) return
     dirty = false
-    const dt = Math.min(0.09, (now - last) * 0.001)
+    const dt = frozen ? 0 : Math.min(0.09, (now - last) * 0.001)
     last = now
     const player = actors.get(hero)
     if (!player) return
@@ -277,8 +293,9 @@ export function stage(canvas, labels, onPoint) {
     for (const a of actors.values()) {
       const p = a.root.position,
         d = a.data
-      const dx = d.x - p.x,
-        dz = d.z - p.z,
+      const point = a.destination ?? d
+      const dx = point.x - p.x,
+        dz = point.z - p.z,
         dist = Math.hypot(dx, dz)
       const moving = !preview && dist > 0.02
       let distance = 0
@@ -333,11 +350,15 @@ export function stage(canvas, labels, onPoint) {
     } else {
       center.copy(player.root.position).y += 1.07
       const angle = desiredYaw - yaw
-      yaw += Math.atan2(Math.sin(angle), Math.cos(angle)) * (reduced ? 1 : 1 - Math.exp(-dt * 7))
+      yaw +=
+        Math.atan2(Math.sin(angle), Math.cos(angle)) * (reduced || cut ? 1 : 1 - Math.exp(-dt * 7))
       const foe = actors.get(target)
       const view = combatView({
         player: player.root.position,
-        foe: foe && !foe.dead && eliteNames.has(target) ? foe.root.position : null,
+        foe:
+          foe && (watchingHistory || (!foe.dead && eliteNames.has(target)))
+            ? foe.root.position
+            : null,
         crown: foe && heightOf(foe),
         yaw,
         pitch,
@@ -346,10 +367,11 @@ export function stage(canvas, labels, onPoint) {
         height: canvas.clientHeight,
         bar,
       })
-      const ease = (a, b) => (reduced ? b : damp(a, b, 9, dt))
+      const ease = (a, b) => (reduced || cut ? b : damp(a, b, 9, dt))
       pan = ease(pan, view.pan)
       lift = ease(lift, view.lift)
       pullback = ease(pullback, view.distance - zoom)
+      cut = false
       // Translate both ends along the camera's own right/up axes. Orbit
       // direction stays fixed, so drag and ray picking still agree.
       const sin = Math.sin(yaw),
@@ -479,6 +501,14 @@ export function stage(canvas, labels, onPoint) {
   return {
     setWorld,
     roster,
+    resetScene,
+    freeze(value) {
+      frozen = value
+      invalidate()
+    },
+    get time() {
+      return playbackTime
+    },
     get yaw() {
       return yaw
     },
@@ -486,8 +516,13 @@ export function stage(canvas, labels, onPoint) {
       const p = actors.get(hero)?.root.position
       if (p && d) {
         dirty = true
-        desiredYaw = Math.atan2(p.x - d.x, p.z - d.z) + (camera.aspect < 0.76 ? 0.18 : 0.36)
-        actors.get(hero).root.rotation.y = Math.atan2(d.x - p.x, d.z - p.z)
+        if (watchingHistory && d.kind && target && !actors.get(target)?.faced) cut = true
+        const point = d.kind ? stageOpponent(p, d) : d
+        const range = Math.hypot(point.x - p.x, point.z - p.z)
+        const offset = d.kind ? clamp(3.2 / range, 0.36, 0.91) : 0.36
+        desiredYaw =
+          Math.atan2(p.x - point.x, p.z - point.z) + offset * (camera.aspect < 0.76 ? 0.68 : 1)
+        actors.get(hero).root.rotation.y = Math.atan2(point.x - p.x, point.z - p.z)
       }
     },
     cue(action) {

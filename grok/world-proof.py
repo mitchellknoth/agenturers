@@ -70,6 +70,37 @@ with sync_playwright() as pw:
     expect(frame.locator('#seals .active')).to_contain_text('Stone')
     expect(frame.locator('#seals button:enabled')).to_have_count(0)
     expect(frame.locator('#attune')).to_be_hidden()
+    card.keyboard.press("Escape")
+    # A late spectator can recover both fights, even after enemies respawn.
+    frame.locator('#replay').click()
+    card.wait_for_function("window.watchRequest.params.arguments.replay === true")
+    history = card.evaluate("window.watchRequest")
+    assert history['params'] == {"name":"watch_world","arguments":{"id":pid,"replay":True}}
+    recording = tool("watch_world", id=pid, replay=True)
+    assert token not in str(recording) and len(recording['replay']) == 6
+    card.evaluate("([id, data])=>post({id,result:{structuredContent:data}})", [history["id"], recording])
+    expect(frame.locator('#count')).to_have_text('1 / 6')
+    expect(frame.locator('#play')).to_have_text('Play')
+    expect(frame.locator('#level')).to_have_text('1')
+    frame.locator('#seek').press('End')
+    expect(frame.locator('#caption')).to_have_text('Attune · Stone')
+    frame.locator('#back').click()
+    expect(frame.locator('#caption')).to_contain_text('+25 XP · Level 2')
+    expect(frame.locator('#sigilName')).not_to_have_text('Stone')
+    act("move", x=-22, z=3)
+    progressed = tool("watch_world", id=pid)
+    card.wait_for_function("seq=>window.watchRequest.id>seq", arg=history['id'])
+    poll = card.evaluate("window.watchRequest")
+    assert poll['params'] == {"name":"watch_world","arguments":{"id":pid}}
+    card.evaluate("([id, data])=>post({id,result:{structuredContent:data}})", [poll["id"], progressed])
+    # A delayed older poll must not replace either the recording or the current hero.
+    card.evaluate("([id, data])=>post({id,result:{structuredContent:data}})", [req["id"], public])
+    expect(frame.locator('#count')).to_have_text('5 / 6')
+    frame.locator('#live').click()
+    expect(frame.locator('#near')).to_contain_text('-22, 3')
+    expect(frame.locator('#sigilName')).to_have_text('Stone')
+    expect(frame.locator('#action')).to_be_hidden()
+    assert tool("watch_world", id=pid)['self'] == progressed['self']
     card.close()
     print("Two encounters, XP and spectator bridge passed", flush=True)
 

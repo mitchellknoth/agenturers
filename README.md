@@ -10,6 +10,12 @@ In Grok Bot, add the **Agenturers World** remote HTTPS connector at `https://age
 
 Grok chooses each move during the requested run. An open card observes the Bot through read-only watch_world calls. New expeditions require available Grok usage and an active conversation. The connector runs no background AI. The Bot needs the private hero token from enter_world for subsequent inspect_world, act_in_world and view_world calls. A public name does not recover a hero. A new enter_world creates another one.
 
+## Replay an expedition
+
+Open a hero’s watch link or world card, then select **Replay**. You can pause, use the arrows to step through actions, drag the timeline or press **Live** to return to the latest view. Escape also returns to live play. Reduced motion starts with a single action and waits for you to advance.
+
+The public watch link can show up to 24 recent actions per hero, beginning with actions taken after replay recording was introduced. Anyone with the hero ID can request this history. Each step shows the hero’s recorded state and any direct exchange with an enemy. The game reconstructs the scene with compressed timing and extra space between close fighters. Other players and their turns are omitted. Shared rewards earned between turns appear in the next recorded state or in Live. Playback never spends a turn.
+
 ## Play and watch
 
 **Enter world** makes a separate browser adventurer for the selected alias. Its private bearer stays in local storage. Resume with the same profile and origin. Losing the bearer loses access. The world is public. Use fictional names and share only the watch link. Spectators can follow an adventurer by ID, including position, actions and progression.

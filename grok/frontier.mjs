@@ -1,4 +1,5 @@
 import './world.css'
+import { theater } from './theater.mjs'
 import { showSigils, sigilTitle } from './sigils.mjs'
 import { counterWarning } from './forecast.mjs'
 import { stage } from './stage.mjs'
@@ -73,7 +74,7 @@ $('close').onclick = () => $('panel').close()
 $('help').onclick = () =>
   dialog(
     'The Ashen Marches',
-    'Play with Grok Bot prepares a quest for your primary Bot. Send it in Grok to have the Bot choose its own route, fights and rests. Follow its watch link.',
+    'Play with Grok Bot prepares a quest for your primary Bot. Send it in Grok to have the Bot choose its own route, fights and rests. Follow its watch link. Replay shows up to 24 recent actions. Select Live to return.',
     'Enter world gives you a separate hero saved in this browser. Move with WASD or tap the ground. Drag to orbit, use the map to travel, or tap a creature to approach.',
     'Select the level badge to inspect sigils. Choose one at level 2 and switch at full health.',
     'Strike deals damage. Mark weakens a foe for 8 seconds. Guard reduces the next counter. Every third guardian counter is charged. Allies can draw it first. A finishing blow prevents the counter. Rest heals or revives. Allies who help take down a foe share XP. Each 50 XP raises your level.',
@@ -231,7 +232,67 @@ function showForecast(enemy) {
       b.classList.toggle('raised', !!snapshot.tactics?.guarding && !!snapshot.self.hp)
   }
 }
+function paintHero(self) {
+  $('hero').textContent = self.name
+  $('level').textContent = self.level
+  const unlocked = self.level >= 2 && !self.sigil && !watch
+  const label = sigilTitle(self.sigil)
+  $('sigilName').textContent = unlocked ? 'Choose' : label
+  $('sigils').dataset.sigil = self.sigil || ''
+  $('sigils').classList.toggle('unclaimed', unlocked)
+  $('sigils').setAttribute(
+    'aria-label',
+    'Level ' +
+      self.level +
+      ' · ' +
+      (unlocked ? 'Choose a sigil' : label + (self.sigil ? ' sigil' : '')),
+  )
+  $('health').textContent = self.hp + ' / ' + self.maxHp + ' HP'
+  $('life').max = self.maxHp
+  $('life').value = self.hp
+  $('xp').value = self.xp % 50
+  $('progress').textContent = (self.xp % 50) + ' / 50 XP · ' + self.kills + ' slain'
+  $('zone').textContent = place(self.x, self.z)
+  return { label, unlocked }
+}
+
+let live, replayRequest
+async function replayData() {
+  const g = generation
+  const data = parentCard
+    ? await new Promise((resolve, reject) => {
+        replayRequest = { id: ++seq, resolve, reject }
+        send('tools/call', { name: 'watch_world', arguments: { id: watch, replay: true } }, seq)
+      })
+    : await request('watch', { id: watch, replay: true })
+  if (g !== generation || data.self.id !== watch) throw Error('Spectator changed')
+  const { replay, ...current } = data
+  if (current.self.rev > live.self.rev) live = current
+  return { self: current.self, replay }
+}
+const historyView = theater(
+  world,
+  (state) => {
+    paintHero(state.self)
+    $('near').textContent = 'Recorded expedition'
+    drawMap($('radar'), false, state)
+  },
+  replayData,
+  () => {
+    // Start afresh at the latest live poll, without playing the backlog twice.
+    snapshot = null
+    focus = ''
+    update(live)
+  },
+  notice,
+)
 function update(s) {
+  if (watch) {
+    const { self, players, enemies, events, actions, hunts, tactics } = s
+    live = { self, players, enemies, events, actions, hunts, tactics }
+    if (historyView.active) return
+  }
+
   // An inspection may resume partway through a cooldown. A local re-render
   // of the same snapshot (e.g. selecting a hunt) must not restart it.
   if (!watch && s !== snapshot) {
@@ -257,26 +318,8 @@ function update(s) {
   $('select').hidden = true
   $('game').hidden = false
   $('realm').classList.add('playing')
-  $('hero').textContent = self.name
-  $('level').textContent = self.level
-  const unlocked = self.level >= 2 && !self.sigil && !watch
-  const label = sigilTitle(self.sigil)
-  $('sigilName').textContent = unlocked ? 'Choose' : label
-  $('sigils').dataset.sigil = self.sigil || ''
-  $('sigils').classList.toggle('unclaimed', unlocked)
-  $('sigils').setAttribute(
-    'aria-label',
-    'Level ' +
-      self.level +
-      ' · ' +
-      (unlocked ? 'Choose a sigil' : label + (self.sigil ? ' sigil' : '')),
-  )
-  $('health').textContent = self.hp + ' / ' + self.maxHp + ' HP'
-  $('life').max = self.maxHp
-  $('life').value = self.hp
-  $('xp').value = self.xp % 50
-  $('progress').textContent = (self.xp % 50) + ' / 50 XP · ' + self.kills + ' slain'
-  $('zone').textContent = place(self.x, self.z)
+  const { label, unlocked } = paintHero(self)
+  $('replay').hidden = !watch || !self.rev
   $('near').textContent =
     players.length + ' nearby · ' + Math.round(self.x) + ', ' + Math.round(self.z)
   $('action').hidden = !!watch
@@ -432,6 +475,8 @@ $('exit').onclick = () => {
   clearTimeout(recoveryTimer)
   ready = 0
   generation++
+  historyView.reset()
+  live = replayRequest = null
   cancelTravel()
   keys.clear()
   snapshot = null
@@ -453,7 +498,7 @@ async function refresh() {
     return
   }
   const data = watch ? await request('watch', { id: watch }) : await request('look')
-  if (g === generation && (!snapshot || data.self.rev >= snapshot.self.rev)) update(data)
+  if (g === generation && (!snapshot || data.self.rev >= (live ?? snapshot).self.rev)) update(data)
 }
 function poll() {
   clearTimeout(timer)
@@ -529,7 +574,7 @@ function cancelTravel() {
 }
 $('stop').onclick = cancelTravel
 function onPoint(d) {
-  if (!snapshot || !snapshot.self.hp) return
+  if (historyView.active || !snapshot || !snapshot.self.hp) return
   cancelTravel()
   if (d.kind) {
     setTarget(d, true)
@@ -670,6 +715,13 @@ if (parentCard) {
     }
     const initial = m.method === 'ui/notifications/tool-result'
     const data = (initial ? m.params : m.result)?.structuredContent
+    if (!initial && replayRequest && m.id === replayRequest.id) {
+      const { resolve, reject } = replayRequest
+      replayRequest = null
+      if (data?.self?.id === watch && Array.isArray(data.replay)) resolve(data)
+      else reject(Error('Replay unavailable'))
+      return
+    }
     if (!data?.self?.id || !Array.isArray(data.events)) return
     if (initial) {
       if (watch) return
@@ -682,7 +734,7 @@ if (parentCard) {
         !Number.isInteger(m.id) ||
         m.id <= lastResponse ||
         m.id > seq ||
-        data.self.rev < snapshot.self.rev
+        data.self.rev < live.self.rev
       )
         return
       lastResponse = m.id

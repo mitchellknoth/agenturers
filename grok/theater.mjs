@@ -1,0 +1,153 @@
+import './theater.css'
+import { sequence } from './replay.mjs'
+
+const $ = (id) => document.getElementById(id)
+const motion = matchMedia('(prefers-reduced-motion:reduce)')
+
+// Only the watch transport can open the theater. Keep the live snapshot
+// separate so delayed polls cannot rewrite the action under the playhead.
+export function theater(world, paint, request, resume, notice) {
+  const realm = $('realm'),
+    seek = $('seek'),
+    play = $('play')
+  let recording, position, running, elapsed, shot, impact, frame, startTime, last
+  let pending, timeout
+  const simple = () => !world || motion.matches
+
+  function reset() {
+    clearTimeout(timeout)
+    cancelAnimationFrame(frame)
+    $('replay').disabled = false
+    $('replay').textContent = 'Replay'
+    pending = null
+    if (!recording) return
+    recording = null
+    realm.classList.remove('history')
+    $('cinema').hidden = true
+    $('map').disabled = $('sigils').disabled = false
+    world?.resetScene(false)
+  }
+  function unavailable() {
+    reset()
+    notice('Replay unavailable. Try again in a moment.')
+  }
+  $('replay').onclick = async () => {
+    if (pending || recording) return
+    const key = (pending = {})
+    $('replay').disabled = true
+    $('replay').textContent = 'Loading…'
+    timeout = setTimeout(unavailable, 10000)
+    let data
+    try {
+      data = await request()
+    } catch {
+      if (pending === key) unavailable()
+      return
+    }
+    if (pending !== key) return
+    reset()
+    if (!data?.replay?.length) {
+      notice('No recorded actions yet. New moves will appear here.')
+      return
+    }
+    if ($('panel').open) $('panel').close()
+    $('notice').hidden = true
+    recording = sequence(data.self, data.replay)
+    realm.classList.add('history')
+    $('cinema').hidden = false
+    $('map').disabled = $('sigils').disabled = true
+    seek.max = recording.length
+    show(0, !simple(), true)
+    play.focus({ preventScroll: true })
+  }
+  function controls() {
+    const ended = position === recording.length - 1 && elapsed >= shot.duration
+    play.textContent = running ? 'Pause' : ended ? 'Again' : 'Play'
+    $('back').disabled = position === 0
+    $('advance').disabled = position === recording.length - 1
+    $('count').textContent = position + 1 + ' / ' + recording.length
+    seek.value = position + 1
+    seek.setAttribute(
+      'aria-valuetext',
+      position + 1 + ' of ' + recording.length + ' · ' + shot.summary,
+    )
+  }
+  function result() {
+    impact = true
+    paint(shot.end)
+    $('caption').textContent = shot.summary
+    if (!simple() && shot.end.self.level > shot.start.self.level) world.cue('level')
+  }
+  function show(index, autoplay, cut) {
+    cancelAnimationFrame(frame)
+    position = index
+    shot = recording[index]
+    running = autoplay
+    elapsed = 0
+    impact = false
+    const foe = shot.start.enemies[0]
+    if (cut || shot.revive) world?.resetScene(true)
+    world?.freeze(false)
+    world?.setWorld(shot.start, foe?.id, [])
+    if (shot.look) world?.aim(shot.look)
+    world?.setWorld(shot.end, foe?.id, shot.events)
+    $('subject').textContent = foe ? foe.name + ' · Lv ' + foe.level : ''
+    if (simple() || !shot.impact) result()
+    else {
+      paint(shot.start)
+      $('caption').textContent = shot.events[0].action === 'mark' ? 'Mark' : 'Strike'
+    }
+    startTime = world?.time
+    last = performance.now()
+    controls()
+    frame = requestAnimationFrame(tick)
+  }
+  function tick(now) {
+    // Match the pose clock on slow devices. Static frames have no render loop.
+    if (!document.hidden)
+      elapsed = simple() ? elapsed + Math.min(0.1, (now - last) / 1000) : world.time - startTime
+    last = now
+    if (!impact && (simple() || elapsed >= shot.impact)) result()
+    if (elapsed >= shot.duration) {
+      if (running && position + 1 < recording.length) {
+        show(position + 1, true, false)
+        return
+      }
+      elapsed = shot.duration
+      running = false
+      controls()
+      return
+    }
+    frame = requestAnimationFrame(tick)
+  }
+  play.onclick = () => {
+    cancelAnimationFrame(frame)
+    if (!running && elapsed >= shot.duration) {
+      const next = (position + 1) % recording.length
+      show(next, true, next === 0)
+      return
+    }
+    running = !running
+    world?.freeze(!running)
+    last = performance.now()
+    if (running) frame = requestAnimationFrame(tick)
+    controls()
+  }
+  $('back').onclick = () => show(position - 1, false, true)
+  $('advance').onclick = () => show(position + 1, false, true)
+  seek.oninput = () => show(Number(seek.value) - 1, false, true)
+  $('live').onclick = () => {
+    reset()
+    resume()
+    $('replay').focus({ preventScroll: true })
+  }
+  document.addEventListener('keydown', (e) => {
+    if (recording && e.key === 'Escape') $('live').click()
+  })
+  return {
+    reset,
+    get active() {
+      return Boolean(recording)
+    },
+  }
+}

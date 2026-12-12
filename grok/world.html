@@ -79,7 +79,21 @@
             ><button data-act="guard"><kbd>3</kbd>Guard</button
             ><button data-act="rest"><kbd>4</kbd>Rest</button>
           </div>
-          <p id="hint"></p>
+          <div id="spectate">
+            <button id="replay" hidden>Replay</button>
+            <p id="hint"></p>
+          </div>
+          <section id="cinema" aria-label="Expedition replay" hidden>
+            <div class="strip">Replay <span id="count"></span><span id="subject"></span></div>
+            <div id="caption" role="status"></div>
+            <div id="transport">
+              <button id="back" aria-label="Previous action">‹</button>
+              <button id="play">Play</button>
+              <button id="advance" aria-label="Next action">›</button>
+              <input type="range" id="seek" min="1" aria-label="Recorded action" />
+              <button id="live" aria-label="Return to live world">Live</button>
+            </div>
+          </section>
         </div>
         <div id="nav"><button id="share">Watch link</button><button id="exit">Roster</button></div>
       </section>
