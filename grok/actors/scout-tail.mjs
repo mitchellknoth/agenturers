@@ -38,9 +38,10 @@ function section(t) {
 // Radial scales of the flattened, twisting underlayer, in its moving frame.
 function braidSection(t, angle) {
   const fan = Math.sin(Math.PI * t) * t
+  const flute = 1 - .095 * Math.sin(Math.PI*t) * (.5+.5*Math.cos(4*angle-4*t))
   return [
-    1 - fan * (0.52 + 0.26 * Math.sin(2 * angle + t * 3)),
-    0.71 - 0.43 * fan,
+    flute * (1 - fan * (0.52 + 0.26 * Math.sin(2 * angle + t * 3))),
+    flute * (0.71 - 0.43 * fan),
   ]
 }
 
@@ -87,19 +88,19 @@ export function scoutTail(brush, loose) {
         const { p, side, normal, radius } = section(arc(t))
         const a = angle + 1.17 * arc(t) + .43 * Math.sin(Math.PI*t)
         const wave = Math.sin(Math.PI * t)
-        const r = radius + peel * wave ** 1.6
+        const r = radius + peel * wave ** 1.6 * .72
         // Bury the root just inside the braid. The offset is gone by the
         // first fifth, leaving the free tip and its swing weights intact.
         const hold = Math.max(0, 1 - t / 0.19) ** 2
         const [edge, depth] = braidSection(arc(t), a)
         const radial = r + hold * (0.91 * radius * edge - r)
         const lateral = 0.71 * r + hold * (0.91 * radius * depth - 0.71 * r)
-        const across = width * wave ** 0.84 * (2 * u - 1)
+        const across = width * wave ** 1.10 * (2 * u - 1)
         return p
           .clone()
           .addScaledVector(side, radial * Math.cos(a) - across * Math.sin(a))
           .addScaledVector(normal, lateral * Math.sin(a) + across * Math.cos(a))
-          .add(new Vector3(-0.045 * t * t, drop * t * t, -0.025 * t * t))
+          .add(new Vector3(-0.045 * t * t, drop * t * t + .014 * Math.sin(2*Math.PI*t) * wave, -0.025 * t * t))
           .toArray()
       },
       1,

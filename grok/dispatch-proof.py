@@ -65,6 +65,90 @@ with sync_playwright() as pw:
     assert guest["token"] not in draft and captain["token"] not in draft
     print("Four separate drafts and spectator-safe assignment passed")
 
+    def recovery_after_assignment(saved):
+        """The frozen owner sees a real post-write cooldown before the next inspection."""
+        remaining = saved["tactics"]["cooldownMs"]
+        assert 0 < remaining < 1000
+        for opening in [False, True]:
+            context = browser.new_context(storage_state=owner.context.storage_state(),
+                                          viewport=dict(width=390, height=844), reduced_motion="reduce")
+            try:
+                page = context.new_page()
+                page.on("pageerror", lambda exc: errors.append(str(exc)))
+                page.clock.install(time="2025-01-01T00:00:00Z")
+                page.clock.pause_at("2025-01-01T00:01:00Z")
+                looks, writes = [], []
+                # Also exercise the level-four controls with the same recovering party.
+                frame = dict(saved, self={**saved["self"], "level": 4, "xp": 150}) if opening else saved
+
+                def inspect(route):
+                    looks.append(route.request)
+                    if len(looks) == 1:
+                        route.fulfill(json=frame)
+                    else:
+                        route.fulfill(json={**frame, "tactics": {**frame["tactics"], "cooldownMs": 0}})
+
+                def commit(route):
+                    writes.append(route.request)
+                    body = route.request.post_data_json
+                    route.fulfill(json={**frame, "self": {**frame["self"], "rev": body["rev"] + 1},
+                                        "battle": {"slot": 2, "target": body["target"], "turn": 1}})
+
+                page.route("**/world/look", inspect)
+                page.route("**/world/act", commit)
+                page.goto(url)
+                loc = page.locator
+                tap = "b => b.click()"
+                assert loc("#join").inner_text() == "Resume"
+                loc("#join").evaluate(tap)
+                expect(loc("#hero")).to_have_text(saved["self"]["name"])
+                loc("#company").evaluate(tap)
+                loc('#copy button:has-text("Assign Bot turns")').evaluate(tap)
+                if opening:
+                    # A queued close from the first dialog must not clear the next one.
+                    page.evaluate("""() => {
+                      const panel=document.querySelector('#panel')
+                      panel.addEventListener('close', () => {
+                        window.replaced = panel.open && !!panel.querySelector('.point-guide')
+                      }, {once:true})
+                      document.querySelector('#close').click()
+                      document.querySelector('#company').click()
+                      Array.from(document.querySelectorAll('#copy button'))
+                        .find(b => b.textContent.includes('Who opens?')).click()
+                    }""")
+                    actions = loc("#copy button")
+                    assert actions.count() == 4
+                else:
+                    loc("#watchId").fill(link)
+                    actions = loc("#dispatch section button")
+                    assert actions.count() == 2
+                assert all(b.is_disabled() for b in actions.all()), "early party action"
+                if out:
+                    page.screenshot(path=out/("open-lock.jpg" if opening else "assign-lock.jpg"), quality=90)
+                page.clock.fast_forward(remaining - 1)
+                for b in actions.all():
+                    assert b.is_disabled()
+                    b.evaluate(tap)
+                page.clock.fast_forward(1000)
+                assert len(looks) == 1 and not writes and not errors
+                assert all(b.is_enabled() for b in actions.all()), "a stale close locked the new dialog"
+                if opening:
+                    assert page.evaluate("window.replaced")
+                    actions.nth(2).evaluate("b => { b.click(); b.click() }")
+                    expect(loc("#turn")).to_contain_text("Pathfinder")
+                    assert len(looks) == 2 and len(writes) == 1 and not errors
+                    for req in [looks[-1], writes[0]]:
+                        assert req.headers["x-expected-hero"] == saved["self"]["id"]
+                    assert writes[0].post_data_json == dict(action="engage", rev=saved["self"]["rev"],
+                                                            target="e-0", opener="Pathfinder")
+                else:
+                    assert loc("#watchId").input_value() == link
+                    loc("#watchId").fill("")
+                    assert actions.first.is_disabled() and actions.last.is_enabled()
+            finally:
+                context.close()
+        print("Grant, revoke and first-turn choices recover before the next poll")
+
     def act(selector):
         with owner.expect_response("**/world/act") as reply:
             find(selector).click()
@@ -76,6 +160,7 @@ with sync_playwright() as pw:
     find("#watchId").fill(link)
     saved = act("#dispatch .gold")
     assert saved["tactics"]["controllers"]["Ironwright"] == guest["self"]["id"]
+    recovery_after_assignment(saved)
     expect(view("#company .assigned")).to_have_count(1,timeout=10000)
     view("#company").click()
     click(viewer,"Assign Bot turns")

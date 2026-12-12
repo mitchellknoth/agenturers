@@ -53,7 +53,8 @@ export function assignPanel(root, state, save, copy) {
     <p role="status" id="linkHelp"></p>`
   const input = form.querySelector('input')
   const info = form.querySelector('p')
-  let member
+  let member,
+    recovering = false
   function value() {
     const id = controllerId(input.value, location.origin)
     return id === self.id ? null : id
@@ -73,13 +74,16 @@ export function assignPanel(root, state, save, copy) {
   form.append(assign, clear)
   function validate() {
     const id = value()
-    assign.disabled = !id
+    assign.disabled = recovering || !id
+    clear.disabled = recovering
     input.setAttribute('aria-invalid', String(!!input.value && !id))
-    info.textContent = !input.value
-      ? 'Use the link from this Bot’s own chat. Never paste a token.'
-      : id
-        ? 'Check the ID before granting battle turns · ' + id
-        : 'Use another hero’s public ID or full watch link from this world.'
+    info.textContent = recovering
+      ? 'Recovering… You can still select a Bot and check its link.'
+      : !input.value
+        ? 'Use the link from this Bot’s own chat. Never paste a token.'
+        : id
+          ? 'Check the ID before granting battle turns · ' + id
+          : 'Use another hero’s public ID or full watch link from this world.'
   }
   input.oninput = validate
   function select(m) {
@@ -98,6 +102,12 @@ export function assignPanel(root, state, save, copy) {
   })
   root.append(choices, form)
   select(members[0])
+  return (busy) => {
+    // A spectator copies a draft without committing a turn.
+    if (!save || recovering === busy) return
+    recovering = busy
+    validate()
+  }
 }
 
 // Copying is a local action. Never infer that a recipient is running or that
