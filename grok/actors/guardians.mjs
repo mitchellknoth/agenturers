@@ -2,6 +2,7 @@
 // below are local to the unscaled skeleton; height is measured in world units.
 import * as T from 'three'
 import { hunts } from '../regions.mjs'
+import { crownCrystal, iceShard } from './golems.mjs'
 import { joint } from './forge.mjs'
 
 const tau = 2 * Math.PI
@@ -234,21 +235,38 @@ function sexton(f) {
     const a = (tau * i) / 8
     f.gem(belfry, trim, [0.27 * Math.sin(a), 0.29, 0.27 * Math.cos(a)], [0.026, 0.047, 0.026])
   }
-  const clapper = joint(belfry, 'guardianMotif', 0, 0.14, 0.2)
-  f.rod(clapper, iron, [0, 0, 0], [0, -0.36, 0.04], 0.028)
-  f.gem(clapper, rune, [0, -0.38, 0.04], [0.079, 0.11, 0.071], null, true)
+  // The abbey's arched windows repeat around the crown. Close the top
+  // of the casting with a bronze plug that also reads from the road.
+  f.gem(belfry, trim, [0, 0.737, 0], [0.082, 0.037, 0.082])
+  for (let i = 0; i < 8; i++) {
+    const window = joint(belfry, '')
+    window.rotation.y = (tau * i) / 8
+    for (const s of sides) {
+      f.rod(window, trim, [s * 0.07, 0.19, 0.303], [s * 0.058, 0.31, 0.25], 0.013, 0.009)
+      f.rod(window, trim, [s * 0.058, 0.31, 0.25], [0, 0.377, 0.239], 0.01)
+    }
+    spike(f, window, rune, 0, 0.282, 0.294, [0.015, 0.038, 0.012], 0, true)
+  }
+  // Place the hinge below the bell lip and forward of the cheek. Only
+  // the pivot meets the casting throughout the pendulum's full sweep.
+  const hinge = [0.213, 0.069, 0.274]
+  f.rod(belfry, trim, [0.213, 0.15, 0.274], hinge, 0.034, 0.016)
+  const clapper = joint(belfry, 'guardianMotif', ...hinge)
+  f.rod(clapper, iron, [0, 0, 0], [0, -0.244, 0.024], 0.018, 0.013)
+  f.gem(clapper, trim, [0, -0.217, 0.021], [0.045, 0.042, 0.045])
+  spike(f, clapper, rune, 0, -0.27, 0.026, [0.048, 0.077, 0.048], 0, true)
   // Barnacled bell yoke and a processional anchor.
   tile(f, chest, iron, [0, 0.74, -0.12], [1.31, 0.13, 0.16])
   for (const s of sides) {
     f.ring(chest, trim, [s * 0.59, 0.6, -0.12], 0.1, 0.026)
     const shoulder = chest.getObjectByName('arm' + s)
     for (let j = 0; j < 5; j++)
-      f.ring(
+      f.add(
         shoulder,
+        new T.TorusGeometry(0.035 + (j % 2) * 0.012, 0.015, 4, 10),
         trim,
         [s * (0.12 + (j % 2) * 0.08), -0.04 * (j - 1), 0.18],
-        0.035 + (j % 2) * 0.012,
-        0.015,
+        [1, 1, 1],
       )
   }
   f.rod(left, steel, [0, -0.5, 0.09], [0, 0.48, 0.09], 0.061)
@@ -280,38 +298,15 @@ function kiln(f) {
   for (const s of sides) spike(f, head, trim, s * 0.15, 0.21, 0, [0.077, 0.25, 0.076], -s * 0.42)
 }
 function colossus(f) {
-  const { chest, head, iron, steel, trim, rune } = f
+  // Two rooted prongs frame the suspended ice. The gap below the
+  // spinning crystal remains open at the bottom of its bob.
   for (const s of sides) {
-    const arm = chest.getObjectByName('arm' + s)
-    for (let i = 0; i < 4; i++) {
-      const y = 0.32 - i * 0.038
-      spike(
-        f,
-        arm,
-        i % 2 ? trim : steel,
-        s * (0.16 + i * 0.115),
-        y,
-        -i * 0.054,
-        [0.13, 0.34 + i * 0.029, 0.135],
-        -s * (0.49 + i * 0.13),
-      )
-      spike(
-        f,
-        arm,
-        rune,
-        s * (0.17 + i * 0.115),
-        y,
-        0.075 - i * 0.054,
-        [0.027, 0.23, 0.028],
-        -s * (0.49 + i * 0.13),
-        true,
-      )
-    }
-    spike(f, head, iron, s * 0.17, 0.23, 0, [0.1, 0.31, 0.11], -s * 0.34)
+    iceShard(f, f.head, [0.126 * s, 0.165, -0.024], 0.081, 0.367, 0.15 * s, 0.102, f)
+    iceShard(f, f.head, [0.146 * s, 0.12, 0.061], 0.048, 0.192, 0.131 * s, 0.053, f)
+    f.rod(f.head, f.rune, [0, 0.16, 0.202], [s * 0.168, 0.224, 0.093], 0.013, 0.006, true)
   }
-  const berg = joint(head, 'guardianMotif', 0, 0.57, 0)
-  spike(f, berg, trim, 0, 0, 0, [0.18, 0.26, 0.16])
-  spike(f, berg, rune, 0, 0, 0.105, [0.052, 0.18, 0.073], 0, true)
+  const berg = joint(f.head, 'guardianMotif', 0, 0.57, 0)
+  crownCrystal(f, berg)
 }
 function sovereign(f) {
   const { chest, head, iron, steel, trim, rune } = f
@@ -419,6 +414,7 @@ const designs = {
     },
   },
   'e-42': {
+    element: 'bell',
     dress: sexton,
     surface: { metalness: 0.58, roughness: 0.47 },
     palette: [0x394848, 0x5c897b, 0xc39357, 0x274047, 0x9cf3cf],
@@ -435,12 +431,13 @@ const designs = {
     },
   },
   'e-44': {
+    element: 'rime',
     dress: colossus,
     surface: { metalness: 0.24, roughness: 0.19 },
     palette: [0x35475e, 0x73a5c4, 0xc1e4e9, 0x345170, 0x7ffbff],
     animate: (m, t) => {
       m.rotation.y = t * 0.85
-      m.position.y = 0.57 + 0.065 * Math.sin(2 * t)
+      m.position.y = 0.57 + 0.045 * Math.sin(2 * t)
     },
   },
   'e-45': {
