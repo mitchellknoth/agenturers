@@ -54,7 +54,7 @@ with sync_playwright() as pw:
         assert response.ok, response.status
         return response.json()
 
-    def dismiss_twice(p, button):
+    def dismiss_twice(p, button, interrupt=None):
         # A second tap on the same spot would hit the road or the map.
         # Observe both physical events so a long render stall can't mask a failure.
         p.evaluate("""() => {
@@ -68,7 +68,12 @@ with sync_playwright() as pw:
         b = p.locator(button).bounding_box()
         center = (int(b["x"] + b["width"]/2), int(b["y"] + b["height"]/2))
         p.touchscreen.tap(*center)
-        p.wait_for_timeout(80)
+        if interrupt:
+            expect(p.locator("#lineNumber")).to_have_text("2 / 4")
+            interrupt()
+            expect(p.locator("#story")).not_to_be_visible()
+        else:
+            p.wait_for_timeout(80)
         p.touchscreen.tap(*center)
         a, b = p.evaluate("window.taps")
         assert 0 <= b - a < 450, (button, b - a)
@@ -77,6 +82,33 @@ with sync_playwright() as pw:
         expect(p.locator("#panel")).not_to_be_visible()
         assert not writes, (button, writes)
         expect(p.locator("#company")).to_be_focused()
+
+    # Hold one ordinary poll behind the first tap. Change the captain
+    # from a second client, or truncate the poll response during a line.
+    state = api.post("/world/join", data=dict(name="Marshal", role="warden", party=["Glasswing"])).json()
+    token = state.pop("token")
+    auth = {"authorization": "Bearer " + token}
+    page = screen(token=token, width=390, height=844, motion="reduce")
+    page.goto(origin)
+    page.locator("#join").tap()
+    for changed in (True, False):
+        page.locator("#company").tap()
+        page.locator("#townStory").tap()
+        held = []
+        with page.expect_request("**/world/look"):
+            page.route("**/world/look", lambda r: held.append(r), times=1)
+        page.wait_for_timeout(30)
+        assert len(held) == 1
+        if changed:
+            state = command(state, auth, "rest")
+        interrupt = held[0].continue_ if changed else lambda: held[0].fulfill(body="{", content_type="application/json")
+        dismiss_twice(page, "#nextLine", interrupt)
+        if not changed:
+            expect(page.locator("#notice")).to_contain_text("Reconnecting")
+        live = api.post("/world/look", data={}, headers=auth).json()
+        assert state["self"] == live["self"]
+    page.close()
+    print("Interrupted taps protected on captain change and truncated poll", flush=True)
 
     for row, (town, title, first, second, x, z) in enumerate(towns):
         state = api.post("/world/join", data=dict(name="Marshal", role="warden")).json()

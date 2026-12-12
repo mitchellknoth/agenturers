@@ -1046,7 +1046,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
       }
       if (!line) court?.clear()
       cancelPhoto()
-      drag = null
+      drag = start = null
       dialogue = line ? dialogueShot(line, other, side) : undefined
       invalidate()
       return true

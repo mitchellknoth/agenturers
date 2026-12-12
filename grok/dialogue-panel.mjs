@@ -13,6 +13,7 @@ export function storyPanel(world, shieldRoadTransition) {
   const reduced = matchMedia('(prefers-reduced-motion:reduce)')
   let visit,
     openingTap,
+    lastTap,
     lines = [],
     cursor = 0
   function perform() {
@@ -36,8 +37,13 @@ export function storyPanel(world, shieldRoadTransition) {
     next.firstElementChild.textContent = cursor === lines.length - 1 ? 'Finish' : 'Next'
     perform()
   }
-  function close(focus = true) {
+  function close(focus = true, event) {
     if (story.hidden) return
+    // A poll or connection alert can expose the road between taps on
+    // Next. Carry over that tap without extending its original window.
+    if (event) shieldRoadTransition(event)
+    else if (visit && lastTap) shieldRoadTransition(lastTap, lastTap.timeStamp)
+    lastTap = openingTap = undefined
     lines = []
     story.hidden = true
     const back = byId(visit ? 'company' : 'talk')
@@ -51,9 +57,7 @@ export function storyPanel(world, shieldRoadTransition) {
   }
   function begin(event) {
     byId('sceneName').textContent = visit?.play.title ?? 'Under the Bridge'
-    openingTap = event?.detail
-      ? { time: event.timeStamp, x: event.clientX, y: event.clientY }
-      : undefined
+    openingTap = lastTap = event?.detail ? event : undefined
     cursor = 0
     story.hidden = false
     read()
@@ -70,13 +74,14 @@ export function storyPanel(world, shieldRoadTransition) {
   story.addEventListener(
     'click',
     (event) => {
+      lastTap = event.detail ? event : undefined
       const tap = openingTap
       openingTap = undefined
       if (
         tap &&
         event.detail &&
-        event.timeStamp - tap.time < 360 &&
-        Math.hypot(event.clientX - tap.x, event.clientY - tap.y) < 22
+        event.timeStamp - tap.timeStamp < 360 &&
+        Math.hypot(event.clientX - tap.clientX, event.clientY - tap.clientY) < 22
       ) {
         event.preventDefault()
         event.stopPropagation()
@@ -86,9 +91,7 @@ export function storyPanel(world, shieldRoadTransition) {
     true,
   )
   function dismiss(event) {
-    // A second tap can otherwise reach the road under the Finish button.
-    shieldRoadTransition(event)
-    close()
+    close(true, event)
   }
   next.onclick = (event) => {
     if (story.hidden) return
@@ -131,6 +134,7 @@ export function storyPanel(world, shieldRoadTransition) {
     },
     close,
     key(event) {
+      lastTap = undefined
       // Finish or dismiss can return focus before keyup.
       if (
         event.repeat &&
