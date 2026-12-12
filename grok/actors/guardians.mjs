@@ -382,9 +382,12 @@ function keeper(f) {
       spike(f, chest, rune, x, y + 0.29, z, [0.03, 0.063, 0.029], 0, true)
     }
   }
-  f.rod(left, trim, [0, -0.61, 0], [0, 0.95, 0], 0.031)
-  f.ring(left, trim, [0, 1.12, 0], 0.16, 0.025)
-  spike(f, left, rune, 0, 1.12, 0, [0.05, 0.13, 0.05], 0, true)
+  // Suspend the votive ring below the fist, forward of the split veil.
+  // The raised ferrule stays below the halo as the casting wrist turns.
+  f.rod(left, trim, [0, 0, 0], [-0.03, 0.35, 0.18], 0.031, 0.018)
+  f.rod(left, trim, [0, 0, 0], [-0.008, -0.36, 0.105], 0.031, 0.025)
+  f.ring(left, trim, [-0.008, -0.48, 0.105], 0.13, 0.022)
+  spike(f, left, rune, -0.008, -0.48, 0.105, [0.045, 0.105, 0.045], 0, true)
 }
 
 const designs = {
