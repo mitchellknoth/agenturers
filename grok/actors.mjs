@@ -205,8 +205,11 @@ export function createActor(kind, alias, id) {
         leg = step * sign * stride
       hips[i].rotation.x = -leg * 0.68 - 0.57 * rest
       knees[i].rotation.x = Math.max(0, -leg) * 0.75 + rest * 0.87
+      // The tracing arm has its own shoulder arc below. Adding the full
+      // two-arm cast sends the hand behind the head at the launch frame.
+      const lift = style === 'brand' && i === 0 ? 0 : 1.26 * cast
       arms[i].rotation.set(
-        (canEquip ? -leg : leg) * 0.54 - 0.12 - 0.87 * guard - 1.26 * cast,
+        (canEquip ? -leg : leg) * 0.54 - 0.12 - 0.87 * guard - lift,
         0,
         sign * (0.13 + 0.07 * breathe + 0.34 * cast),
       )
@@ -288,13 +291,13 @@ export function createActor(kind, alias, id) {
       arms[1].rotation.x -= 1.45 * pulse
       arms[1].rotation.z -= 0.48 * draw
       arms[0].rotation.x -= 1.35 * draw
-      arms[0].rotation.z += 0.91 * draw
+      arms[0].rotation.z += 0.6 * draw
       hands[0].rotation.x -= 1.1 * draw
       chest.rotation.y = 0.48 * draw - 0.2 * cut
     } else if (style === 'brand') {
       // Trace the outer seal with one arm; stamp it forward on release.
-      arms[0].rotation.x -= 1.35 * draw + 1.6 * cut
-      arms[0].rotation.z -= 0.9 * draw - 0.18 * cut
+      arms[0].rotation.x -= (1.35 * draw + 1.6 * cut) / Math.max(1, draw + cut)
+      arms[0].rotation.z -= 0.9 * draw - 0.18 * cut - 0.09 * cast
       arms[1].rotation.x -= 0.64 * draw
       chest.rotation.y = 0.41 * draw - 0.49 * cut
     } else if (style === 'spell') {
@@ -378,7 +381,7 @@ export function createActor(kind, alias, id) {
       // them on entry into an encounter, including a frozen replay.
       if (bone['grip-1'].visible) {
         closeHands(1)
-        carryProps(wrists, kind, pilot, gloves[0], free, drive, step)
+        carryProps(wrists, kind, pilot, gloves[0], drive, step)
       } else relaxHands()
       head.rotation.x -= 0.102 * drive
       if (ready) battleCarriage(kind, ready * free, breathe, chest, head, arms, hands)
@@ -427,6 +430,10 @@ export function createActor(kind, alias, id) {
       bone.tresses.rotation.y = -0.32 * drape.hairSwing
       bone.tresses.rotation.x = 0.035 * breath + 0.2 * stride + 0.12 * recoil
       bone.tresses.rotation.z = 0.035 * sway - 0.12 * chest.rotation.y
+      // Keep the side tie above Pathfinder's moving storm flap. The
+      // broad Mark arc lifts it further than an ordinary strike.
+      if (pilot === 'pathfinder' && (attack || action === 'guard'))
+        bone.tresses.rotation.x += (style === 'brand' ? 0.27 : 0.11) * pulse
       mantle.rotation.x += 0.14 * stride + 0.14 * wind + 0.05 * breath
       mantle.rotation.y = -0.26 * chest.rotation.y + 0.045 * sway - 0.23 * drape.clothSwing
       const blink = T.MathUtils.euclideanModulo(age, 4.3)

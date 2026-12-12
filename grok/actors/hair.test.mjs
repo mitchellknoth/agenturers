@@ -208,7 +208,11 @@ test('Runekeeper’s four front locks clear the jacket in motion', (t) => {
 
 test('Pathfinder’s loose ends clear the moving sleeve and storm flap', (t) => {
   t.mock.method(Math, 'random', () => 0.37)
-  for (const [pose, speed] of [['roster', 0], ['walk', 3], ['sprint', 12], ['strike', 0]]) {
+  const turns = ['strike', 'mark', 'guard', 'rest']
+  for (const [pose, speed] of [
+    ['roster', 0], ['walk', 3], ['sprint', 12],
+    ...turns.map((move) => [move, 0]),
+  ]) {
     const actor = createActor('ranger', 'Pathfinder')
     try {
       const hair = actor.root.getObjectByName('looseHair')
@@ -221,13 +225,14 @@ test('Pathfinder’s loose ends clear the moving sleeve and storm flap', (t) => 
       assert.ok(probes.length > 0)
       for (const mesh of shoulder) mesh.geometry.computeBoundingBox()
       if (pose === 'roster') actor.poseForRoster()
-      if (pose === 'strike') actor.play('strike')
+      const battle = turns.includes(pose)
+      if (battle) actor.play(pose)
 
       // Test morphed vertices in each garment's own space so turning the arm
       // doesn't inflate its bounds. A margin also catches near-tangent tips.
       const point = new Vector3()
       for (let frame = 0; frame < (pose === 'roster' ? 1 : 120); frame++) {
-        if (pose !== 'roster') actor.update(1 / 60, speed > 0, speed / 60)
+        if (pose !== 'roster') actor.update(1 / 60, speed > 0, speed / 60, battle)
         actor.root.updateMatrixWorld(true)
         for (const mesh of shoulder) {
           const toGarment = mesh.matrixWorld.clone().invert().multiply(hair.matrixWorld)
