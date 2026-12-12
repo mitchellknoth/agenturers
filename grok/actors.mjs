@@ -87,6 +87,7 @@ export function createActor(kind, alias, id) {
     disposed = false
 
   const canEquip = ['warden', 'ranger', 'seer'].includes(kind)
+  const sweep = bone.looseHair?.morphTargetDictionary?.bracerSweep
   const drape = canEquip && secondaryMotion(rig)
   const knee = canEquip && new T.Vector3()
   const toChest = canEquip && new T.Quaternion()
@@ -170,6 +171,10 @@ export function createActor(kind, alias, id) {
       : 0
     const wind = attack ? Math.sin(Math.PI * clamp(p / 0.45, 0, 1)) : 0
     const guard = action === 'guard' ? ease(p, 0, 0.21) * (1 - ease(p, 0.78, 1)) : 0
+    if (sweep !== undefined) {
+      const markSweep = style === 'brand' ? ease(p, 0.22, 0.48) * (1 - ease(p, 0.78, 1)) : 0
+      bone.looseHair.morphTargetInfluences[sweep] = Math.max(guard, markSweep)
+    }
     const cast = style === 'spell' || style === 'brand' ? pulse : 0
     const rest = action === 'rest' ? ease(p, 0, 0.36) * (1 - ease(p, 0.57, 1)) : 0
     const recoil =
@@ -472,6 +477,7 @@ export function createActor(kind, alias, id) {
   const pilot = design && canEquip ? alias.trim().toLowerCase() : 'marshal'
   function poseForRoster(seat, count) {
     relaxHands()
+    if (sweep !== undefined) bone.looseHair.morphTargetInfluences[sweep] = 0
     // In a pair, the companion stands to the captain's right.
     const place = count === 1 ? undefined : count === 2 && seat === 1 ? 3 : seat
     root.scale.setScalar(rosterPose(bone, pilot, root.rotation.y, age, place))

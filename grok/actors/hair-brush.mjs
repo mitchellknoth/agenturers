@@ -2,6 +2,7 @@
 // root to tip. One indexed batch per joint also keeps the swing weights
 // continuous across duplicated seams.
 import * as T from 'three'
+import { bracerSweep } from './seer-hair.mjs'
 import { bakeDrape } from './drape.mjs'
 import { hairMaterial } from './hair-paint.mjs'
 
@@ -65,7 +66,7 @@ export function hairBrush(loose, base, shine) {
       chestLift,
     )
   }
-  function finish() {
+  function finish(hasBracerSweep) {
     const material = hairMaterial(base, shine)
     for (const [joint, { p, uv, shade, ix }] of batches) {
       const g = new T.BufferGeometry()
@@ -76,6 +77,7 @@ export function hairBrush(loose, base, shine) {
       g.computeVertexNormals()
       if (joint === loose) {
         bakeDrape('tresses', g, [g])
+        if (hasBracerSweep) g.morphAttributes.position.push(bracerSweep(g.attributes.position))
         // A high-tied tail bends along its arc, including the outward bend
         // above the ears. Keep the cuff pinned and use the rig's two existing
         // spring channels, with no runtime simulation or extra draw batch.
