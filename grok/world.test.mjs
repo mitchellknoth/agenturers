@@ -960,7 +960,7 @@ test('a synthetic Marshal chat learns First Command from its pinned private insp
     db.prepare('UPDATE players SET x=?,z=?').run(hunt.x, hunt.z)
     db.prepare('UPDATE players SET hp=13 WHERE id=?').run(captain.self.id)
     db.prepare('UPDATE enemies SET hp=60 WHERE id=?').run(hunt.id)
-    db.prepare('INSERT INTO elite_counters VALUES(?,1)').run(hunt.id)
+    db.prepare('INSERT INTO elite_counters(enemy,phase) VALUES(?,1)').run(hunt.id)
   })
   assert.equal((await play('act_in_world', args)).self.rev, 3)
   const learnedLook = await inspect()

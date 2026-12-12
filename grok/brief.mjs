@@ -18,14 +18,15 @@ export function actionBrief(
     ),
     rallies: hunts
       .filter((h) => h.hp > 0 && h.contributors > 0)
-      .map(({ id, x, z, hp, contributors, creditMs, charged }) => ({
+      .map(({ id, x, z, hp, contributors, creditMs, charged, guardCallMs }) => ({
         id,
         x,
         z,
         hp,
         contributors,
         creditMs,
-        charged
+        charged,
+        ...(guardCallMs && { guardCallMs })
       })),
     ...(party && { party, town, battle }),
     nearbyPlayers,

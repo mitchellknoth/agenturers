@@ -296,6 +296,7 @@ export function huntList(root, state, watch, start) {
         : h.maxHp
           ? h.hp + ' / ' + h.maxHp + ' HP'
           : ''
+      danger.textContent = h.guardCallMs > 0 ? 'Guard requested · Charged' : 'Charged'
       danger.hidden = !h.charged
       report.hidden = !active && !h.charged
       const group = h.contributors + (h.contributors === 1 ? ' hunter' : ' hunters')

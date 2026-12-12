@@ -56,6 +56,8 @@ export function encounter(self, entry) {
       if (benefit) opening += ' · ' + skillName(benefit)
     outgoing = response ? opening : opening + ' · ' + damage + ' damage'
     summary = outgoing
+    if (entry.shield === 'asked') summary += ' · Called for Guard'
+    if (entry.shield === 'answered') summary += ' · Answered a call'
     if (entry.rune) summary += ' · ' + runeResult(entry.rune)
     if (entry.setup) summary += ' · ' + skillName(entry.setup) + ' ready'
     if (counter) summary += ' · −' + counter + ' HP'

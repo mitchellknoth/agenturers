@@ -315,3 +315,8 @@
     font-size: 13px;
   }
 }
+
+#turn .shield-hint {
+  display: block;
+  font-size: 0.85em;
+}
