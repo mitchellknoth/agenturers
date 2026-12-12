@@ -136,8 +136,14 @@ with sync_playwright() as pw:
     capture('mobile-town',viewer)
     viewer.locator('#ledger').tap()
     viewer.locator('.hunt').first.tap()
+    # The starter foe can still be in reach on departure. The first Engage
+    # offered after selecting a hunt must belong to the selected guardian.
     expect(viewer.locator('#engage')).to_have_text('Engage',timeout=15000)
-    viewer.locator('#engage').tap()
+    expect(viewer.locator('#stop')).to_be_hidden()
+    expect(viewer.locator('#target')).to_contain_text('Ivory Castellan')
+    with viewer.expect_response('**/world/act') as engagement:
+        viewer.locator('#engage').tap()
+    assert engagement.value.json()['battle']['target'] == 'e-39'
     expect(viewer.locator('#turn')).to_be_visible(timeout=15000)
     capture('mobile-battle',viewer)
     expect(viewer.locator('#target')).to_contain_text('Ivory Castellan')
