@@ -275,3 +275,40 @@ test('front and three-quarter views leave the painted cheeks, nose and mouth cle
     }
   }
 })
+
+test('Runekeeper’s chest locks stay in front of the jacket through the Rest bow and recovery', (t) => {
+  t.mock.method(Math, 'random', () => 0.47)
+  const actor = createActor('seer', 'Runekeeper')
+  try {
+    const hair = actor.root.getObjectByName('looseHair')
+    const chest = actor.root.getObjectByName('chest')
+    const jacket = actor.root.getObjectByName('jacket')
+    const positions = hair.geometry.attributes.position
+    const probes = []
+    for (let i = 0; i < positions.count; i++) {
+      if (positions.getY(i) < -0.18 && positions.getZ(i) > 0.14) probes.push(i)
+    }
+    const ray = new Raycaster(), point = new Vector3(), normal = new Vector3()
+    for (let i = 0; i < 60; i++) actor.update(1 / 60, true, 16 / 60)
+    actor.play('guard')
+    for (let i = 0; i < 40; i++) actor.update(1 / 60, false, 0, true)
+    actor.play('rest')
+    for (let frame = 0; frame < 68; frame++) {
+      actor.update(1 / 60, false, 0, true)
+      actor.root.updateMatrixWorld(true)
+      normal.set(0, 0, -1).transformDirection(chest.matrixWorld)
+      let hits = 0
+      for (const i of probes) {
+        hair.localToWorld(hair.getVertexPosition(i, point))
+        ray.set(point.addScaledVector(normal, -1), normal)
+        const hit = ray.intersectObject(jacket, false)[0]
+        if (!hit) continue
+        hits++
+        assert.ok(hit.distance > 1, 'front lock inside jacket on Rest frame ' + frame)
+      }
+      assert.ok(hits > 0, 'sampled the jacket on Rest frame ' + frame)
+    }
+  } finally {
+    actor.dispose()
+  }
+})
