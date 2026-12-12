@@ -608,7 +608,9 @@ function update(s) {
       ? quarry.hp
         ? quarry
         : undefined
-      : aimed || current() || enemies()[0]
+      : tracked && pending === tracked
+        ? undefined
+        : aimed || current() || enemies()[0]
   focus = chosen?.id || ''
   world?.setWorld(snapshot, focus, fresh)
   setTarget(chosen, entering || acquired || !before || !!aimed, true)
@@ -687,7 +689,10 @@ function update(s) {
     $('ledger').append(line)
   }
   $('ledger').hidden = !snapshot.hunts.length
-  if (tracked && pending) $('stop').textContent = 'Stop · ' + Math.ceil(distance(tracked)) + 'm'
+  if (tracked && pending) {
+    $('stop').textContent = 'Stop · ' + Math.ceil(distance(tracked)) + 'm'
+    if (!before || self.xp === before.xp) $('readout').textContent = 'Hunting · ' + tracked.name
+  }
   drawMap($('radar'), false, snapshot, tracked)
   if ($('panel').open && $('atlas')) {
     drawMap($('atlas'), true, snapshot, tracked)
@@ -863,11 +868,18 @@ $('target').onclick = () => {
 function cancelTravel() {
   world?.endRoute()
   clearApproachHint()
+  if (tracked && snapshot && $('readout').textContent === 'Hunting · ' + tracked.name)
+    $('readout').textContent = place(snapshot.self.x, snapshot.self.z)
   tracked = null
   pending = null
   $('stop').hidden = true
 }
-$('stop').onclick = cancelTravel
+function stopTravel() {
+  const hunting = tracked && pending === tracked
+  cancelTravel()
+  if (hunting) update(snapshot)
+}
+$('stop').onclick = stopTravel
 function onPoint(d) {
   if (historyView.active || !snapshot || snapshot.battle || !snapshot.self.hp) return
   cancelTravel()
@@ -896,7 +908,7 @@ document.onkeydown = (e) => {
   }
   if (!e.repeat && !$('action').hidden && /^[1-4]$/.test(k)) buttons[Number(k) - 1].click()
   if (k === 'm') $('map').click()
-  if (k === 'escape') cancelTravel()
+  if (k === 'escape') stopTravel()
 }
 document.onkeyup = (e) => keys.delete(e.key.toLowerCase())
 window.onblur = () => keys.clear()
@@ -947,9 +959,10 @@ function showHunts() {
     keys.clear()
     tracked = pending = h
     $('stop').hidden = false
-    $('stop').textContent = 'Stop · ' + Math.ceil(distance(h)) + 'm'
     world?.aim(h, rallying(snapshot.hunts.find((item) => item.id === h.id)))
-    if (distance(h) <= range() - 1 + 0.001) update(snapshot)
+    // Drop the previous target before the first travel tick. Otherwise Engage
+    // can still refer to a nearby foe while the party sets out on a hunt.
+    update(snapshot)
   })
 }
 $('ledger').onclick = () => {
