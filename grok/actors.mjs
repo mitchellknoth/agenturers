@@ -334,8 +334,15 @@ export function createActor(kind, alias, id) {
       seal.scale.setScalar(0.22 + cast)
     }
     if (canEquip) {
-      const carriage = (1 - Math.max(draw, cut, wind, pulse, guard, rest, recoil, easeFall)) * (1 - 0.6 * stride)
-      fieldCarriage(kind, carriage, chest, head, arms, hands)
+      const free = 1 - Math.max(draw, cut, wind, pulse, guard, rest, recoil, easeFall)
+      fieldCarriage(kind, free * (1 - 0.6 * stride), chest, head, arms, hands)
+      // Breathing draws the elbows toward the body. Reduce its excursion
+      // at rest and ease into the widest part of the swing when running.
+      const space = free * (0.04 + 0.03 * stride) * (1 - breathe)
+      arms[0].rotation.z -= space
+      arms[1].rotation.z += space
+      // Augur's flared cuff extends past the palm on the trailing side.
+      if (pilot === 'augur') arms[1].rotation.z += 0.103 * free
       const breath = Math.sin(age * 1.8)
       const sway = Math.sin(age * 1.28 + 0.7)
       // The planted legs stay on the IK chain. Upper-body counterweight and
