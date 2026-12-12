@@ -19,7 +19,11 @@ with sync_playwright() as pw:
                                  args=["--enable-unsafe-swiftshader"])
     page = browser.new_page(viewport=dict(width=320, height=568), reduced_motion="reduce")
     page.add_init_script("""Object.defineProperty(navigator, 'clipboard', {value:{
-        writeText:async text=>{if(window.block) throw Error(); window.draft=text}
+        writeText:async text=>{
+            if(window.delay) await new Promise((_,reject)=>{window.deny=()=>reject(Error())})
+            if(window.block) throw Error()
+            window.draft=text
+        }
     }})""")
     unexpected = []
     page.on("pageerror", lambda e: unexpected.append(str(e)))
@@ -79,11 +83,18 @@ with sync_playwright() as pw:
     copy.click()
     manual = page.get_by_role("textbox", name="Copy draft manually")
     expect(manual).to_have_value(draft)
+    # Lose connectivity on the watcher only. The independent captain can still act.
+    page.context.set_offline(True)
     # Independently authorize just the first link, interrupting the original plan.
     result = api.post("/world/act", headers={"Authorization":"Bearer "+captain["token"]},
                       data=dict(action="assign", member=members[0][0], rev=0,
                                 controller=guests[0]["self"]["id"]))
     assert result.ok and result.json()["self"]["rev"] == 1
+    copy.click()
+    expect(page.locator("#draftStatus")).to_contain_text("Could not check the captain")
+    expect(page.locator("#dispatch textarea")).to_have_value("")
+    expect(manual).to_be_hidden()
+    page.context.set_offline(False)
     expect(page.locator("#draftStatus")).to_contain_text("Party changed", timeout=15000)
     expect(manual).to_be_hidden()
     expect(page.locator("#dispatch textarea")).to_have_value("")
@@ -102,10 +113,40 @@ with sync_playwright() as pw:
     assert "Start rev=1." in resumed and "linked seats are Glasswing." in resumed
     assert guests[0]["self"]["id"] not in resumed
     assert all(g["self"]["id"] in resumed for g in guests[1:])
+    # The clipboard can fail after a competing Rest, before the next public
+    # poll. Even with the identical lineup the reviewed revision is spent.
+    page.evaluate("window.delay=true")
+    copy.click()
+    page.wait_for_function("!!window.deny")
+    expect(page.locator("#dispatch textarea")).to_have_value("")
+    expect(manual).to_be_hidden()
+    page.context.set_offline(True)
+    auth = {"Authorization": "Bearer " + captain["token"]}
+    rested = api.post("/world/act", headers=auth, data=dict(action="rest", rev=1))
+    assert rested.ok and rested.json()["self"]["rev"] == 2
+    stale = api.post("/world/act", headers=auth,
+                     data=dict(action="assign", member=members[1][0], rev=1,
+                               controller=guests[1]["self"]["id"]))
+    assert stale.status == 409
+    page.evaluate("window.deny()")
+    expect(page.locator("#draftStatus")).to_contain_text("Could not check the captain")
+    expect(page.locator("#dispatch textarea")).to_have_value("")
+    page.context.set_offline(False)
+    expect(page.locator("#draftStatus")).to_contain_text("Party changed", timeout=15000)
+    page.keyboard.press("Escape")
+    open_links(2)
+    for i in range(2):
+        fields.nth(i).fill(links[i+1])
+    review.click()
+    page.evaluate("window.delay=false")
+    copy.click()
+    expect(manual).to_be_focused()
+    assert "Start rev=2." in manual.input_value()
+    assert guests[0]["self"]["id"] not in manual.input_value()
     # A later lineup change revokes the previous links and invalidates review.
     changed = api.post("/world/act", headers={"Authorization":"Bearer "+captain["token"]},
-                       data=dict(action="party", rev=1, party=[n for n,r in reversed(members)]))
-    assert changed.ok and changed.json()["self"]["rev"] == 2
+                       data=dict(action="party", rev=2, party=[n for n,r in reversed(members)]))
+    assert changed.ok and changed.json()["self"]["rev"] == 3
     expect(page.locator("#draftStatus")).to_contain_text("Party changed", timeout=15000)
     expect(page.locator("#dispatch textarea")).to_have_value("")
     expect(page.locator("#close")).to_be_focused()

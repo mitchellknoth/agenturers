@@ -31,7 +31,7 @@ test('pin all ordered catalog seats within the chip budget, omit linked controll
       const text = setupOrder(s, ids.slice(0, team.length - 1))
       assert.ok(text && !text.includes('PRIVATE') && text.includes('expectedHero="' + id + '"'))
       assert.ok(text.includes(team.map(m => m.name + '/' + m.role).join(',')))
-      assert.match(text, /Before each write inspect_world.*exact rev.*tactics.controllers.*Never replace or clear.*rev\+1/)
+      assert.match(text, /Before each write inspect_world.*rev=start\+completed grants here.*tactics.controllers.*Never replace or clear.*at that rev.*rev\+1.*No retries\./)
       count++
       longest = Math.max(longest, text.length)
     }

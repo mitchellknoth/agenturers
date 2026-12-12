@@ -326,21 +326,31 @@ export function linkPanel(root, state, current, read) {
         reset()
         inputs[0].focus()
       })
+      async function stillCurrent() {
+        const latest = await read(basis.id).catch(() => null)
+        if (!valid()) return false
+        if (!latest) {
+          output.message.textContent = 'Could not check the captain. Try again.'
+          return false
+        }
+        if (same(latest)) return true
+        expire()
+        return false
+      }
       const copy = button('Copy party setup for captain', async () => {
         if (!valid() || copy.disabled) return
+        output.clear()
         copy.disabled = true
         try {
-          const latest = await read(basis.id).catch(() => null)
+          if (!(await stillCurrent()) || !valid()) return
+          const copied = await copyText(draft, valid).catch(() => null)
           if (!valid()) return
-          if (!latest) {
-            output.message.textContent = 'Could not check the captain. Try again.'
-            return
-          }
-          if (!same(latest)) return expire()
-          if (await copyText(draft, valid) && valid())
+          if (copied) {
             output.message.textContent = 'Copied. Send only in the captain’s original chat. Check links before starting Shared expedition.'
-        } catch {
-          if (valid()) output.show(draft, 'the captain')
+          } else if (copied === null && await stillCurrent() && valid()) {
+            // A clipboard permission prompt can outlast the reviewed revision.
+            output.show(draft, 'the captain')
+          }
         } finally {
           if (valid()) copy.disabled = false
         }
