@@ -191,6 +191,8 @@ export function stage(canvas, labels, onPoint) {
   function roster(role, name, companions) {
     resetScene(false)
     preview = true
+    camera.zoom = 1.8
+    camera.updateProjectionMatrix()
     hero = 'main'
     turn = 0
     const others =
@@ -200,7 +202,13 @@ export function stage(canvas, labels, onPoint) {
       ...others.filter((p) => p.name !== name || p.role !== role).slice(0, 3),
     ]
     lineup.forEach(({ role, name }, i) => {
-      const x = (lineup.length === 4 ? [-0.51, -1.83, 0.64, 1.92] : [0, -1.83, 1.83])[i]
+      const x = (
+        lineup.length === 4
+          ? [-0.51, -1.83, 0.64, 1.92]
+          : lineup.length === 2
+            ? [-0.72, 0.83]
+            : [0, -1.63, 1.63]
+      )[i]
       const a = entity({
         id: i ? 'seat/' + i : hero,
         role,
@@ -209,7 +217,8 @@ export function stage(canvas, labels, onPoint) {
         z: i === 3 ? -0.92 : i === 2 ? -1.28 : i ? -0.87 : 0.42,
         hp: 1,
       })
-      a.root.rotation.y = i ? -x * 0.2 : 0
+      a.root.rotation.y = i ? -x * 0.18 : 0
+      for (const side of [-1, 1]) a.root.getObjectByName('grip' + side).visible = false
     })
   }
   function setWorld(s, id, events, notifyImpact) {
@@ -220,6 +229,8 @@ export function stage(canvas, labels, onPoint) {
       yaw = desiredYaw = -0.52
       lift = pan = pullback = 0
       preview = false
+      camera.zoom = 1
+      camera.updateProjectionMatrix()
     }
     if (route && !s.hunts?.some((h) => h.id === route.id && h.hp && h.contributors)) route = null
     signals.setHunts(watchingHistory ? null : s.hunts)
@@ -522,25 +533,28 @@ export function stage(canvas, labels, onPoint) {
     }
     if (preview) {
       const aspect = camera.aspect
-      const h =
-        actors.size === 4
-          ? Math.max(7.58, 0.42 + 1.94 / (Math.tan((camera.fov * Math.PI) / 360) * aspect))
-          : aspect < 0.76
-            ? 6.55
-            : 6.08
-      camera.position.set(0, 1.42, h)
-      camera.lookAt(0, aspect < 0.76 ? 1.17 : 1.03, 0)
+      // Give the lead a half step of depth. Keep the shoulder line clear
+      // of the name and party controls on wide and narrow canvases.
+      const narrow = aspect < 0.94
+      const span = actors.size === 4 ? 3.34 : 2.54
+      const height = narrow
+        ? Math.max(3.35, (span * 0.746) / aspect)
+        : Math.max(canvas.clientWidth <= 900 ? 2.42 : 1.74, span / aspect)
+      const center = narrow ? 1.3 : 1.528
+      camera.position.set(
+        0,
+        center,
+        (height * camera.zoom) / (2 * Math.tan((fieldOfView * Math.PI) / 360)),
+      )
+      camera.lookAt(0, center, 0)
       player.root.rotation.y = turn
-      for (const a of actors.values())
-        if (a !== player) {
-          a.root.position.x =
-            aspect < 0.95
-              ? a.data.x * (actors.size === 4 ? 0.79 : Math.max(1.08, aspect * 1.95) / 1.83)
-              : a.data.x
-          a.root.position.z = a.data.z - (aspect < 0.95 ? 0.76 : 0)
-          a.shade.position.x = a.root.position.x
-          a.shade.position.z = a.root.position.z
-        }
+      for (const a of actors.values()) {
+        a.poseForRoster()
+        a.root.position.x = a.data.x * (narrow ? 0.317 : 0.425)
+        a.root.position.z = a === player ? 0.24 : a.data.z * 0.255
+        a.shade.position.x = a.root.position.x
+        a.shade.position.z = a.root.position.z
+      }
     } else if (battle) {
       const enemy = actors.get(target)
       encounterCamera(camera, field, battleAxis, canvas.clientWidth, canvas.clientHeight, bar)
