@@ -1,3 +1,4 @@
+import { lodgeSurvey } from './survey.mjs'
 import { PartyWaits } from './world-waits.mjs'
 import { z } from 'zod'
 import { actionBrief } from './brief.mjs'
@@ -654,7 +655,9 @@ export class WorldRoom {
     )
     const drill = owner && inspect && crownfallDrill(self, mode)
     const command = owner && inspect && firstCommand(self, mode)
+    const survey = owner && inspect && lodgeSurvey(self, mode, enemies)
     const tactics = {
+      ...(survey && { survey }),
       reach,
       restHp: restHp(self),
       sigils: choices,
