@@ -9,11 +9,11 @@ export function hairBrush(loose, base, shine) {
   const batches = new Map()
   const tailRanges = []
   let stroke = 31
-  function grid(parent, cols, rows, point, strands = 1, tone = 1, offset = 0, tailArc) {
+  function grid(parent, cols, rows, point, strands = 1, tone = 1, offset = 0, tailArc, chestLift) {
     if (!batches.has(parent)) batches.set(parent, { p: [], uv: [], shade: [], ix: [] })
     const { p, uv, shade, ix } = batches.get(parent),
       start = p.length / 3
-    if (parent === loose && tailArc) tailRanges.push({ start, cols, rows, tailArc })
+    if (parent === loose && tailArc) tailRanges.push({ start, cols, rows, tailArc, chestLift })
     for (let j = 0; j <= rows; j++)
       for (let i = 0; i <= cols; i++) {
         const u = i / cols,
@@ -28,7 +28,7 @@ export function hairBrush(loose, base, shine) {
         }
       }
   }
-  function ribbon(parent, path, width, tone = 1, bend) {
+  function ribbon(parent, path, width, tone = 1, bend, chestLift) {
     const curve = new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)))
     const steps = Math.ceil(Math.max(11, path.length * (path.length > 12 ? 1.5 : 2.3)))
     const frames = Array.from({ length: steps + 1 }, (_, j) => {
@@ -62,6 +62,7 @@ export function hairBrush(loose, base, shine) {
       tone,
       stroke++,
       bend,
+      chestLift,
     )
   }
   function finish() {
@@ -79,13 +80,17 @@ export function hairBrush(loose, base, shine) {
         // above the ears. Keep the cuff pinned and use the rig's two existing
         // spring channels, with no runtime simulation or extra draw batch.
         const [side, trail] = g.morphAttributes.position
-        for (const { start, cols, rows, tailArc } of tailRanges) {
+        for (const { start, cols, rows, tailArc, chestLift } of tailRanges) {
           for (let j = 0; j <= rows; j++) {
             const t = T.MathUtils.smoothstep(tailArc(j / rows), 0.25, 1)
             for (let i = 0; i <= cols; i++) {
               const k = start + j * (cols + 1) + i
               side.setXYZ(k, 0.26 * t, -0.036 * t, 0.075 * t)
-              trail.setXYZ(k, -0.06 * t, 0.115 * t, -0.28 * t)
+              // Locks worn over the jacket lift away from the chest.
+              const dz = chestLift === undefined
+                ? -0.28 * t
+                : chestLift * T.MathUtils.clamp((0.13 - g.attributes.position.getY(k)) / 0.6, 0, 1) ** 2
+              trail.setXYZ(k, -0.06 * t, 0.115 * t, dz)
             }
           }
         }

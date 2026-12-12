@@ -105,6 +105,7 @@ export function leadLocks(brush, head, loose, alias) {
           width,
           1.13,
           fall,
+          0.23,
         )
       }
     } else {

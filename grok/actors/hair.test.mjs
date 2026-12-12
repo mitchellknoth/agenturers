@@ -107,3 +107,50 @@ test('Runekeeper’s rear locks remain visible over the docked train', () => {
     actor.dispose()
   }
 })
+
+test('Runekeeper’s four front locks clear the jacket in motion', (t) => {
+  t.mock.method(Math, 'random', () => 0.75)
+  for (const [motion, speed, frames] of [['walk', 3, 120], ['sprint', 12, 120], ['strike', 0, 40]]) {
+    const actor = createActor('seer', 'Runekeeper')
+    try {
+      const hair = actor.root.getObjectByName('looseHair')
+      const jacket = actor.root.getObjectByName('jacket')
+      const position = hair.geometry.attributes.position
+      // Locate the four authored endpoints independently of ribbon batching.
+      const probes = []
+      for (const side of [-1, 1]) {
+        for (const [x, y] of [[0.268, -1.19], [0.307, -0.89]]) {
+          let tip = -1
+          for (let i = 0; i < position.count; i++) {
+            if (Math.abs(position.getX(i) - side * x) < 0.001 && Math.abs(position.getY(i) - y) < 0.001) tip = i
+          }
+          assert.ok(tip >= 0)
+          // Each row spans three vertices. Sample the free tip and three
+          // points up the taper where its outer edge crosses the chest.
+          probes.push(tip, tip - 6, tip - 12, tip - 18)
+        }
+      }
+      if (motion === 'strike') actor.play('strike')
+      const ray = new Raycaster()
+      const point = new Vector3()
+      let jacketHits = 0
+      for (let frame = 0; frame < frames; frame++) {
+        actor.update(1 / 60, speed > 0, speed / 60)
+        actor.root.updateMatrixWorld(true)
+        for (const vertex of probes) {
+          hair.localToWorld(hair.getVertexPosition(vertex, point))
+          ray.ray.origin.set(point.x, point.y, 3)
+          ray.ray.direction.set(0, 0, -1)
+          const cloth = ray.intersectObject(jacket, false)[0]
+          if (cloth) {
+            jacketHits++
+            assert.ok(point.z >= cloth.point.z, motion + ' frame ' + frame)
+          }
+        }
+      }
+      assert.ok(jacketHits >= frames, motion + ' sampled the jacket')
+    } finally {
+      actor.dispose()
+    }
+  }
+})
