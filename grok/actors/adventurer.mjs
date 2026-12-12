@@ -236,10 +236,15 @@ function glove(w, hand, side, { skin, artist, scout, order }, held) {
     const closed = held ? contour(curl(side, index), radii, index === 4, true) : undefined
     const sampled = (surface) => (u, v) =>
       surface(u, stations[Math.round(v * (stations.length - 1))] / (radii.length - 1))
-    w.shell(hand, sampled(pigment), 10, stations.length - 1, sampled(open), true, closed && sampled(closed))
+    const columns = 10
+    const finger = w.shell(
+      hand, sampled(pigment), columns, stations.length - 1, sampled(open), true, closed && sampled(closed),
+    )
+    // Rows on the wrist stay indexed in both poses, including the seam sample.
+    if (openFingers) finger.userData.skinFrom = ungloved ? 0 : (columns + 1) * stations.indexOf(3)
     function inset(color, cols, rows, pattern) {
       const project = (shape) => (u, v) => shape(...pattern(u, v))
-      w.shell(hand, color, cols, rows, project(open), true, closed && project(closed))
+      w.shell(hand, color, cols, rows, project(open), color === nail ? 'skin' : true, closed && project(closed))
     }
     if (openFingers) {
       // Lay the nail along the last phalanx. The crescent at each end
@@ -341,22 +346,6 @@ export function buildAdventurer(kind, design, alias, palette, equip) {
       0xf2e6da, 0xdaab65, 0x7f374f, 0xa53640,
     ][order] ?? cloth
   const skin = portrait(w, head, kind, key, glow)
-  // Warm reflected light below the jaw keeps the chin legible during turns.
-  section(
-    w,
-    chest,
-    (_u, v) =>
-      new T.Color(skin)
-        .multiply(new T.Color(1, 0.92 - 0.27 * v, 0.9 - 0.18 * v))
-        .multiplyScalar(1.01 - 0.36 * v)
-        .getHex(),
-    [
-      [0.497, 0.084, 0.063],
-      [0.558, 0.048, 0.048],
-      [0.615, 0.044, 0.048, 0.004],
-      [0.704, 0.055, 0.064, 0.013],
-    ],
-  )
   const style = { skin, slim, artist, scout, order, ink, gold, cloth, glow, accent }
   livery(w, chest, mantle, style)
   if (order === 0 || order === 1) {

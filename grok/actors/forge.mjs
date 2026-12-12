@@ -2,6 +2,7 @@
 import * as T from 'three'
 import { bakeHand } from './hand-poses.mjs'
 import { bakeDrape } from './drape.mjs'
+import { shadeShell, lightPilot, packPigments } from './surface-light.mjs'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 export function joint(parent, name, x = 0, y = 0, z = 0) {
@@ -29,32 +30,8 @@ export function forge({ metalness = 0.43, roughness = 0.34, illustrated = false 
     light: new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
   }
   if (illustrated) {
-    // Keep authored colors legible under firelight. Two broad light bands
-    // anchor the face planes; retain a little of the region's actual lighting.
-    for (const material of [materials.armor, materials.textile]) {
-      material.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <opaque_fragment>',
-          `
-          vec3 nWorld=inverseTransformDirection(normal,viewMatrix);
-          float facing=dot(nWorld,normalize(vec3(-.45,.83,.36)));
-          vec3 band=mix(vec3(.54,.52,.69),vec3(.96,.91,.87),smoothstep(-.18,-.06,facing));
-          band*=mix(.90,1.04,smoothstep(-.65,.60,facing));
-          band+=vec3(.10,.09,.06)*smoothstep(.52,.63,facing);
-          outgoingLight = mix(diffuseColor.rgb*band,clamp(outgoingLight,vec3(0.),diffuseColor.rgb*1.8),.18);
-          // Retain a narrow metal glint at grazing angles in the illustrated lighting.
-          vec3 halfLight=normalize(normalize(vec3(-.45,.83,.36))+inverseTransformDirection(normalize(vViewPosition),viewMatrix));
-          float glint=smoothstep(.90,.98,dot(nWorld,halfLight));
-          outgoingLight+=metalnessFactor*glint*vec3(.39,.32,.23);
-          // A restrained silhouette light separates dark cloth from hair.
-          float rim=1.-abs(dot(normalize(normal),normalize(vViewPosition)));
-          vec3 edge=mix(vec3(.07,.09,.15),vec3(.21,.145,.092),smoothstep(-.55,.45,nWorld.y));
-          outgoingLight+=edge*rim*rim*(.35+.65*smoothstep(.16,.78,rim));
-          outgoingLight*=.95+.12*smoothstep(-.45,.34,nWorld.x);
-          #include <opaque_fragment>`,
-        )
-      }
-    }
+    for (const material of [materials.armor, materials.textile])
+      material.onBeforeCompile = lightPilot
   }
   const matrix = new T.Matrix4()
   function add(parent, geometry, color, pos, size, orientation, lit = false) {
@@ -76,7 +53,10 @@ export function forge({ metalness = 0.43, roughness = 0.34, illustrated = false 
       surface.setAttribute('color', new T.BufferAttribute(colors, 3))
     }
     if (!parts.has(parent)) parts.set(parent, { armor: [], light: [], textile: [] })
-    parts.get(parent)[lit === 'textile' ? 'textile' : lit ? 'light' : 'armor'].push(surface)
+    if (lit === 'skin') surface.userData.skinFrom = 0
+    parts
+      .get(parent)
+      [lit === 'textile' || lit === 'skin' ? 'textile' : lit ? 'light' : 'armor'].push(surface)
     return surface
   }
   const gem = (p, c, pos, size, rotation, lit) =>
@@ -142,13 +122,23 @@ export function forge({ metalness = 0.43, roughness = 0.34, illustrated = false 
     geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
     geometry.setIndex(indices)
     if (colors.length) geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-    geometry.computeVertexNormals()
-    const surface = add(parent, geometry, color, [0, 0, 0], [1, 1, 1], null, textile ? 'textile' : false)
+    if (illustrated) shadeShell(geometry, columns, rows)
+    else geometry.computeVertexNormals()
+    const surface = add(
+      parent,
+      geometry,
+      color,
+      [0, 0, 0],
+      [1, 1, 1],
+      null,
+      textile === 'skin' ? 'skin' : textile ? 'textile' : false,
+    )
     if (fold) {
       const closed = new T.BufferGeometry()
       closed.setAttribute('position', new T.Float32BufferAttribute(folded, 3))
       closed.setIndex(indices)
-      closed.computeVertexNormals()
+      if (illustrated) shadeShell(closed, columns, rows)
+      else closed.computeVertexNormals()
       surface.userData.fold = closed
     }
     return surface
@@ -181,6 +171,7 @@ export function forge({ metalness = 0.43, roughness = 0.34, illustrated = false 
       for (const [surface, geometries] of Object.entries(batches)) {
         if (!geometries.length) continue
         const merged = mergeGeometries(geometries)
+        if (illustrated && surface !== 'light') packPigments(merged, geometries)
         if (illustrated) bakeDrape(bone.name, merged, geometries)
         if (illustrated && bone.name.startsWith('wrist')) bakeHand(merged, geometries)
         bone.add(new T.Mesh(merged, materials[surface]))

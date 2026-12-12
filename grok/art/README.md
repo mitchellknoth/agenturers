@@ -22,6 +22,16 @@ The tip of the nose, the lip edges and the underside of the chin should read in 
 
 Check the side light during the turn. A single horizontal threshold casts a straight stripe across the chin. Use cheek width and the depth of the chin to turn the shadow underneath. Leave the directional break on the cheek. Then inspect the full party while moving the camera, since fine eye paint can disappear at this scale or sparkle as it moves.
 
+## Lighting a finished outfit
+
+[Front](../proof/woven-light/front.jpg) · [Side light](../proof/woven-light/side.jpg) · [Backlight](../proof/woven-light/back.jpg) · [Collars](../proof/woven-light/collar.jpg) · [Full length](../proof/woven-light/full.jpg) · [Turn](../proof/woven-light/turn.mp4) · [Party](../proof/woven-light/party.jpg) · [Phone](../proof/woven-light/phone.jpg)
+
+The upper row shows the previous material on the same rigs. The lower row shows the revised material. In the film, the revised model is on the right. Look beneath Augur’s chin as the light grazes her neck, then check Pathfinder’s bare shoulder against her glove. The game captures use the packaged client.
+
+The [Arc System Works talk on character rendering](https://www.ggxrd.com/Motomura_Junya_GuiltyGearXrd.pdf#page=20) illustrates how the direction of a surface normal changes the shape of a painted shadow. A wrapped sleeve needs two texture coordinates on its seam, yet the light should pass across it continuously. [Surface light](../actors/surface-light.mjs) only joins normals where every row closes and the fold stays gentle. Keep creases and open edges separate.
+
+For an open collar, extend the neck from the fitted opening to the head. Two overlapping rings with different spacing can produce a row of tiny teeth in the shadow. [The surface tests](../actors/surface-light.test.mjs) check the neckline with rays, the seam with different patterns and the exposed fingers in both poses. When adding a glove, check the moving hand as well as the relaxed one. Assign exposed skin to the same vertices in both.
+
 ## Fitting the costumes
 
 [Original and revised](../proof/fastenings/compareCostume.jpg) · [Full length](../proof/fastenings/compareFull.jpg) · [All thirteen](../proof/fastenings/pose.jpg) · [Party](../proof/fastenings/party.jpg) · [Turn](../proof/fastenings/party-turn.jpg) · [Phone](../proof/fastenings/party-390.jpg)
