@@ -3,6 +3,8 @@ import { technique, beatLength, timing } from './actors/combat.mjs'
 import { strikeEffects } from './actors/strikes.mjs'
 import { contact, sigil } from './ornaments.mjs'
 import { createActor } from './actors.mjs'
+import { loadFacePaint } from './actors/face-paint.mjs'
+import faces from './art/faces.webp'
 import { landscape, elevation } from './land.mjs'
 import {
   aimYaw,
@@ -68,6 +70,11 @@ export function stage(canvas, labels, onPoint) {
   const invalidate = () => {
     dirty = true
   }
+  let painted = false
+  loadFacePaint(faces, () => {
+    painted = true
+    invalidate()
+  })
   motion.addEventListener('change', () => {
     if (motion.matches) for (const actor of actors.values()) actor.update(3, false)
     invalidate()
@@ -449,7 +456,7 @@ export function stage(canvas, labels, onPoint) {
   }
   function frame(now) {
     requestAnimationFrame(frame)
-    if (document.hidden || now - last < 1000 / (motion.matches ? 24 : 48)) return
+    if (!painted || document.hidden || now - last < 1000 / (motion.matches ? 24 : 48)) return
     if ((motion.matches || frozen) && !dirty) return
     dirty = false
     const dt = frozen ? 0 : Math.min(0.09, (now - last) * 0.001)

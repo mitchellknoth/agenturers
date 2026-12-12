@@ -43,6 +43,13 @@ export function createActor(kind, alias, id) {
     if (part.name) bone[part.name] = part
   })
   const { body, chest, head, mantle, slash, ward, seal, ascent, sparks } = bone
+  if (bone.facePaint) {
+    // Copies share a material, while each rig has its own blink phase.
+    bone.facePaint.onBeforeRender = function () {
+      this.material.uniforms.openLid.value = bone.lashes.scale.y
+      this.material.uniformsNeedUpdate = true
+    }
+  }
   const arms = [bone['arm-1'], bone.arm1],
     hands = [bone['hand-1'], bone.hand1]
   const hips = [bone['hip-1'], bone.hip1],
@@ -330,7 +337,9 @@ export function createActor(kind, alias, id) {
       mantle.rotation.x += 0.14 * stride + 0.14 * wind + 0.05 * breath
       mantle.rotation.y = -0.26 * chest.rotation.y + 0.045 * sway - 0.23 * drape.clothSwing
       const blink = T.MathUtils.euclideanModulo(age, 4.3)
-      bone.lashes.scale.y = blink < 0.16 ? Math.max(0.08, Math.abs(blink - 0.08) / 0.08) : 1
+      // Reduced-motion and paused views can keep a single pose indefinitely.
+      bone.lashes.scale.y =
+        dt > 0 && blink < 0.16 ? Math.max(0.08, Math.abs(blink - 0.08) / 0.08) : 1
       arms[1].rotation.y += 0.09 * sway + 0.2 * wind
     }
     if (motif && dt > 0 && death < 0) {

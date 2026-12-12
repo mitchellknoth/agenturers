@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { bakeFringe } from './face-paint.mjs'
 import { forge, joint } from './forge.mjs'
 import { livery } from './livery.mjs'
 import { portrait } from './portrait.mjs'
@@ -240,5 +241,6 @@ export function buildAdventurer(kind, design, alias, palette, equip) {
     rune: glow,
   })
   w.finish()
+  bakeFringe(head)
   return model
 }
