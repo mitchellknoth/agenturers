@@ -106,5 +106,5 @@ export function coiffure(w, head, alias, base, shine, length) {
   else for (let k = 0; k < n; k++) brush.grid(head, 4, 16, (u, t) => surface((k + u) / n, t, k), 1, 1, k)
   dressHair(brush, head, loose, alias, surface, hand, length)
   ornaments(w, head, loose, alias)
-  brush.finish()
+  brush.finish(alias === 'runekeeper')
 }
