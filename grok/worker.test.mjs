@@ -33,7 +33,7 @@ test('SDK client can discover, configure and read the same encounter as the fall
   const { tools } = await client.listTools()
   assert.deepEqual(
     tools.map((t) => t.name),
-    ['play_agenturers', 'enter_world', 'inspect_world', 'act_in_world', 'view_world', 'watch_world']
+    ['play_agenturers', 'enter_world', 'inspect_world', 'act_in_world', 'view_world', 'watch_world', 'companion_turn']
   )
   assert.equal(tools[0]._meta.ui.resourceUri, uri)
   for (const args of [
