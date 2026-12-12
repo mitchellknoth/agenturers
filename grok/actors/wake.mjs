@@ -27,6 +27,15 @@ export function wakeGeometry() {
   const g = new T.BufferGeometry()
   const vertices = 4 * (segments + 1)
   g.setAttribute('position', new T.BufferAttribute(new Float32Array(vertices * 3), 3).setUsage(T.DynamicDrawUsage))
+  // The dry tail loses coverage; the fine outer filament stays lighter at
+  // the nib. This gradient travels with the strip without texture uploads.
+  const tint = []
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments
+    tint.push(.6, .44, .46, .12 + .36*t, 1, .94, .88, .18 + .62*t,
+      .94, .92, 1, .26 + .64*t, 1, 1, 1, .42 + .58*t)
+  }
+  g.setAttribute('color', new T.Float32BufferAttribute(tint, 4))
   const ix = []
   for (let i = 0; i < segments; i++)
     for (const offset of [0, 2]) {
