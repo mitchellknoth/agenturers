@@ -706,6 +706,12 @@ export function stage(canvas, labels, onPoint, onBeat) {
       const turn = turntable.sample(now, reduced || pendingPhoto?.after.length)
       const width = canvas.clientWidth,
         height = canvas.clientHeight
+      // A portrait can be requested after rotation but before ResizeObserver
+      // has updated the drawing buffer. Match the frame that is being saved.
+      if (pendingPhoto && !turntable.moving) {
+        const size = renderer.getSize(new T.Vector2())
+        if (size.x !== width || size.y !== height) resize()
+      }
       const lens = !detail
         ? openingPortrait(actors.size, width, height)
         : detail === 'party'
