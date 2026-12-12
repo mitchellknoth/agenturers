@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Color, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { Color, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { aimYaw, fieldOfView } from './framing.mjs'
+import { roadLens } from './lenses.mjs'
 import { towns } from './settlements.mjs'
 import { elevation } from './terrain-surface.mjs'
 import { townInstruments } from './town-instruments.mjs'
-import { settlements } from './dawn.mjs'
+import { townHouses } from './town-houses.mjs'
 
 test('the instruments stand on the plaza perimeter, with a bounded shadow caster budget', () => {
   const { fixtures } = townInstruments(new Scene(), towns, elevation)
@@ -75,37 +77,64 @@ test('the training frame and the full rotating survey vane clear the existing ro
   // Project both meshes onto the horizontal line between their centers. A
   // positive gap separates every triangle, including between animation frames.
   const p = new Vector3()
-  settlements(
-    () => {},
-    elevation,
-    towns,
-    (u, v, z0, height, treeRadius) => (type, color, x, y, z, w, h, d) => {
-      if (treeRadius || (type !== 'tower' && type !== 'spire')) return
-      for (const { root, bounds, vane } of fixtures) {
-        if (bounds.max.y < y - h / 2 || bounds.min.y > y + h / 2) continue
-        const dx = x - root.position.x,
-          dz = z - root.position.z
-        const dist = Math.hypot(dx, dz)
-        if (dist > 7) continue
-        const roofExtent = (type === 'tower' ? 0.55 : 0.52) * Math.max(w, d)
-        for (const mesh of root.children) {
-          const pos = mesh.geometry.attributes.position
-          let reach = -Infinity
-          for (let j = 0; j < pos.count; j++) {
-            p.fromBufferAttribute(pos, j)
-            if (mesh === vane) {
-              reach = Math.max(reach, Math.hypot(p.x, p.z))
-            } else {
-              mesh.localToWorld(p).sub(root.position)
-              reach = Math.max(reach, (p.x * dx + p.z * dz) / dist)
-            }
-          }
-          assert.ok(
-            dist - reach - roofExtent > 0.02,
-            'insufficient clearance at ' + [x, y, z].join(', '),
-          )
-        }
+  const { homes } = townHouses(new Scene(), towns, elevation, new MeshBasicMaterial())
+  assert.equal(homes.length, 5 * towns.length)
+  for (const { home, town } of homes) {
+    const { root, vane } = fixtures[town]
+    const axis = home.position.clone().sub(root.position).setY(0).normalize()
+    let start = Infinity,
+      end = -Infinity
+    const vertices = home.geometry.attributes.position
+    for (let i = 0; i < vertices.count; i++) {
+      home.localToWorld(p.fromBufferAttribute(vertices, i))
+      start = Math.min(start, p.sub(root.position).dot(axis))
+    }
+    for (const mesh of root.children) {
+      const pos = mesh.geometry.attributes.position
+      for (let i = 0; i < pos.count; i++) {
+        p.fromBufferAttribute(pos, i)
+        const extent =
+          mesh === vane ? Math.hypot(p.x, p.z) : mesh.localToWorld(p).sub(root.position).dot(axis)
+        end = Math.max(end, extent)
       }
-    },
-  )
+    }
+    assert.ok(start - end > 0.02, 'insufficient clearance at ' + home.name)
+  }
+})
+
+test('the cast bell clears the compact HUD at the end of the Cinderwatch road', () => {
+  const { fixtures } = townInstruments(new Scene(), towns, elevation)
+  const root = fixtures[2].root
+  const positions = root.children[0].geometry.attributes.position
+  const rim = []
+  // Only the bronze casting and its ornaments extend this far in
+  // front of or behind the timber posts. Include the full upper ring.
+  for (let i = 0; i < positions.count; i++) {
+    const p = new Vector3().fromBufferAttribute(positions, i)
+    if (Math.abs(p.z) > 0.42) rim.push(root.localToWorld(p))
+  }
+  assert.ok(rim.length > 100)
+  const dst = towns[2]
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+  ]) {
+    const aspect = width / height
+    const camera = new PerspectiveCamera(fieldOfView, aspect, 0.08, 300)
+    const pitch = 0.15
+    const yaw = aimYaw(towns[0], dst, aspect)
+    const { pan, lift, distance } = roadLens(width, height, 168, 1)
+    const forward = new Vector3(Math.sin(yaw), 0, Math.cos(yaw))
+    const right = new Vector3(forward.z, 0, -forward.x)
+    const center = new Vector3(dst.x, elevation(dst.x, dst.z) + 1.07, dst.z)
+    center.addScaledVector(right, pan).addScaledVector(forward, -lift * Math.sin(pitch))
+    center.y += lift * Math.cos(pitch)
+    camera.position.copy(center).addScaledVector(forward, distance * Math.cos(pitch))
+    camera.position.y += distance * Math.sin(pitch)
+    camera.lookAt(center)
+    camera.updateMatrixWorld(true)
+    const rows = rim.map((p) => height * (1 - p.clone().project(camera).y) * 0.5)
+    assert.ok(Math.min(...rows) > 150, width + 'px top of bell ' + Math.min(...rows))
+    assert.ok(Math.max(...rows) < height - 168, 'bell below the command bar')
+  }
 })

@@ -1,3 +1,5 @@
+import { towns } from './settlements.mjs'
+
 // PlaneGeometry divides each grid square along the upper-right/lower-left diagonal.
 export const terrainWidth = 250
 export const terrainSteps = 148
@@ -13,6 +15,23 @@ for (let j = 0; j < stride; j++) {
       (1.7 * Math.sin(0.102 * x) * Math.cos(0.131 * z) +
         0.35 * Math.sin(0.4 * z + 0.18 * x) +
         0.24 * Math.cos(0.57 * x - 0.35 * z))
+  }
+}
+
+// Cut level terraces into the two hills. Read the original height at
+// each center first. Feet, prop foundations and the rendered grid all
+// use the same triangles, even where paving blends into the hill.
+for (const { x, z } of towns) {
+  const height = elevation(x, z)
+  for (let j = 0; j < stride; j++) {
+    for (let i = 0; i < stride; i++) {
+      const distance = Math.hypot(i * cell - terrainWidth / 2 - x, j * cell - terrainWidth / 2 - z)
+      if (distance >= 20) continue
+      const t = Math.max(0, (distance - 11) / 9)
+      const fade = t * t * (3 - 2 * t)
+      const k = j * stride + i
+      heights[k] = height + (heights[k] - height) * fade
+    }
   }
 }
 

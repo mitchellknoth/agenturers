@@ -20,15 +20,17 @@ test('ground cover keeps the planting layout, terrain contact and downstream ran
     roots[name] = [p.getX(lowest), p.getY(lowest), p.getZ(lowest)]
   }
   groundCover((type, color, x, y, z, w, h, d, a) => {
-    layout.update([type, ...[x,y,z,w,h,d,a].map(v => Math.round(v * 1000))].join(',') + '\n')
+    assert.equal(y, elevation(x, z) - (type === 'flowers' ? 0 : .018))
+    layout.update([type, ...[x,z,w,h,d,a].map(v => Math.round(v * 1000))].join(',') + '\n')
     const [rx, ry, rz] = roots[type]
     const u = x + rx*w*Math.cos(a) + rz*d*Math.sin(a)
     const v = z - rx*w*Math.sin(a) + rz*d*Math.cos(a)
     assert.ok(y + ry*h <= elevation(u,v), type + ' root above ground')
   }, elevation, scatter, detail)
-  // Recorded from f4a5781 at millimetre precision. The next scatter draw
-  // is consumed by non-vegetation dressing; shifting it moves fixtures.
-  assert.equal(layout.digest('hex'), '04639d887f7cb157e72c0e7552bcb69b43732c10da3e3100b1360b70078e6c22')
+  // Plan coordinates from #147 before leveling the squares. Heights follow
+  // the current ground exactly, with roots sunk by the amount checked above.
+  // The next scatter draw is consumed by non-vegetation dressing.
+  assert.equal(layout.digest('hex'), 'fa54c80431516e2fa20b5ae716001273f83a8bcd0b7f4220a8c5a7af291fab7d')
   assert.equal(scatter() * 4294967296, 2646417238)
   assert.equal(detail() * 4294967296, 3896646465)
   for (const shape of Object.values(shapes)) shape.dispose()

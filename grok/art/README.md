@@ -81,6 +81,18 @@ The four WebP sheets in this directory contain the outfit prints. [Cloth](../act
 5. **Test the pose in motion.** Watch the neck, elbow, hip and fingers through idle, walking, wind-up, impact and recovery. Check the supporting foot against a ground feature. Watch the ponytail change direction and the train settle. In reduced motion, check the chosen pose, open eyes and visible result of each turn.
 6. **Judge the assembled scene.** Frame a full body, an outfit and a face. Then use the four-seat roster, close travel, wide travel, battle and replay. Record the viewport, build and motion mode. Check the narrowest landscape action row with a touch target at each edge. Use synthetic public aliases in shared captures.
 
+## Staging the town square
+
+[Leader at the lodge](../proof/streets/lodge-after.jpg) · [Gate from the south](../proof/streets/gate-after.jpg) · [Dawnpost on a phone](../proof/streets/dawnpost-after.jpg)
+
+The first read is the party. The service prop and the stone ring mark the usable square. The houses frame the next street. Each door is scenery. Use the existing Party, training and map controls for town services.
+
+The [facade sheet](facades.webp) is an original AI-generated texture atlas, 1536 × 1024, packaged as WebP. The upper row holds an arched window, shutters, a double door and plaster. The lower row holds roof slates, timber, masonry and pavers. [House geometry](../town-houses.mjs) gives each building its own overhangs, sills, awning or lanterns. The sheet provides the smaller surface marks. Keep the gutters at the edges when repainting a cell.
+
+Each building clears the camera as one piece. When moving a house, check the unobstructed road, then orbit from behind it and look for any trim left floating over a pilot. The [terrain](../terrain-surface.mjs) levels the square by changing the original mesh heights. Boots, thresholds and plants use this same surface. The [floor material](../wilderness.mjs) colors the slate first, then blends in the local paving, road and grass. Its narrow brass ring runs at six world units, where town controls become available.
+
+The paired captures compare the local packaged client on `4f8b4e5` with this change. Pathfinder is at the center of Wayfarer’s Rest facing the camera after a drag, at (0, 16) approaching Cinderwatch and at (40, 32) in Dawnpost. All three scenes use a fixed local snapshot with reduced motion.
+
 ## Local review
 
 Use Node 24 with the locked dependencies. Run `npm start` in one terminal. In a second terminal, with Playwright and its Chromium installed, run

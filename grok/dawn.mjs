@@ -45,61 +45,7 @@ export function paintedSky(vista) {
 
 export function settlements(plant, ground, towns, structure) {
   for (const [index, { x, z }] of towns.entries()) {
-    const roof = [0x344e6a, 0x34746b, 0x9b5142][index]
     const trim = [0xbd9252, 0x9e7650, 0xd1a46c][index]
-    for (let i = 0; i < 5; i++) {
-      const a = i * 1.257 + 0.03,
-        u = x + Math.cos(a) * 11.5,
-        v = z + Math.sin(a) * 11.5
-      const y = ground(u, v),
-        height = i === 4 ? [6, 3.8, 5][index] : i % 2 ? 2.65 : 3.6
-      const add = structure(u, y, v, height + 5)
-      add('tower', 0xe6d9ba, u, y + height * 0.42, v, 3.5, height * 1.22, 3.5)
-      for (const level of [0, 0.22, 0.86, 1])
-        add('tower', 0x775052, u, y + height * level, v, 3.67, 0.19, 3.67)
-      for (let j = 0; j < 10; j++) {
-        const phi = (j * Math.PI) / 5
-        const px = u + 1.74 * Math.sin(phi),
-          pz = v + 1.74 * Math.cos(phi)
-        add('block', 0x5d4760, px, y + height * 0.57, pz, 0.69, 1.14, 0.15, phi)
-        add('light', 0xffce7e, px, y + height * 0.57, pz, 0.5, 0.92, 0.17, phi)
-        add('block', roof, px, y + height * 0.57, pz, 0.065, 0.92, 0.21, phi)
-        add('block', roof, px, y + height * 0.62, pz, 0.54, 0.07, 0.21, phi)
-      }
-      if (i === 4) {
-        for (let j = 0; j < 8; j++) {
-          const phi = j * Math.PI / 4
-          const pennant = (type, color, level, w, h, radius) =>
-            add(type, color, u + radius * Math.sin(phi), y + height * level,
-              v + radius * Math.cos(phi), w, h, 0.09, phi)
-          pennant('block', roof, 0.78, 0.8, 0.68, 1.79)
-          pennant('crystal', roof, 0.72, 0.74, 0.66, 1.8)
-          pennant('crystal', trim, 0.785, 0.26, 0.42, 1.86)
-        }
-      }
-      // An open belfry, a sheltering eave and a lantern cupola give the
-      // three towns different rooflines. The entire roof follows its fixture.
-      if (i === 4 && index !== 1) {
-        add('tower', trim, u, y + height + 0.14, v, 4.02, 0.31, 4.02)
-        for (let j = 0; j < 8; j++) {
-          const phi = j * Math.PI / 4
-          add('block', roof, u + 1.33 * Math.sin(phi), y + height + 0.86,
-            v + 1.33 * Math.cos(phi), 0.18, 1.51, 0.23, phi)
-        }
-        add('tower', index === 0 ? 0x997347 : 0xffcd82, u, y + height + 0.91, v,
-          1.25, 1.07, 1.25)
-        add('tower', trim, u, y + height + 1.65, v, 3.8, 0.18, 3.8)
-      }
-      const lifted = i === 4 && index !== 1 ? 1.62 : 0
-      const roofBase = y + height + lifted
-      for (let l = 0; l < (index === 1 ? 1 : 2); l++) {
-        const w = 4.55 - l * 1.08
-        add('spire', roof, u, roofBase + 0.94 + l * 0.65, v, w, 2, w)
-        add('tower', trim, u, roofBase + l * 0.65, v, w, 0.08, w)
-      }
-      const ridge = roofBase + (index === 1 ? 1.86 : 2.51)
-      add('spire', trim, u, ridge + 0.26, v, 0.23, 0.68, 0.23)
-    }
     for (let i = 0; i < 5; i++) {
       const a = i * 1.257 + 0.57,
         u = x + Math.cos(a) * 12.9,
@@ -128,8 +74,11 @@ export function settlements(plant, ground, towns, structure) {
           r = 0.4 + 2 * Math.abs(Math.sin(k * 0.61)),
           px = u + Math.sin(b) * r,
           pz = v + Math.cos(b) * r
-        const w = 0.75 + 0.32 * Math.sin(k * 4)
-        plant(k % 3 ? 'sedge' : 'fern', 0xb2eb78, px, ground(px, pz), pz, w, w, w, b)
+        // Nest taller ferns inside a skirt of flowering grasses. Keep
+        // the ground contact on the same slope as the town approach.
+        const w = 1.18 + 0.42 * Math.sin(k * 4) + 0.48 * (1 - r / 2.4)
+        const tint = index === 2 ? 0xf6ce91 : index === 1 ? 0xa1dcc1 : 0xb9d991
+        plant(k % 3 ? 'sedge' : 'fern', tint, px, ground(px, pz) - .024, pz, w, w, w, b)
         if (k % 3 === 1)
           plant('flowers', k % 2 ? 0xbfacff : 0xffadd5, px, ground(px, pz), pz, w, w, w, b)
       }

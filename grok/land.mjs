@@ -11,6 +11,8 @@ import { observatory } from './observatory.mjs'
 import { paintedSky, settlements } from './dawn.mjs'
 import { overlook } from './overlook.mjs'
 import { townInstruments } from './town-instruments.mjs'
+import { houseMaterial, townHouses, shadeFoundations } from './town-houses.mjs'
+import facades from './art/facades.webp'
 import { towns } from './settlements.mjs'
 import { furnish, hearth } from './ornaments.mjs'
 import { landmarks } from './regions.mjs'
@@ -136,7 +138,10 @@ export function landscape(scene, dial) {
     }),
   )
   floor.receiveShadow = true
-  weatherFloor(floor.material)
+  const atlas = new T.TextureLoader().load(facades)
+  atlas.colorSpace = T.SRGBColorSpace
+  atlas.anisotropy = 4
+  weatherFloor(floor.material, atlas, towns)
   const arena = observatory(floorMap, rough, env, sky, scene, dial, random(954))
   const dome = paintedSky(arena.vista)
   scene.add(dome, floor)
@@ -256,15 +261,20 @@ export function landscape(scene, dial) {
   arch(-3, -16, 3.4, 7)
   arch(11, 12, 2.9, 5)
   const outer = landmarks.slice(1)
+  const nearSquare = (x, z, r) => towns.some((t) => Math.hypot(x - t.x, z - t.z) < r)
   for (let i = 0; i < 740; i++) {
     const x = rand() * 216 - 108,
       z = rand() * 216 - 108
-    if (towns.some((t) => Math.hypot(x - t.x, z - t.z) < 11)) continue
+    if (nearSquare(x, z, 11)) continue
     if (outer.some(([, a, b]) => Math.hypot(x - a, z - b) < 13)) continue
     if (Math.abs(x) < 5 || Math.abs(z) < 5 || Math.abs(x + z) < 4 || Math.hypot(x, z) < 12) continue
     const y = elevation(x, z),
       h = 1.7 + rand() ** 2 * 7
-    if (rand() < 0.64) {
+    // Consume the placement roll before trimming the town verge. Otherwise
+    // changing a single rock also re-rolls the forest and ruins downstream.
+    const spruce = rand() < 0.64
+    if (nearSquare(x, z, 14.4 + (spruce ? 0.32 : 0.56) * h)) continue
+    if (spruce) {
       const tint = x > 22 ? 0xd68573 : z < -45 && x < -35 ? 0xc9dee3 : 0xb6ffb3
       add('spruce', tint, x, y, z, h, h, h, i)
     } else add('rock', 0x8e9699, x, y, z, h * 0.86, h * 0.65, h, i)
@@ -274,9 +284,11 @@ export function landscape(scene, dial) {
       z = (rand() - 0.5) * 150
     if (Math.hypot(x, z) < 3) continue
     const size = 0.12 + rand() ** 3 * 0.72
+    const shade = rand() > 0.38 ? 0xb2b5a0 : 0x949683
+    if (nearSquare(x, z, 8)) continue
     add(
       'rock',
-      rand() > 0.38 ? 0xb2b5a0 : 0x949683,
+      shade,
       x,
       elevation(x, z),
       z,
@@ -286,7 +298,10 @@ export function landscape(scene, dial) {
       i,
     )
   }
-  groundCover(add, elevation, rand, random(7351))
+  function verge(type, color, x, y, z, ...args) {
+    if (!nearSquare(x, z, 8)) add(type, color, x, y, z, ...args)
+  }
+  groundCover(verge, elevation, rand, random(7351))
   const fixtures = [],
     gateFires = []
   function roadFixture(x, y, z, radius, height) {
@@ -321,6 +336,8 @@ export function landscape(scene, dial) {
   settlements(add, elevation, towns, (x, y, z, h, radius = 2.5) =>
     append.bind(null, roadFixture(x, y, z, radius, h)),
   )
+  const houses = townHouses(scene, towns, elevation, houseMaterial(atlas))
+  shadeFoundations(ground, houses.homes)
   const instruments = townInstruments(scene, towns, elevation)
   furnish(add, rand, elevation, brazier, column)
   const hidden = new T.Matrix4().makeScale(0, 0, 0)
@@ -467,6 +484,7 @@ export function landscape(scene, dial) {
           sphere.center.distanceToSquared(camera.position) <
             (sphere.radius + batch.userData.viewDistance) ** 2
       }
+      houses.update(camera, !preview && !battle, sight)
       instruments.update(camera, dt, !preview && !battle, sight)
       for (const fixture of fixtures) {
         const visible = !preview && !battle && !sight.obstructs(fixture.bounds)
