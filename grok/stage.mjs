@@ -21,6 +21,7 @@ import {
   travelPitch,
 } from './framing.mjs'
 import { turnTrack } from './turn-track.mjs'
+import { inspectionTurn } from './inspection-turn.mjs'
 import { companyStride, exchangeReady } from './travel.mjs'
 import {
   blocksSightline,
@@ -136,8 +137,8 @@ export function stage(canvas, labels, onPoint, onBeat) {
     drag,
     start,
     last = 0,
-    shake = 0,
-    turn = 0
+    shake = 0
+  const turntable = inspectionTurn()
   const crown = V(),
     opponent = V(),
     companion = V()
@@ -253,8 +254,15 @@ export function stage(canvas, labels, onPoint, onBeat) {
   // buffer is discarded after presentation and can be blank between frames.
   let pendingPhoto
   function cancelPhoto() {
-    pendingPhoto?.(null)
+    pendingPhoto?.ready(null)
     pendingPhoto = null
+  }
+  function turnPreview(amount, direct = false) {
+    // Finish the selected view for the export before applying new input.
+    if (pendingPhoto) pendingPhoto.after.push([amount, direct])
+    else if (direct) turntable.drag(amount)
+    else turntable.step(amount, performance.now(), motion.matches)
+    invalidate()
   }
   // Notify the spectator only when the animated seat or action changes.
   // A watch poll can carry several turns ahead of the playback clock.
@@ -284,6 +292,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
   function resetScene(history) {
     resetShot()
     cancelPhoto()
+    turntable.reset()
     dirty = true
     drag = start = null
     detail = ''
@@ -325,7 +334,6 @@ export function stage(canvas, labels, onPoint, onBeat) {
     camera.zoom = 1.8
     camera.updateProjectionMatrix()
     hero = 'main'
-    turn = 0
     const { offsets } = openingPortrait(lineup.length, canvas.clientWidth, canvas.clientHeight)
     lineup.forEach(({ role, name }, i) => {
       const { x, z, yaw } = offsets[i]
@@ -349,6 +357,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
     dirty = true
     if (preview) {
       cancelPhoto()
+      turntable.reset()
       detail = ''
       drag = start = null
       yaw = desiredYaw = -0.52
@@ -689,13 +698,20 @@ export function stage(canvas, labels, onPoint, onBeat) {
         (a === player || p.distanceToSquared(player.root.position) < 1156 || preview)
       ) {
         a.root.visible = true
-        sampleActor(a, reduced ? 0 : dt, moving, reduced ? 0 : distance)
+        if (!preview) sampleActor(a, reduced ? 0 : dt, moving, reduced ? 0 : distance)
       } else a.root.visible = false
       if (reduced && a.dead) a.root.visible = false
     }
     if (preview) {
+      const turn = turntable.sample(now, reduced || pendingPhoto?.after.length)
       const width = canvas.clientWidth,
         height = canvas.clientHeight
+      // A portrait can be requested after rotation but before ResizeObserver
+      // has updated the drawing buffer. Match the frame that is being saved.
+      if (pendingPhoto && !turntable.moving) {
+        const size = renderer.getSize(new T.Vector2())
+        if (size.x !== width || size.y !== height) resize()
+      }
       const lens = !detail
         ? openingPortrait(actors.size, width, height)
         : detail === 'party'
@@ -714,6 +730,8 @@ export function stage(canvas, labels, onPoint, onBeat) {
         a.root.position.set(x, 0.1, z)
         a.shade.position.set(x, 0.11, z)
         a.root.rotation.y = detail ? turn + yaw : a === player ? turn : yaw
+        // The drape springs should see this frame's change of heading.
+        sampleActor(a, reduced ? 0 : dt)
         a.poseForRoster(lens.offsets ? seat : undefined, actors.size)
         seat++
       }
@@ -909,8 +927,8 @@ export function stage(canvas, labels, onPoint, onBeat) {
     signals.update(reduced ? 0 : dt, player.root.position)
     land.update(camera, reduced ? 0 : dt, preview, player.root.position, battle, detail)
     renderer.render(scene, camera)
-    if (pendingPhoto) {
-      const ready = pendingPhoto
+    if (pendingPhoto && !turntable.moving) {
+      const { ready, after } = pendingPhoto
       pendingPhoto = null
       try {
         if (gl.isContextLost()) ready(null)
@@ -918,6 +936,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
       } catch {
         ready(null)
       }
+      for (const [amount, direct] of after) turnPreview(amount, direct)
     }
     if (finish && !replay.length && ![...actors.values()].some((a) => fx.pending(a) || a.dying)) {
       finishAfter ??= playbackTime + (reduced ? 0 : 0.6)
@@ -938,8 +957,9 @@ export function stage(canvas, labels, onPoint, onBeat) {
     dirty = true
     const dx = e.clientX - drag[0],
       dy = e.clientY - drag[1]
-    if (preview) turn += dx * 0.012
-    else {
+    if (preview) {
+      if (dx) turnPreview(dx * 0.012, true)
+    } else {
       desiredYaw = yaw -= dx * 0.008
       manualOrbit = true
       route = null
@@ -978,7 +998,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
     inspect(mode) {
       if (!preview) return
       cancelPhoto()
-      if (!detail || !mode) turn = 0
+      if (!detail || !mode) turntable.reset()
       detail = mode
       if (!mode) {
         camera.zoom = 1.8
@@ -989,14 +1009,13 @@ export function stage(canvas, labels, onPoint, onBeat) {
     capturePortrait() {
       if (!preview || !detail || pendingPhoto) return null
       return new Promise((resolve) => {
-        pendingPhoto = resolve
+        pendingPhoto = { ready: resolve, after: [] }
         invalidate()
       })
     },
     rotate(amount) {
       if (!detail) return
-      turn = amount ? turn + amount : 0
-      invalidate()
+      turnPreview(amount)
     },
     followLeader(value) {
       follow = value
