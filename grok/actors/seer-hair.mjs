@@ -18,7 +18,11 @@ export function bracerSweep(position) {
     const x = position.getX(i), y = position.getY(i), z = position.getZ(i)
     if (z < 0.10) continue
     const fall = MathUtils.smoothstep(-y, 0, 0.51)
-    shape.setXYZ(i, -0.12 * Math.sign(x) * fall, 0, -0.07 * fall)
+    // Draw the outer fall in toward the sternum as the arm lifts.
+    // Keep the order of neighboring edges as the lock narrows.
+    const collar = MathUtils.smoothstep(-y, 0.05, 0.24) * (1 - MathUtils.smoothstep(-y, 0.27, 1.06))
+    const draw = MathUtils.lerp(0.12 * Math.sign(x) * fall, 0.82 * x, collar)
+    shape.setXYZ(i, -draw, 0, -0.07 * fall + 0.08 * collar)
   }
   return shape
 }
@@ -29,9 +33,9 @@ export function gatherTemple(position) {
   for (let i = 0; i < position.count; i++) {
     const y = position.getY(i)
     const z = position.getZ(i)
-    // Release above the raised sleeve so Guard retains its original clearance.
-    if (z < 0.035 || y > 0.21 || y < -0.235) continue
-    const weight = MathUtils.smoothstep(y, -0.235, -0.098) *
+    // Ease out of the tuck over the full turn from the ear to the collar.
+    if (z < 0.035 || y > 0.21 || y < -0.4) continue
+    const weight = MathUtils.smoothstep(y, -0.4, -0.045) *
       (1 - MathUtils.smoothstep(y, 0.075, 0.21))
     const tucked = 0.049 + 0.24 * (z - 0.035)
     position.setZ(i, MathUtils.lerp(z, tucked, weight))
