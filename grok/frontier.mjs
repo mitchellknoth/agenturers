@@ -73,6 +73,7 @@ function notice(text) {
 }
 function dialog(title, ...lines) {
   refreshDrill = null
+  refreshAssignment = null
   $('heading').textContent = title
   $('copy').replaceChildren()
   for (const line of lines) {
@@ -335,7 +336,7 @@ $('company').onclick = () => {
           ? 'Send each draft to the captain’s original chat. Wait for confirmation before the next one.'
           : 'Select a companion to grant or remove control in town.',
       )
-      assignPanel(
+      refreshAssignment = assignPanel(
         dispatchRoot(),
         snapshot,
         watch
@@ -350,6 +351,7 @@ $('company').onclick = () => {
             },
         copyQuest,
       )
+      controls()
     })
   }
   partyEditor(
@@ -574,7 +576,7 @@ async function copyQuest(prompt, recipient) {
     dialog('Quest', prompt)
   }
 }
-let refreshSigils, refreshHunts, refreshTraining
+let refreshSigils, refreshHunts, refreshTraining, refreshAssignment
 $('sigils').onclick = () => {
   keys.clear()
   dialog('Hero sigils')
@@ -594,6 +596,7 @@ $('sigils').onclick = () => {
 }
 $('panel').addEventListener('close', () => {
   pointDraft = null
+  refreshAssignment = null
   refreshTraining = null
   refreshDrill = null
   refreshExpedition = null
@@ -633,9 +636,10 @@ function openTakePoint() {
     'Pick the opener → next pilot. The party shares HP. Linked Bots decide their own turns and earn personal XP through effective contributions.')
   $('copy').firstElementChild.className = 'point-guide'
   const label = m => m.name + (m.controlled ? ' · linked Bot' : ' · captain plays')
-  party.forEach((m, slot) => option(label(m) + ' → ' + party[(slot + 1) % party.length].name, async () => {
+  draft.buttons = party.map((m, slot) => option(label(m) + ' → ' + party[(slot + 1) % party.length].name, async () => {
     if (draft.checking || pointDraft !== draft) return
     draft.checking = true
+    controls()
     try {
       const fresh = await request('look', {}, id)
       if (pointDraft !== draft || !$('panel').open) return
@@ -651,8 +655,10 @@ function openTakePoint() {
       if (pointDraft === draft) notice(err.message)
     } finally {
       draft.checking = false
+      if (pointDraft === draft) controls()
     }
   }))
+  controls()
 }
 function setTarget(d, aim, rendered = false) {
   if (pointDraft && pointBasis(snapshot, d) !== pointDraft.basis) {
@@ -1072,6 +1078,10 @@ function controls() {
   for (const id of ['camp', 'flee', 'engage']) $(id).disabled = busy
   if ($('saveParty') && snapshot) $('saveParty').disabled = busy || !canEdit()
   if (snapshot && $('panel').open) {
+    refreshAssignment?.(busy)
+    if (pointDraft) {
+      for (const button of pointDraft.buttons) button.disabled = busy || Boolean(pointDraft.checking)
+    }
     refreshDrill?.(snapshot, busy, Boolean(expedition))
     refreshSigils?.(snapshot, busy)
     refreshTraining?.(snapshot, busy)
