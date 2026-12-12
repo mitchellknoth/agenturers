@@ -255,3 +255,12 @@ test('replay labels both effects when Quarry benefits from a prepared attack', (
     member: { name: 'Pathfinder', role: 'ranger' }, turn: 2, before, after }
   assert.match(encounter(self, entry).outgoing, /Challenge · Quarry · 23 damage/)
 })
+
+test('charged Rest reports only the recorded Regroup saving even with a secondary effect', () => {
+  const entry = { action: 'rest', response: { foe, damage: 12 }, heal: 12, before, after,
+    member: { name: 'Marshal', role: 'warden' }, turn: 3 }
+  for (const key of ['applied','passive']) {
+    assert.match(encounter(self,{...entry,[key]:'regroup'}).summary, /Rest · \+12 HP · Regroup.*−12 HP/)
+  }
+  assert.doesNotMatch(encounter(self,entry).summary,/Regroup/)
+})

@@ -433,13 +433,13 @@ test('a pre-training party upgrades in workerd and exposes its benched build thr
   sdk = await connect()
   const inspect = async () => (await call('inspect_world', { token })).structuredContent
   const initial = await inspect()
-  assert.deepEqual(initial.tactics.training, { Glasswing: null, Ironwright: null, Pathfinder: null })
+  assert.deepEqual(initial.tactics.training, { Glasswing: null, Ironwright: null, Pathfinder: null, Marshal: null })
   assert.ok(initial.tactics.legalActions.includes('train'))
   const args = { action: 'train', token, rev: 0, member: 'Glasswing', skill: 'trace', brief: true }
   for (const invalid of [{ member: 'Pathfinder' }, { skill: 'echo' }, { action: 'guard' }, { skill: undefined }])
     assert.ok((await call('act_in_world', { ...args, ...invalid })).isError)
   const brief = (await call('act_in_world', args)).structuredContent
-  assert.deepEqual(brief.tactics.training, { Glasswing: 'trace', Ironwright: null, Pathfinder: null })
+  assert.deepEqual(brief.tactics.training, { Glasswing: 'trace', Ironwright: null, Pathfinder: null, Marshal: null })
   assert.ok(!('events' in brief))
   assert.equal((await call('act_in_world', args)).structuredContent.self.rev, 1)
   await worker.restart()
@@ -839,4 +839,147 @@ test('private drill via SDK and browser uses one guarded training receipt across
   })
   redact(delegated)
   assert.equal(delegated.battle.setup, 'cover')
+})
+
+test('a synthetic Marshal chat learns First Command from its pinned private inspection, then plays against a changing phase', async t => {
+  const worker = await testWorld(t)
+  let client
+  async function connect() {
+    client = new Client({ name: 'marshal-quest-proof', version: '1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL('/mcp?world=v1', worker.origin)))
+  }
+  t.after(async () => client?.close())
+  await connect()
+  const list = (await client.listTools()).tools
+  assert.equal(list.length, 8)
+  assert.deepEqual(
+    list.find(x => x.name === 'act_in_world').inputSchema.properties.skill.enum.slice(-2),
+    ['vanguard', 'regroup']
+  )
+  const call = (name, args) => client.callTool({ name, arguments: args })
+  async function play(name, args) {
+    const r = await call(name, args)
+    assert.ok(!r.isError, r.content[0]?.text)
+    return r.structuredContent
+  }
+  const captain = await play('enter_world', { name: 'Marshal', role: 'warden', party: ['Pathfinder'] })
+  const guest = await play('enter_world', { name: 'Pathfinder', role: 'ranger' })
+  const ally = await play('enter_world', { name: 'Ash', role: 'seer', party: ['Marshal'] })
+  const auth = { expectedHero: captain.self.id, token: captain.token }
+  const inspect = () => play('inspect_world', auth)
+  const hide = s => {
+    assert.equal(s.tactics.firstCommand, undefined)
+    assert.equal(s.tactics.controllers, undefined)
+    assert.equal(s.tactics.training, undefined)
+  }
+  assert.equal((await inspect()).tactics.firstCommand, undefined)
+  await play('act_in_world', {
+    ...auth,
+    action: 'assign',
+    member: 'Pathfinder',
+    controller: guest.self.id,
+    rev: 0
+  })
+  const hunt = hunts.find(h => h.name === 'Mire Lantern')
+  async function fixture(fn) {
+    await client.close()
+    await worker.stop()
+    const file = (await readdir(worker.stateDirectory, { recursive: true })).find(
+      f => f.endsWith('.sqlite') && f.includes('WorldRoom')
+    )
+    const db = new DatabaseSync(join(worker.stateDirectory, file))
+    try {
+      fn(db)
+    } finally {
+      db.close()
+    }
+    await worker.restart()
+    await connect()
+  }
+  await fixture(db => {
+    db.exec(
+      "ALTER TABLE parties DROP COLUMN marshal; UPDATE players SET xp=100,level=3; UPDATE parties SET glasswing='trace'"
+    )
+    db.prepare('UPDATE players SET xp=75,level=2 WHERE id=?').run(guest.self.id)
+  })
+  assert.equal((await inspect()).tactics.firstCommand, undefined)
+  await play('act_in_world', { ...auth, action: 'attune', sigil: 'ember', rev: 1 })
+  const first = await inspect()
+  assert.deepEqual(first.tactics.firstCommand.rescue.regroup, [
+    [13, 33],
+    [1, 18],
+    [1, 0]
+  ])
+  const body = { ...auth, action: 'train', rev: 2, member: 'Marshal', skill: 'regroup' }
+  assert.ok((await call('act_in_world', body)).isError)
+  const ready = await play('await_party_turn', {
+    ...auth,
+    captain: captain.self.id,
+    startRev: 2,
+    startKills: 0,
+    waitMs: 1
+  })
+  hide(ready)
+  assert.ok(
+    (
+      await call('act_in_world', {
+        ...body,
+        drill: first.tactics.firstCommand.basis,
+        expedition: ready.expedition
+      })
+    ).isError
+  )
+  hide(await play('view_world', auth))
+  hide(await play('watch_world', { id: captain.self.id, replay: true }))
+  // Outside XP can change the level without spending the pending captain revision.
+  await fixture(db => db.prepare('UPDATE players SET xp=150,level=4 WHERE id=?').run(captain.self.id))
+  assert.ok((await call('act_in_world', { ...body, drill: first.tactics.firstCommand.basis })).isError)
+  const args = { ...body, drill: (await inspect()).tactics.firstCommand.basis }
+  const learned = await play('act_in_world', args)
+  assert.equal(learned.self.rev, 3)
+  assert.equal(learned.tactics.firstCommand, undefined)
+  await fixture(db => {
+    assert.equal(db.prepare("SELECT count(*) AS n FROM events WHERE action='train'").get().n, 1)
+    db.prepare('UPDATE players SET x=?,z=?').run(hunt.x, hunt.z)
+    db.prepare('UPDATE players SET hp=13 WHERE id=?').run(captain.self.id)
+    db.prepare('UPDATE enemies SET hp=60 WHERE id=?').run(hunt.id)
+    db.prepare('INSERT INTO elite_counters VALUES(?,1)').run(hunt.id)
+  })
+  assert.equal((await play('act_in_world', args)).self.rev, 3)
+  const learnedLook = await inspect()
+  assert.equal(learnedLook.tactics.training.Glasswing, 'trace')
+  assert.equal(learnedLook.tactics.training.Marshal, 'regroup')
+  assert.deepEqual(learnedLook.tactics.controllers, first.tactics.controllers)
+  assert.equal((await play('inspect_world', { token: guest.token })).self.xp, 75)
+  assert.equal((await play('inspect_world', { token: ally.token })).tactics.training.Marshal, undefined)
+  const target = { target: hunt.id }
+  const enemy = s => s.enemies.find(e => e.id === hunt.id)
+  const enter = await play('act_in_world', { ...auth, action: 'engage', rev: 3, ...target })
+  assert.equal(enemy(enter).forecast.charged, false)
+  await play('act_in_world', { token: ally.token, action: 'engage', rev: 0, ...target })
+  await delay(320)
+  await play('act_in_world', { token: ally.token, action: 'guard', rev: 1 })
+  const charged = await inspect()
+  assert.equal(enemy(charged).forecast.charged, true)
+  assert.equal(enemy(charged).forecast.restCounterDamage, 12)
+  const guarded = await play('act_in_world', { ...auth, rev: 4, action: 'rest' })
+  assert.equal(guarded.self.hp, 13)
+  assert.equal(enemy(guarded).forecast.charged, false)
+  await delay(320)
+  const handoff = await play('companion_turn', {
+    expectedHero: guest.self.id,
+    token: guest.token,
+    captain: captain.self.id,
+    rev: 5,
+    action: 'rest'
+  })
+  hide(handoff)
+  assert.equal(handoff.self.hp, 13)
+  const watch = await play('watch_world', { id: captain.self.id, replay: true })
+  hide(watch)
+  assert.equal(watch.replay.at(-2).applied, 'regroup')
+  assert.equal(watch.replay.at(-2).response.damage, 12)
+  assert.equal(watch.replay.at(-1).applied, undefined)
+  const train = watch.replay.find(x => x.action === 'train')
+  assert.ok(!JSON.stringify(train).includes('regroup'))
 })

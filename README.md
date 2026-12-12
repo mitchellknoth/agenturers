@@ -50,6 +50,15 @@ At 100 XP (level 3), open **Party → Training** in any town while alive and out
 
 The private captain view lists choices in `tactics.training`. Use `act_in_world` with `action:"train"`, the public `member` name and lowercase `skill`. The captain’s forecast includes `prepares` for actions that would leave an opening. Guests and spectators see the current damage estimates and any opening already prepared. Inspect `battle.setup` before acting. The next accepted combat turn spends the opening, even if it uses a different move. Waiting preserves it and the encounter ending clears it.
 
+#### Marshal’s First Command
+
+A living **Marshal / warden** who leads an encounter party, including a solo party, can choose First Command at **100 XP (level 3)**. Attune a sigil first. In Cinderwatch, open **Party → Training → Marshal**. Review the practice opening, the charged rescue and which turns would place Marshal under a charge. The practice uses the confirmed seats and their lessons. The rescue starts at 13 HP. Its follow-up assumes the next seats choose Strike. Other hunters can change the live phase.
+
+- **Vanguard** makes Marshal’s Strike or Mark against a full-health foe take the guarded counter if the foe survives. Stone and a pending Cover still apply.
+- **Regroup** heals normally on battle Rest. When the guardian is charged, it spends the charge and deals ordinary counter damage, preserving a stronger existing Guard. Check the HP left after the next seat acts.
+
+The captain confirms one path and can respec for free in any town. An original Bot chat can use its existing bearer and pinned `expectedHero` to `inspect_world`, compare `tactics.firstCommand`, and wait for the human’s exact choice. After confirmation it re-inspects the same save and confirmed formation, then uses `act_in_world` once with `action: "train"`, `member: "Marshal"`, the chosen `skill`, the original `rev` and the original `firstCommand.basis` as `drill`. A watcher can copy a preparation request. Shared expedition drafts are a separate decision after training.
+
 #### Rehearse Crownfall in Cinderwatch
 
 At level 3, put Ironwright in a confirmed party of at least two and open **Party → Training → Ironwright → Rehearse Crownfall**. Practice uses the captain’s current HP, level and sigil, and the next seat’s own party lesson. Compare remaining party and foe HP just before Mark expires and at expiry. Protect sets a 10 HP loss limit for either timing. Press favors a finish. Both require survival at both timings.
