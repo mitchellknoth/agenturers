@@ -123,10 +123,22 @@ with sync_playwright() as pw:
     capture("training-mobile")
     assert accept("#train")["tactics"]["training"]["Glasswing"] == "trace"
     print("Reserve training, lineup, resume and respec passed")
-    find("#map").tap()
-    box = find("#atlas").bounding_box()
-    find("#atlas").tap(position=dict(x=box["width"] * (.5 + 15/218),
-                                      y=box["height"] * (.5 - 14/218)))
+
+    def travel(x, z):
+        find("#map").tap()
+        box = find("#atlas").bounding_box()
+        find("#atlas").tap(position=dict(x=box["width"] * (.5 + x/218),
+                                          y=box["height"] * (.5 + z/218)))
+
+    # The direct path goes through the wraith at (6, -5). Its 20 s respawn
+    # can expire during the lineup, reload and respec, especially in software
+    # WebGL. Approach the golem from the south regardless of the spawn clock.
+    with hero.expect_response(lambda r: r.url.endswith("/world/act") and
+                              r.request.post_data_json["action"] == "move" and
+                              r.request.post_data_json["x"] > 11) as waypoint:
+        travel(13, 2)
+    assert waypoint.value.ok and not waypoint.value.json()["battle"]
+    travel(15, -14)
     expect(find("#turn")).to_contain_text("Turn 1", timeout=16000)
     assert accept("[data-act=guard]")["battle"]["target"] == "e-1"
     marked = accept("[data-act=mark]")

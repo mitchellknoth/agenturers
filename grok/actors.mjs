@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { buildModel, kinds, runeColor, trimColor } from './actors/models.mjs'
 import { guardianFor } from './actors/guardians.mjs'
+import { rosterPose } from './actors/poses.mjs'
 import { pilotFor } from './actors/pilots.mjs'
 import { technique, timing } from './actors/combat.mjs'
 import { animateSigil, buildSigil, isSigil } from './actors/sigils.mjs'
@@ -70,6 +71,8 @@ export function createActor(kind, alias, id) {
 
   const canEquip = ['warden', 'ranger', 'seer'].includes(kind)
   const drape = canEquip && secondaryMotion(rig)
+  const knee = canEquip && new T.Vector3()
+  const toChest = canEquip && new T.Quaternion()
   let equipped = null,
     badge,
     motif
@@ -327,6 +330,18 @@ export function createActor(kind, alias, id) {
       // comparatively level and the trailing forearm finishes the backswing.
       chest.position.x = 0.033 * gaitRoll
       chest.rotation.z += 0.063 * gaitRoll
+      toChest.copy(chest.quaternion).invert()
+      for (let i = 0; i < 2; i++) {
+        // Find the knee in the same local frame as the fabric, including
+        // twists of the upper body and the lunge of a sweeping attack.
+        knee
+          .copy(knees[i].position)
+          .applyQuaternion(hips[i].quaternion)
+          .add(hips[i].position)
+          .sub(chest.position)
+          .applyQuaternion(toChest)
+        bone.panels.morphTargetInfluences[i + 2] = clamp((knee.z - 0.139) * 3.25, 0, 1)
+      }
       hands[0].rotation.x += 0.22 * Math.sin(gait - 0.58) * stride
       hands[1].rotation.x -= 0.22 * Math.sin(gait - 0.58) * stride
       head.rotation.z -= 0.047 * gaitRoll
@@ -362,22 +377,9 @@ export function createActor(kind, alias, id) {
   }
   // Apply the selection pose after the animation sample. Preview instances
   // are discarded when entering the world, so field grips remain equipped.
+  const pilot = design && canEquip ? alias.trim().toLowerCase() : 'marshal'
   function poseForRoster() {
-    const scout = kind === 'ranger',
-      seer = kind === 'seer'
-    const lean = scout ? -0.09 : seer ? 0.054 : -0.026
-    chest.rotation.z += lean
-    chest.rotation.y += scout ? 0.31 : seer ? -0.38 : 0.16
-    head.rotation.z -= lean * 0.48
-    head.rotation.y -= chest.rotation.y * 0.87 + Math.sin(root.rotation.y) * 0.265
-    head.rotation.x += seer ? 0.064 : -0.023
-    // Relaxed arm on the far side, bent elbow on the near side.
-    arms[0].rotation.z = seer ? -0.26 : scout ? -0.085 : -0.155
-    arms[1].rotation.z = scout ? 0.34 : seer ? 0.08 : 0.116
-    arms[1].rotation.x = scout ? 0.17 : seer ? -0.077 : 0.08
-    hands[1].rotation.x = scout ? -0.46 : -0.18
-    hands[1].rotation.z = scout ? -0.76 : 0
-    hands[0].rotation.z = seer ? 0.18 : 0
+    rosterPose(bone, pilot, root.rotation.y, age)
   }
   function dispose() {
     if (disposed) return

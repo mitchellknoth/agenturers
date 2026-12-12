@@ -1,12 +1,12 @@
 import * as T from 'three'
 import { bakeFringe } from './face-paint.mjs'
 import { forge, joint } from './forge.mjs'
+import { greave, sleeve, waist } from './vestments.mjs'
 import { livery } from './livery.mjs'
 import { portrait } from './portrait.mjs'
 
 const tau = Math.PI * 2
 const dark = 0x222130
-const ivory = 0xf6ecdd
 // Each ring is [height, half width, half depth, sagittal offset].
 function section(w, bone, color, rings) {
   w.shell(
@@ -22,7 +22,8 @@ function section(w, bone, color, rings) {
   )
 }
 
-function legs(w, body, side, gold, ink, slim) {
+function legs(w, body, side, style) {
+  const { gold, ink, slim } = style
   const hip = joint(body, 'hip' + side, side * (slim ? 0.086 : 0.095), 0.99, 0)
   const knee = joint(hip, 'knee' + side, 0, -0.45, 0.015)
   const ankle = joint(knee, 'ankle' + side, 0, -0.438, 0)
@@ -54,12 +55,7 @@ function legs(w, body, side, gold, ink, slim) {
     [-0.342, 0.039, 0.045, -0.012],
     [-0.442, 0.039, 0.041, 0],
   ])
-  for (const y of [-0.052, -0.073])
-    section(w, knee, ink, [
-      [y, 0.065, 0.066, -0.009],
-      [y - 0.011, 0.065, 0.066, -0.009],
-    ])
-  w.rod(knee, gold, [side * 0.042, -0.072, 0.042], [side * 0.019, -0.32, 0.033], 0.005, 0.002)
+  greave(knee, side, style)
   section(w, ankle, dark, [
     [0.069, 0.039, 0.042],
     [0.012, 0.045, 0.055],
@@ -74,105 +70,37 @@ function legs(w, body, side, gold, ink, slim) {
   w.rod(ankle, gold, [-0.042, -0.038, 0.098], [0.042, -0.038, 0.098], 0.006)
 }
 
-function sleeve(w, arm, hand, side, skin, style) {
-  const { slim, artist, scout, cloth, gold, ink, accent, order } = style
-  const bare = slim && (artist || (scout && side === 1) || order === 4)
-  const silk = artist ? (side === 1 ? ivory : cloth) : side === 1 && !slim ? ink : accent
-  const shoulder = slim ? 0.049 : 0.062
-  section(
-    w,
-    arm,
-    (u, v) =>
-      new T.Color(bare ? skin : silk)
-        .multiplyScalar(0.81 + 0.18 * Math.cos(u * tau) + 0.17 * Math.sin(v * Math.PI))
-        .getHex(),
-    [
-      [0.052, 0.007, 0.011],
-      [0.047, shoulder * 0.44, shoulder * 0.55],
-      [0.036, shoulder * 0.78, shoulder * 0.84],
-      [0.019, shoulder * 0.98, shoulder * 1.03],
-      [-0.014, shoulder * 1.04, shoulder * 1.08],
-      [-0.058, shoulder, shoulder * 1.06],
-      [-0.144, shoulder * 0.9, shoulder],
-      [-0.238, 0.039, 0.045],
-      [-0.304, 0.035, 0.04],
-      [-0.335, 0.025, 0.023],
-    ],
-  )
-  if (artist || order === 1) {
-    const bell = artist ? 0.056 : 0.085
-    const low = artist ? -0.224 : -0.166
-    const high = artist ? -0.194 : -0.021
-    const cap = (u, t, edge = 0) => {
-      const a = tau * u,
-        r = bell * (0.92 + 0.08 * t) + edge
-      return [Math.sin(a) * r, high + (low - high) * t - 0.015 * Math.sin(a), r * Math.cos(a)]
-    }
-    w.shell(arm, artist ? gold : accent, 18, 5, (u, t) => cap(u, t), !artist)
-    for (const row of [0.14, 0.76])
-      w.shell(arm, artist ? ink : gold, 18, 1, (u, t) => cap(u, row + 0.064 * t, 0.001))
-    w.gem(arm, gold, [0.031 * side, low + 0.014, bell * 0.88], [0.009, 0.013, 0.007])
-  }
-  const cuff = bare ? -0.139 : -0.075
-  const r = shoulder * (bare ? 1 : 1.08)
-  section(w, arm, ink, [
-    [cuff, r, r + 0.008],
-    [cuff - 0.045, r * 0.94, r + 0.003],
-  ])
-  section(w, arm, gold, [
-    [cuff - 0.006, r + 0.002, r + 0.009],
-    [cuff - 0.012, r + 0.002, r + 0.009],
-  ])
-  if (!bare) {
-    for (const i of [0, 1, 2])
-      w.rod(
-        arm,
-        i === 2 ? gold : cloth,
-        [-0.027, -0.119 - i * 0.025, r * 0.83],
-        [0.027, -0.099 - i * 0.025, r * 0.88],
-        0.004,
-      )
-  }
-  const flare = artist ? (side === 1 ? 0.095 : 0.055) : scout ? 0.042 : 0.056
-  section(w, hand, silk, [
-    [0.035, 0.035, 0.041],
-    [0, 0.041, 0.046],
-    [-0.071, 0.05, 0.051],
-    [-0.14, flare * 0.92, flare * 0.92],
-    [-0.213, flare, flare],
-  ])
-  section(w, hand, ink, [
-    [-0.191, flare + 0.002, flare + 0.002],
-    [-0.221, flare + 0.003, flare + 0.003],
+function glove(w, hand, side, { skin, slim, gold }) {
+  const leather = 0x352e3d
+  section(w, hand, leather, [
+    [-0.17, 0.031, 0.036],
+    [-0.236, 0.029, 0.027],
+    [-0.251, 0.031, 0.026],
+    [-0.276, 0.038, 0.023],
+    [-0.3, 0.037, 0.018, 0.005],
+    [-0.312, 0.032, 0.014, 0.007],
   ])
   section(w, hand, gold, [
-    [-0.191, flare + 0.004, flare + 0.004],
-    [-0.197, flare + 0.004, flare + 0.004],
+    [-0.235, 0.032, 0.028],
+    [-0.241, 0.032, 0.028],
   ])
-  w.rod(hand, gold, [side * 0.021, -0.04, 0.045], [side * 0.025, -0.198, flare], 0.0025, 0.004)
-  w.gem(hand, gold, [side * 0.025, -0.174, flare], [0.011, 0.016, 0.006])
-  section(w, hand, dark, [
-    [-0.17, 0.031, 0.036],
-    [-0.247, 0.032, 0.032],
-    [-0.273, 0.038, 0.028],
-    [-0.313, 0.034, 0.023, 0.005],
-  ])
-  // Glove silhouette with separate tapered fingers.
+  // Stagger the knuckles and curl the outer fingers into the palm.
   for (let j = 0; j < 4; j++) {
-    const x = (j - 1.5) * 0.016
-    const length = [0.059, 0.069, 0.064, 0.05][j]
-    const tip = [x * 1.2, -0.305 - length, 0.024]
-    w.rod(hand, slim ? skin : dark, [x, -0.305, 0.004], tip, 0.009, 0.006, 'textile')
+    const x = side * (j - 1.5) * 0.017
+    const length = [0.072, 0.078, 0.066, 0.048][j]
+    const curl = (slim ? 0.013 : 0.026) + j * 0.006
+    const knuckle = [x, -0.298 + 0.001 * j, 0.005]
+    const mid = [x * 1.19, -0.298 - length * 0.53, 0.005 + 0.35 * curl]
+    const tip = [x * 1.25, -0.298 - length * 0.89, 0.005 + curl]
+    const last = [x * 1.21, tip[1] - 0.006 + 0.002 * j, tip[2] + 0.011]
+    const tone = slim ? skin : leather
+    w.rod(hand, tone, knuckle, mid, 0.0096, 0.0083, 'textile')
+    w.rod(hand, tone, mid, tip, 0.0086, 0.0068, 'textile')
+    w.rod(hand, tone, tip, last, 0.007, 0.004, 'textile')
   }
-  w.rod(
-    hand,
-    dark,
-    [-side * 0.023, -0.265, 0.012],
-    [-side * 0.043, -0.317, 0.039],
-    0.016,
-    0.009,
-    'textile',
-  )
+  const joint = [-side * 0.043, -0.29, 0.03]
+  w.rod(hand, leather, [-side * 0.021, -0.265, 0.009], joint, 0.016, 0.012, 'textile')
+  w.rod(hand, slim ? skin : leather, joint, [-side * 0.035, -0.312, 0.052], 0.012, 0.007, 'textile')
 }
 
 const cuts = [
@@ -200,9 +128,9 @@ export function buildAdventurer(kind, design, alias, palette, equip) {
   const model = new T.Group(),
     body = joint(model, 'body')
   const chest = joint(body, 'chest', 0, 0.99, 0)
-  const head = joint(chest, 'head', 0, slim ? 0.73 : 0.756, 0.013)
+  const head = joint(chest, 'head', 0, slim ? 0.691 : 0.719, 0.023)
   const mantle = joint(chest, 'mantle', 0, 0.509, -0.105)
-  head.scale.setScalar(slim ? 0.514 : 0.529)
+  head.scale.setScalar(slim ? 0.533 : 0.54)
   const [base, , gold, cloth, glow] = palette
   const ink = new T.Color(base).lerp(new T.Color(0x110f1f), 0.52).getHex()
   const accent =
@@ -211,20 +139,31 @@ export function buildAdventurer(kind, design, alias, palette, equip) {
       0xf2e6da, 0xdaab65, 0x7f374f, 0xa53640,
     ][order] ?? cloth
   const skin = portrait(w, head, kind, key, glow)
-  section(w, chest, skin, [
-    [0.506, 0.102, 0.079],
-    [0.572, 0.059, 0.055],
-    [0.641, 0.048, 0.05],
-    [0.757, 0.059, 0.06, 0.01],
-  ])
+  // Warm reflected light below the jaw keeps the chin legible during turns.
+  section(
+    w,
+    chest,
+    (_u, v) =>
+      new T.Color(skin)
+        .multiply(new T.Color(1, 0.92 - 0.27 * v, 0.9 - 0.18 * v))
+        .multiplyScalar(1.01 - 0.36 * v)
+        .getHex(),
+    [
+      [0.497, 0.084, 0.063],
+      [0.558, 0.048, 0.048],
+      [0.615, 0.044, 0.048, 0.004],
+      [0.704, 0.055, 0.064, 0.013],
+    ],
+  )
   const style = { skin, slim, artist, scout, order, ink, gold, cloth, glow, accent }
   livery(w, chest, mantle, style)
   const hands = []
   for (const side of [-1, 1]) {
-    legs(w, body, side, gold, ink, slim)
-    const arm = joint(chest, 'arm' + side, side * (slim ? 0.173 : 0.205), slim ? 0.492 : 0.523, 0)
+    legs(w, body, side, style)
+    const arm = joint(chest, 'arm' + side, side * (slim ? 0.172 : 0.193), slim ? 0.48 : 0.506, 0)
     const hand = joint(arm, 'hand' + side, 0, -0.309, 0.008)
-    sleeve(w, arm, hand, side, skin, style)
+    sleeve(w, arm, hand, side, style)
+    glove(w, hand, side, style)
     const grip = joint(hand, 'grip' + side, 0, -0.31, 0.036)
     grip.scale.setScalar(0.76)
     hands.push(grip)
@@ -241,6 +180,7 @@ export function buildAdventurer(kind, design, alias, palette, equip) {
     rune: glow,
   })
   w.finish()
+  waist(chest, style)
   bakeFringe(head)
   return model
 }

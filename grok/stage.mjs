@@ -5,6 +5,12 @@ import { contact, sigil } from './ornaments.mjs'
 import { createActor } from './actors.mjs'
 import { loadFacePaint } from './actors/face-paint.mjs'
 import faces from './art/faces.webp'
+import { loadVestments } from './actors/vestments.mjs'
+import hems from './art/hems.webp'
+import sleeves from './art/sleeves.webp'
+import coats from './art/vestments.webp'
+import mantles from './art/mantles.webp'
+import horizon from './art/highlands.jpg'
 import { landscape, elevation } from './land.mjs'
 import {
   aimYaw,
@@ -32,6 +38,9 @@ const V = (...a) => new T.Vector3(...a)
 const { clamp, damp } = T.MathUtils
 const motion = matchMedia('(prefers-reduced-motion:reduce)')
 export function stage(canvas, labels, onPoint) {
+  // Reuse the landscape texture during startup and without WebGL. An inline
+  // CSS URL would ship the full panorama a second time in the MCP card.
+  canvas.style.backgroundImage = 'url("' + horizon + '")'
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: true })
   if (!gl) return null
   const renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: true })
@@ -70,11 +79,12 @@ export function stage(canvas, labels, onPoint) {
   const invalidate = () => {
     dirty = true
   }
-  let painted = false
-  loadFacePaint(faces, () => {
-    painted = true
-    invalidate()
-  })
+  let paintJobs = 2
+  const painted = () => {
+    if (--paintJobs === 0) invalidate()
+  }
+  loadFacePaint(faces, painted)
+  loadVestments([coats, mantles, sleeves, hems], painted)
   motion.addEventListener('change', () => {
     if (motion.matches) for (const actor of actors.values()) actor.update(3, false)
     invalidate()
@@ -224,7 +234,7 @@ export function stage(canvas, labels, onPoint) {
         z: i === 3 ? -0.92 : i === 2 ? -1.28 : i ? -0.87 : 0.42,
         hp: 1,
       })
-      a.root.rotation.y = i ? -x * 0.18 : 0
+      a.root.rotation.y = i ? -x * 0.125 : 0
       for (const side of [-1, 1]) a.root.getObjectByName('grip' + side).visible = false
     })
   }
@@ -456,7 +466,7 @@ export function stage(canvas, labels, onPoint) {
   }
   function frame(now) {
     requestAnimationFrame(frame)
-    if (!painted || document.hidden || now - last < 1000 / (motion.matches ? 24 : 48)) return
+    if (paintJobs || document.hidden || now - last < 1000 / (motion.matches ? 24 : 48)) return
     if ((motion.matches || frozen) && !dirty) return
     dirty = false
     const dt = frozen ? 0 : Math.min(0.09, (now - last) * 0.001)
@@ -543,11 +553,11 @@ export function stage(canvas, labels, onPoint) {
       // Give the lead a half step of depth. Keep the shoulder line clear
       // of the name and party controls on wide and narrow canvases.
       const narrow = aspect < 0.94
-      const span = actors.size === 4 ? 3.34 : 2.54
+      const span = actors.size === 4 ? 2.99 : 2.4
       const height = narrow
-        ? Math.max(3.35, (span * 0.746) / aspect)
-        : Math.max(canvas.clientWidth <= 900 ? 2.42 : 1.74, span / aspect)
-      const center = narrow ? 1.3 : 1.528
+        ? Math.max(2.26, (actors.size === 4 ? 1.42 : 1.23) / aspect)
+        : Math.max(canvas.clientWidth <= 900 ? 2.02 : 1.58, span / aspect)
+      const center = narrow ? 1.386 : 1.546
       camera.position.set(
         0,
         center,
@@ -557,8 +567,8 @@ export function stage(canvas, labels, onPoint) {
       player.root.rotation.y = turn
       for (const a of actors.values()) {
         a.poseForRoster()
-        a.root.position.x = a.data.x * (narrow ? 0.317 : 0.425)
-        a.root.position.z = a === player ? 0.24 : a.data.z * 0.255
+        a.root.position.x = a.data.x * (narrow ? 0.305 : 0.445)
+        a.root.position.z = a === player ? (narrow ? 0.89 : 0.24) : a.data.z * (narrow ? 0.6 : 0.33)
         a.shade.position.x = a.root.position.x
         a.shade.position.z = a.root.position.z
       }

@@ -415,6 +415,8 @@ export function landscape(scene) {
     points,
     new T.PointsMaterial({
       color: 0xffb15a,
+      map: glow.map,
+      depthWrite: false,
       size: 0.042,
       transparent: true,
       opacity: 0.9,
