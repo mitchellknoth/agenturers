@@ -42,15 +42,19 @@ export function bakeFringe(head) {
   for (const mesh of head.children) {
     if (!mesh.isMesh || mesh.name === 'facePaint') continue
     const p = mesh.geometry.attributes.position
-    // Rigid forge batches consist of non-indexed triangles in joint space.
-    for (let i = 0; i < p.count; i += 3) {
-      if (Math.max(p.getZ(i), p.getZ(i + 1), p.getZ(i + 2)) < 0.106) continue
-      const x = (p.getX(i) + 0.2) * scale - 0.5
-      const y = (p.getY(i) + 0.1) * scale - 0.5
-      const ax = (p.getX(i + 1) - p.getX(i)) * scale
-      const ay = (p.getY(i + 1) - p.getY(i)) * scale
-      const bx = (p.getX(i + 2) - p.getX(i)) * scale
-      const by = (p.getY(i + 2) - p.getY(i)) * scale
+    // Hair ribbons reuse vertices. Rigid ornament batches are triangle lists.
+    const indices = mesh.geometry.index?.array
+    for (let i = 0; i < (indices?.length ?? p.count); i += 3) {
+      const a = indices ? indices[i] : i
+      const b = indices ? indices[i + 1] : i + 1
+      const c = indices ? indices[i + 2] : i + 2
+      if (Math.max(p.getZ(a), p.getZ(b), p.getZ(c)) < 0.106) continue
+      const x = (p.getX(a) + 0.2) * scale - 0.5
+      const y = (p.getY(a) + 0.1) * scale - 0.5
+      const ax = (p.getX(b) - p.getX(a)) * scale
+      const ay = (p.getY(b) - p.getY(a)) * scale
+      const bx = (p.getX(c) - p.getX(a)) * scale
+      const by = (p.getY(c) - p.getY(a)) * scale
       const determinant = ax * by - ay * bx
       if (Math.abs(determinant) < 1e-6) continue
       const left = Math.max(0, Math.ceil(x + Math.min(0, ax, bx)))

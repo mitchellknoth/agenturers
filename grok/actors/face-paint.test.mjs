@@ -2,6 +2,41 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createActor } from '../actors.mjs'
 import { pilots } from '../pilots.mjs'
+import { BufferGeometry, Float32BufferAttribute, Group, Mesh, ShaderMaterial } from 'three'
+import { bakeFringe } from './face-paint.mjs'
+
+test('an indexed crown and a batch of loose triangles cast the same shadow', () => {
+  const crown = new BufferGeometry()
+  crown.setAttribute(
+    'position',
+    new Float32BufferAttribute(
+      [-0.1, 0.05, 0.16, 0.1, 0.05, 0.16, -0.1, 0.2, 0.16, 0.1, 0.2, 0.16],
+      3,
+    ),
+  )
+  crown.setIndex([0, 1, 2, 2, 1, 3])
+  const coverage = (geometry) => {
+    const head = new Group()
+    const face = new Mesh(
+      new BufferGeometry(),
+      new ShaderMaterial({
+        uniforms: { fringe: { value: null } },
+      }),
+    )
+    face.name = 'facePaint'
+    head.add(face, new Mesh(geometry))
+    bakeFringe(head)
+    const data = face.material.uniforms.fringe.value.image.data
+    head.children.forEach((mesh) => {
+      mesh.material.dispose()
+      mesh.geometry.dispose()
+    })
+    return data
+  }
+  const expected = coverage(crown.toNonIndexed())
+  assert.equal(expected.filter((v) => v === 255).length, 64 * 48)
+  assert.deepEqual(coverage(crown), expected)
+})
 
 test('face paint follows the pilot portrait order and stays attached through a full turn', () => {
   for (const [i, { role, name }] of pilots.entries()) {
