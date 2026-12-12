@@ -146,7 +146,7 @@ export function registerWorld(server, env, origin) {
   tool('view_world', 'Render your current world card.', 'look', z.strictObject(auth), card, true)
   tool(
     'watch_world',
-    'Follow a public hero without a bearer.',
+    'Follow a public hero without a bearer. Set replay to true to include up to 24 recent actions in chronological order.',
     'watch',
     watchSchema,
     { visibility: ['app'] },
