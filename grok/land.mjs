@@ -43,7 +43,7 @@ function texture() {
   t.wrapS = t.wrapT = T.RepeatWrapping
   return t
 }
-export function landscape(scene) {
+export function landscape(scene, dial) {
   const rand = random(28471)
   scene.background = new T.Color(0x748ea1)
   scene.fog = new T.FogExp2(0xb0dbff, 0.027)
@@ -136,7 +136,7 @@ export function landscape(scene) {
   )
   floor.receiveShadow = true
   weatherFloor(floor.material)
-  const arena = observatory(floorMap,rough,env,sky,scene)
+  const arena = observatory(floorMap, rough, env, sky, scene, dial, random(954))
   const dome = paintedSky(arena.vista)
   scene.add(dome, floor)
   const shapes = {
@@ -434,7 +434,7 @@ export function landscape(scene) {
         .set(0x9ecbec)
         .lerp(new T.Color(0xf6aea2), red)
         .lerp(new T.Color(0xc1f2ff), frost)
-      arena.set(battle,red,frost)
+      arena.set(battle, red, frost, dt)
       if (battle) scene.fog.color.set(0x93c8eb)
       // Focus the same shadow map on the row of boots in the portrait.
       // Restore its full range when the camera leaves the terrace.
@@ -446,12 +446,16 @@ export function landscape(scene) {
         moon.shadow.normalBias = preview ? 0.008 : battle ? 0.018 : 0.04
         shadow.updateProjectionMatrix()
       }
-      moon.target.position.copy(player)
-      moon.position.set(player.x - 15, player.y + 22, player.z - 10)
       moon.color.set(0xfff1ce).lerp(new T.Color(0xffbc87), red * 0.6)
-      key.target.position.copy(player)
-      key.position.set(player.x + 7, player.y + 11, player.z + 12)
-      cold.position.copy(player).add(new T.Vector3(-1, 3, -2))
+      if (battle) {
+        arena.light(moon, key, cold)
+      } else {
+        moon.target.position.copy(player)
+        moon.position.set(player.x - 15, player.y + 22, player.z - 10)
+        key.target.position.copy(player)
+        key.position.set(player.x + 7, player.y + 11, player.z + 12)
+        cold.position.set(player.x - 1, player.y + 3, player.z - 2)
+      }
       cold.intensity = battle ? 22 : preview ? 6 : 4
       for (const batch of terrain) {
         const sphere = batch.boundingSphere

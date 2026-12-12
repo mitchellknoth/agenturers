@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Matrix3, PerspectiveCamera, Vector3 } from 'three'
+import { stagePosition } from './encounter.mjs'
+import { radius, perimeter } from './observatory-garden.mjs'
 import { vistaProjection } from './sky-projection.mjs'
 
 test('the distant observatory covers the establishing shot across orientations and turns', () => {
@@ -32,5 +34,38 @@ test('the distant observatory covers the establishing shot across orientations a
         camera.position.add(new Vector3(8, -2, 5))
         camera.updateMatrixWorld()
         center.forEach((value, i) => assert.ok(Math.abs(value - uv(0, 0)[i]) < 1e-9))
+      }
+})
+
+test('the terrace supports every formation and keeps the garden outside the playable apron', () => {
+  let seed = 954
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+  const garden = perimeter({ value: 0 }, random)
+  let inner = Infinity
+  for (const mesh of garden.children) {
+    const points = mesh.geometry.attributes.position
+    for (let i = 0; i < points.count; i++) {
+      const r = Math.hypot(points.getX(i), points.getZ(i))
+      assert.ok(Number.isFinite(r) && points.getZ(i) < 0)
+      inner = Math.min(inner, r)
+    }
+  }
+  assert.ok(inner < radius)
+  for (const portrait of [true, false])
+    for (const king of [true, false])
+      for (const angle of [0, -1.2, 3.6]) {
+        const origin = { x: -95, z: 96 }
+        const field = Array.from({ length: 5 }, (_, i) =>
+          stagePosition(origin, angle, i, true, portrait, king),
+        )
+        const x = (field[0].x + field[4].x) * 0.5,
+          z = (field[0].z + field[4].z) * 0.5
+        field.forEach((p, i) => {
+          const clearance = Math.hypot(p.x - x, p.z - z) + (i === 4 ? 3 : 1.5)
+          assert.ok(
+            clearance < inner && clearance < radius,
+            'turn marker, feet and stance fit the flat terrace',
+          )
+        })
       }
 })

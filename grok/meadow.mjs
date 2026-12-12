@@ -2,9 +2,17 @@ import * as T from 'three'
 
 const turn = 2 * Math.PI
 
+function valleyBank(i, rand) {
+  const edge = i < 130
+  const x = edge ? rand() * 8 - 4 : (rand() > 0.5 ? 1 : -1) * (1.31 + rand() * 1.36)
+  const z = edge ? -2.36 - rand() * 0.76 : -1.9 + rand() * 1.88
+  const scale = (edge ? 0.26 : 0.18) + 0.23 * rand() + 0.082 * Math.sin(x * 7)
+  return { x, y: 0.077, z, scale }
+}
+
 // A low bank behind the party with taller tufts to either side. Blade tips,
 // flower heads and leaves share a continuous wind field, with pinned roots.
-export function meadow(time, rand) {
+export function meadow(time, rand, place = valleyBank) {
   const xyz = [],
     rgb = [],
     indices = []
@@ -58,11 +66,7 @@ export function meadow(time, rand) {
   }
   const grass = [0x8fa548, 0x7f9c45, 0xbcba65, 0x95a650, 0xb5c95e, 0x6d934e]
   for (let i = 0; i < 218; i++) {
-    const edge = i < 130
-    const x = edge ? rand() * 8 - 4 : (rand() > 0.5 ? 1 : -1) * (1.31 + rand() * 1.36)
-    const z = edge ? -2.36 - rand() * 0.76 : -1.9 + rand() * 1.88
-    const y = 0.077
-    const scale = (edge ? 0.26 : 0.18) + 0.23 * rand() + 0.082 * Math.sin(x * 7)
+    const { x, y, z, scale } = place(i, rand)
     for (let j = 0; j < 13; j++) {
       const a = turn * rand(),
         d = 0.096 * rand()

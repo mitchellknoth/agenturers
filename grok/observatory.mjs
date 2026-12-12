@@ -1,12 +1,12 @@
 import * as T from 'three'
-import { sigil } from './ornaments.mjs'
+import { perimeter, radius } from './observatory-garden.mjs'
+import { blossomDrift } from './meadow.mjs'
 import { vistaProjection } from './sky-projection.mjs'
 import artwork from './art/observatory.webp'
 
 // Reuse the road's stone and the game's dial. The terrace stays level at
 // the encounter's elevation, independent of the hills beneath the road.
-const radius = 11.6
-function terrace(stone, rough, env) {
+function terrace(stone, rough, env, dial) {
   const disk = new T.CircleGeometry(radius, 144).rotateX(-Math.PI / 2)
   const { uv, position } = disk.attributes
   for (let i = 0; i < uv.count; i++) {
@@ -26,7 +26,6 @@ function terrace(stone, rough, env) {
     envMap: env,
     envMapIntensity: 0.66,
   })
-  const dial = sigil().material.map
   surface.onBeforeCompile = (shader) => {
     shader.uniforms.dial = { value: dial }
     shader.vertexShader =
@@ -77,7 +76,7 @@ function terrace(stone, rough, env) {
   return base
 }
 
-export function observatory(stone, rough, env, sky, scene) {
+export function observatory(stone, rough, env, sky, scene, dial, rand) {
   const plate = new T.TextureLoader().load(artwork)
   plate.colorSpace = T.SRGBColorSpace
   plate.wrapS = plate.wrapT = T.MirroredRepeatWrapping
@@ -85,7 +84,13 @@ export function observatory(stone, rough, env, sky, scene) {
   const daylight = new T.Vector4(1, 1, 1, 0)
   const root = new T.Group()
   root.visible = false
-  root.add(terrace(stone, rough, env))
+  const time = { value: 0 }
+  const garden = perimeter(time, rand)
+  const petals = blossomDrift(rand)
+  petals.root.scale.setScalar(2.55)
+  petals.root.position.z = -1.85
+  petals.animate(0)
+  root.add(terrace(stone, rough, env, dial), petals.root, garden)
   scene.add(root)
   return {
     vista: {
@@ -108,7 +113,17 @@ export function observatory(stone, rough, env, sky, scene) {
       root.position.copy(lead).lerp(foe, 0.5)
       root.rotation.y = axis
     },
-    set(active, red, frost) {
+    // Keep the shadow caster under the break in the clouds. The game can
+    // approach a monster from any heading, so these lights turn with the set.
+    light(sun, fill, rim) {
+      sun.target.position.copy(root.position)
+      fill.target.position.copy(root.position)
+      sun.position.set(-10, 21, -16).applyQuaternion(root.quaternion).add(root.position)
+      fill.position.set(4, 7, 13).applyQuaternion(root.quaternion).add(root.position)
+      rim.position.set(-1.8, 3.8, -1).applyQuaternion(root.quaternion).add(root.position)
+    },
+    set(active, red, frost, dt) {
+      if (active && dt) petals.animate((time.value += dt))
       root.visible = !!active
       daylight.set(
         1 + 0.23 * red - 0.14 * frost,
