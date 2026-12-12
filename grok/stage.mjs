@@ -335,7 +335,6 @@ export function stage(canvas, labels, onPoint) {
       camera.updateProjectionMatrix()
     }
     if (route && !s.hunts?.some((h) => h.id === route.id && h.hp && h.contributors)) route = null
-    signals.setHunts(watchingHistory ? null : s.hunts)
     const lastBattle = battle
     const incoming = s.battle && s.enemies.some((e) => e.id === s.battle.target) ? s.battle : null
     const finishing =
@@ -351,6 +350,9 @@ export function stage(canvas, labels, onPoint) {
       !events.some((e) => e.actor === s.self.id && ['move', 'flee', 'party'].includes(e.action))
     finish = finishing ? { s, id, notifyImpact } : null
     battle = incoming || (finishing ? lastBattle : null)
+    // Hold road markers until the last staged counter clears, even after
+    // the incoming snapshot has returned to exploration.
+    signals.setHunts(watchingHistory || battle ? null : s.hunts)
     const changed = lastBattle?.target !== battle?.target
     members = company(s)
     town = s.town
