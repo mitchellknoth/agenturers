@@ -35,6 +35,12 @@ with sync_playwright() as pw:
     viewer.clock.pause_at(datetime.fromtimestamp((now_ms + 1200) / 1000, timezone.utc))
     viewer.evaluate("""() => {
       window.contacts = [];
+      window.cues = [];
+      const beat = document.querySelector('#beat');
+      new MutationObserver(() => {
+        const active = document.querySelector('#company .acting');
+        cues.push([beat.textContent, active?.title, document.querySelector('#fighter').dataset.performer]);
+      }).observe(beat, {childList:true});
       new MutationObserver(records => {
         for (const {addedNodes} of records) for (const node of addedNodes) {
           if (node.tagName === 'B') contacts.push([performance.now(), node.textContent]);
@@ -42,9 +48,11 @@ with sync_playwright() as pw:
       }).observe(document.querySelector('#labels'), {childList:true});
     }""")
     expected = []
+    labels = []
     for turn, index in enumerate([2, 3, 1, 0], start=2):
         # The browser clock is paused while the native Worker observes real time.
         time.sleep(state['tactics']['cooldownMs'] / 1000 + .03)
+        pilot = state['party'][state['battle']['slot']]['name']
         button = page.locator('[data-act]').nth(index)
         expect(button).to_be_enabled()
         with page.expect_response('**/world/act') as reply:
@@ -55,6 +63,8 @@ with sync_playwright() as pw:
         # Each accepted turn has exactly one support/attack and one retaliation.
         events = state['events'][-2:]
         assert events[-1]['action'] == 'strike' and events[-1]['target'] == state['self']['id']
+        labels.append([pilot + ' · ' + events[0]['action'].title(), pilot, pilot])
+        labels.append(['Counter → ' + pilot, pilot, pilot])
         expected.extend('−' + str(e['amount']) for e in events if e['actor'] != e['target'])
     # One delayed spectator poll now delivers all four accepted turns.
     with viewer.expect_response('**/world/watch'):
@@ -71,6 +81,15 @@ with sync_playwright() as pw:
             viewer.clock.run_for(min(32, duration - elapsed))
     else:
         viewer.clock.run_for(duration)
+    cues = viewer.evaluate('cues')
+    assert cues == labels, (cues, labels)
+    expect(page.locator('#beat')).to_be_hidden()
+    expect(viewer.locator('#beat')).to_be_hidden()
+    expect(viewer.locator('#turn')).to_contain_text('Turn 5')
+    next_pilot = state['party'][state['battle']['slot']]['name']
+    expect(viewer.locator('#company .acting')).to_have_attribute('title', next_pilot)
+    expect(viewer.locator('#fighter')).to_have_attribute('data-performer', next_pilot)
+    print('Watched cues in order', [label[0] for label in cues])
     contacts = viewer.evaluate('contacts')
     assert [text for _, text in contacts] == expected, (contacts, expected)
     # Guard braces before the first counter, Rest completes its rising beat
