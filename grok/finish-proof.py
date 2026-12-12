@@ -50,7 +50,7 @@ with sync_playwright() as pw:
 
     # Replay native responses with controlled poll boundaries. The browser
     # itself may only inspect, including the owner's skipped-revision read.
-    for case in ['watch', 'owner', 'gap', 'open']:
+    for case in ['copy', 'manual', 'open', 'gap', 'watch', 'owner']:
         active = start
         page = browser.new_page(viewport=dict(width=320, height=568), reduced_motion='reduce')
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -81,32 +81,54 @@ with sync_playwright() as pw:
         page.get_by_role('button', name='Shared expedition').click()
         progress = page.locator('#expeditionProgress')
         expect(progress).to_contain_text('0 / 2 wins')
-        if case == 'open':
-            page.locator('#close').focus()
+        panel_open = case in ('open', 'copy', 'manual')
+        if panel_open:
+            focused = page.locator('#close')
+            if case != 'open':
+                focused = page.get_by_role('button', name='Copy expedition for Marshal')
+            focused.focus()
+            if case == 'manual':
+                page.evaluate("Object.defineProperty(navigator, 'clipboard', {value: {writeText: async () => {throw Error('Unavailable')}}})")
+                focused.press('Enter')
+                focused = page.get_by_role('textbox', name='Copy draft manually')
+                expect(focused).to_be_focused()
             page.locator('#panel').evaluate('e=>e.scrollTop=e.scrollHeight')
             active = middle
             expect(progress).to_contain_text('1 / 2 wins')
+            expect(focused).to_be_focused()
             assert page.locator('#panel').evaluate('e=>e.scrollTop>0')
         else:
             page.keyboard.press('Escape')
             expect(page.locator('#panel')).to_be_hidden()
+            page.locator('#company').focus()
         active = end
-        result = progress if case == 'open' else page.locator('#notice')
-        expect(result).to_contain_text('Two victories')
-        expect(result).to_contain_text('Captain +50 XP')
+        # The notice expires. Read focus and the entire rectangle in the same
+        # frame as the result, even when software rendering is slow.
+        selector = '#expeditionProgress' if panel_open else '#notice'
+        sample_result = page.wait_for_function("""selector => {
+            const node = document.querySelector(selector)
+            if (!node?.innerText.includes('Two victories') || !node.getClientRects().length) return
+            const {top, left, bottom, right} = node.getBoundingClientRect()
+            return {
+                text: node.innerText, focus: document.activeElement.id, height: node.clientHeight,
+                fits: top >= 0 && left >= 0 && bottom <= innerHeight && right <= innerWidth &&
+                      node.scrollWidth <= node.clientWidth
+            }
+        }""", arg=selector).json_value()
+        text = sample_result['text']
+        assert 'Captain +50 XP' in text and sample_result['fits'], sample_result
         if case == 'gap':
-            expect(result).not_to_contain_text('Linked seats')
+            assert 'Linked seats' not in text
         else:
-            expect(result).to_contain_text('Linked seats used · 1 of 3')
-        if case == 'open':
+            assert 'Linked seats used · 1 of 3' in text
+        if panel_open:
+            expect(progress).to_be_in_viewport(ratio=1)
             expect(page.locator('#close')).to_be_focused()
-            expect(result).to_contain_text('No turn · Pathfinder, Runekeeper')
-            expect(result).to_have_attribute('aria-atomic', 'true')
+            assert 'No turn · Pathfinder, Runekeeper' in text
+            expect(progress).to_have_attribute('aria-atomic', 'true')
         else:
-            assert result.evaluate('e=>e.clientHeight < 90')
-        expect(result).to_be_in_viewport(ratio=1)
-        assert result.evaluate('e=>e.scrollWidth<=e.clientWidth')
-        print(case, result.inner_text(), flush=True)
+            assert sample_result['focus'] == 'company' and sample_result['height'] < 90, sample_result
+        print(case, sample_result, flush=True)
         if out:
             Path(out).mkdir(parents=True, exist_ok=True)
             page.screenshot(path=Path(out)/(case+'.jpg'), quality=90)

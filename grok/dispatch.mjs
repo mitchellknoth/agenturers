@@ -242,6 +242,9 @@ export function expeditionPanel(root, plan, watch, validate) {
   })
   root.append(message, manual)
   return ({ end, acting, wins, moves, xp, seats: evidence }, canReturn) => {
+    // Disabling Copy may synchronously move focus to the document body.
+    const panel = end && root.closest('dialog[open]')
+    const prior = panel && panel.contains(document.activeElement) ? document.activeElement : null
     const title = end || acting + ' to act'
     const details = wins + ' / 2 wins · ' + moves + ' / 24 actions · Captain +' + xp + ' XP'
     if (progress.firstChild.textContent !== title) progress.firstChild.textContent = title
@@ -267,8 +270,13 @@ export function expeditionPanel(root, plan, watch, validate) {
       clear()
       message.textContent = canReturn ? 'Open Party for a fresh expedition or a return to Cinderwatch.' :
         'These drafts have ended. Open Party for a new expedition.'
-      const panel = root.closest('dialog[open]')
-      if (panel) panel.scrollTop = 0
+      if (panel?.open && panel.contains(root)) {
+        panel.scrollTop = 0
+        if (prior?.matches(':disabled, [hidden]') &&
+            (document.activeElement === prior || document.activeElement === document.body)) {
+          panel.querySelector('#close').focus({ preventScroll: true })
+        }
+      }
     }
   }
 }
