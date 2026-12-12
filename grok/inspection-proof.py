@@ -127,10 +127,20 @@ with sync_playwright() as pw:
     expect(find('#bearing')).to_be_hidden()
     expect(find('[data-act=strike]')).to_be_in_viewport(ratio=1)
     capture('encounter-landscape')
-    resize(640, 320)
-    capture('small-encounter')
-    expect(find('[data-act=rest]')).to_be_in_viewport(ratio=1)
-    expect(find('#flee')).to_be_in_viewport(ratio=1)
+    for width in [560, 568, 640]:
+        resize(width, 320)
+        expect(find('#flee')).to_be_in_viewport(ratio=1)
+        # Rest and Flee sit next to one another. Verify the actual hit targets
+        # near each edge, including text, keyboard tips and amount labels.
+        for button in find('[data-act], #flee').all():
+            expect(button).to_be_in_viewport(ratio=1)
+            assert button.evaluate("""b => {
+                const r = b.getBoundingClientRect(), y = r.top + r.height/2
+                return [r.left + 2, r.right - 2].every(x =>
+                  document.elementFromPoint(x, y)?.closest('button') === b)
+              }"""), (width, button.inner_text())
+        if width == 568:
+            capture('small-encounter')
     resize(1280, 720)
     find('#exit').click()
     expect(find('#inspect')).to_be_visible()

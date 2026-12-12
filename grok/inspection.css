@@ -364,7 +364,7 @@
     gap: 6px;
   }
   #action button {
-    width: clamp(78px, 11vw, 105px);
+    width: clamp(70px, 11vw, 105px);
     height: 55px;
     font-size: 14px;
     padding-bottom: 4px;
