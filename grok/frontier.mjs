@@ -815,9 +815,9 @@ const historyView = theater(
 )
 function update(s) {
   if (watch) {
-    const { self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay } =
+    const { self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay, lastPartyRune } =
       s
-    live = { self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay }
+    live = { self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay, lastPartyRune }
     if (historyView.active) return
   }
 
@@ -879,6 +879,7 @@ function update(s) {
     party: s.party,
     town: s.town,
     battle: s.battle,
+    lastPartyRune: s.lastPartyRune,
   }
   const fresh = before ? events.filter((e) => Number(e.id) > lastEvent) : []
   lastEvent = Math.max(lastEvent, ...events.map((e) => Number(e.id)))
