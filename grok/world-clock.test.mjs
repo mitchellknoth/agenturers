@@ -1028,3 +1028,81 @@ test('delegated turns bind the grant, captain revision and current enemy life', 
   assert.equal((await turn('mark', target)).status, 409)
   assert.equal((await (await invoke('look', {}, captain.token)).json()).battle, null)
 })
+
+test('wait windows finish on progression or lineup changes with guest authorization first', async (t) => {
+  const { db, invoke } = clockWorld(t)
+  const join = async (name, role, party) => (await invoke('join', { name, role, party })).json()
+  const c = await join('Marshal', 'warden', ['Glasswing', 'Pathfinder'])
+  const g = await join('Glasswing', 'seer')
+  const other = await join('Pathfinder', 'ranger')
+  const baseline = { captain: c.self.id, startRev: 1, startKills: 0, waitMs: 1000 }
+  const wait = (hero, extra) => invoke('await', { ...baseline, ...extra }, hero.token, hero.self.id)
+  const act = async (rev, action, extra) => {
+    t.mock.timers.tick(310)
+    const r = await invoke('act', { action, rev, ...extra }, c.token)
+    assert.equal(r.status, 200)
+  }
+  await act(0, 'assign', { member: 'Glasswing', controller: g.self.id })
+  const watched = wait(g)
+  await act(1, 'assign', { member: 'Pathfinder', controller: other.self.id })
+  assert.equal((await (await watched).json()).reason, 'assignment_changed')
+  assert.equal((await (await wait(c)).json()).reason, 'assignment_changed')
+  await act(2, 'party', { party: ['Glasswing', 'Pathfinder'] })
+  assert.equal((await (await wait(c, { startRev: 2 })).json()).reason, 'party_changed')
+  assert.equal((await wait(g)).status, 403)
+  for (const [sql, reason] of [
+    ['kills=2', 'kill_limit'], ['kills=0,rev=27', 'revision_limit'], ['rev=3,hp=0', 'captain_down']
+  ]) {
+    db.prepare('UPDATE players SET ' + sql + ' WHERE id=?').run(c.self.id)
+    const r = await (await wait(c, { startRev: 3 })).json()
+    assert.equal(r.status, 'finished')
+    assert.equal(r.reason, reason)
+    assert.equal(r.self.id, c.self.id)
+    assert.ok(!('controllers' in r.tactics))
+  }
+})
+
+test('an ally kill between ready and Rest invalidates the expedition without changing captain revision', async (t) => {
+  const { db, invoke } = clockWorld(t)
+  const join = async name => (await invoke('join', { name, role: 'warden', party: [] })).json()
+  const c = await join('Captain'), ally = await join('Ally')
+  const base = { startRev: 0, startKills: 0 }
+  const wait = async () => (await invoke('await', { captain: c.self.id, ...base }, c.token, c.self.id)).json()
+  const command = (rev, action, extra) => invoke('act', { rev, action, ...extra }, c.token, c.self.id)
+  const target = { target: 'e-0' }
+  assert.equal((await command(0, 'engage', { ...target, expedition: (await wait()).expedition })).status, 200)
+  t.mock.timers.tick(301)
+  const inBattle = (await wait()).expedition
+  const hit = { ...target, expedition: inBattle }
+  assert.equal((await command(1, 'strike', hit)).status, 200)
+  t.mock.timers.tick(301)
+  const ready = await wait()
+  assert.deepEqual(ready.expedition, { ...base, battleTarget: 'e-0' })
+  const hp = ready.self.hp
+  assert.equal((await invoke('act', { rev: 0, action: 'engage', ...target }, ally.token)).status, 200)
+  t.mock.timers.tick(301)
+  assert.equal((await invoke('act', { rev: 1, action: 'strike', ...target }, ally.token)).status, 200)
+  const rest = { expedition: ready.expedition }
+  const stale = await command(2, 'rest', rest)
+  assert.equal(stale.status, 409)
+  assert.match((await stale.json()).error, /battle changed/)
+  const field = await wait()
+  assert.equal(field.self.kills, 1)
+  assert.equal(field.self.rev, 2)
+  assert.equal(field.self.hp, hp)
+  assert.equal(field.expedition.battleTarget, null)
+  // A second foe already carries the captain's contribution from an earlier fight.
+  db.exec("UPDATE enemies SET hp=1,x=2,z=0 WHERE id='e-1'")
+  db.prepare("INSERT INTO hits(enemy,player,time) VALUES('e-1',?,?)").run(c.self.id, Date.now())
+  t.mock.timers.tick(301)
+  assert.equal((await invoke('act', { rev: 2, action: 'engage', target: 'e-1' }, ally.token)).status, 200)
+  t.mock.timers.tick(301)
+  assert.equal((await invoke('act', { rev: 3, action: 'strike', target: 'e-1' }, ally.token)).status, 200)
+  const finished = await command(2, 'move', { x: 1, z: 1, expedition: field.expedition })
+  assert.equal(finished.status, 409)
+  assert.match((await finished.json()).error, /kill_limit/)
+  assert.equal((await wait()).expedition, undefined)
+  assert.equal((await command(1, 'strike', hit)).status, 200)
+  assert.equal((await command(1, 'strike', { ...target })).status, 409)
+  assert.equal((await command(2, 'rest', {})).status, 200)
+})

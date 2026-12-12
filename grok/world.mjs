@@ -1,3 +1,4 @@
+import { PartyWaits } from './world-waits.mjs'
 import { z } from 'zod'
 import { actionBrief } from './brief.mjs'
 import {
@@ -174,6 +175,7 @@ function enemyAt(e, now) {
 
 export class WorldRoom {
   constructor(ctx) {
+    this.waits = new PartyWaits()
     this.storage = ctx.storage
     this.sql = ctx.storage.sql
     this.sql
@@ -258,6 +260,47 @@ export class WorldRoom {
   first(sql, ...args) {
     return this.rows(sql, ...args)[0]
   }
+  finishReason(p, startRev, startKills) {
+    if (startRev > p.rev || startKills > p.kills) throw new WorldError(409, 'Baseline is in the future.')
+    if (!p.hp) return 'captain_down'
+    if (p.kills - startKills >= 2) return 'kill_limit'
+    if (p.rev - startRev >= 24) return 'revision_limit'
+    // At most 23 accepted actions since the baseline, all within replay retention.
+    const stop = this.first(
+      `SELECT json_extract(entry,'$.action') AS action FROM hero_replay
+       WHERE player=? AND rev>? AND (json_extract(entry,'$.action') IN ('party','assign')
+       OR json_extract(entry,'$.after.hp')=0) ORDER BY rev LIMIT 1`, p.id, startRev
+    )
+    if (stop?.action === 'party') return 'party_changed'
+    if (stop?.action === 'assign') return 'assignment_changed'
+    return stop ? 'captain_down' : null
+  }
+  waitForTurn(hash, caller, { captain, startRev, startKills, waitMs = 15000 }) {
+    const hero = this.first('SELECT id FROM players WHERE secret=?', hash)
+    if (!hero) throw new WorldError(401, 'Invalid bearer.')
+    if (caller !== hero.id) throw new WorldError(409, 'Expected hero does not match bearer.')
+    const check = () => {
+      const guest = caller !== captain
+      if (guest) {
+        const grant = this.first('SELECT granted FROM controllers WHERE captain=? AND hero=?', captain, caller)
+        // granted stores the input revision. The assignment first exists at granted + 1.
+        if (!grant || grant.granted >= startRev) throw new WorldError(403, 'Assignment unavailable for this baseline.')
+      }
+      const p = this.first('SELECT ' + fields + ' FROM players WHERE id=?', captain)
+      const mode = this.partyState(p)
+      const seat = mode?.battle && mode.party[mode.battle.slot]
+      const controller = seat?.controlled && mode.controllers[seat.name]
+      const reason = this.finishReason(p, startRev, startKills)
+      if (reason || (guest ? controller === caller : !controller)) {
+        const status = reason ? { status: 'finished', reason } : {
+          status: 'ready', expedition: { startRev, startKills, battleTarget: mode?.battle?.target ?? null }
+        }
+        return { result: { ...status, ...this.snapshot(captain, Date.now()) } }
+      }
+      return { target: mode?.battle?.target }
+    }
+    return this.waits.wait(caller, captain, waitMs, check, () => new WorldError(429, 'Too many pending turn waits.'))
+  }
   async fetch(req) {
     const url = new URL(req.url)
     const op = url.pathname.slice(1)
@@ -268,6 +311,8 @@ export class WorldRoom {
         : req.headers.get('authorization')?.slice(7)
     const hash = token ? await digest(token) : null
     try {
+      if (op === 'await') return Response.json(await this.waitForTurn(hash, req.headers.get('x-expected-hero'), body))
+      const changed = new Set()
       const data = this.storage.transactionSync(() => {
         const now = Date.now()
         if (op === 'join') {
@@ -313,6 +358,7 @@ export class WorldRoom {
         if (!p) throw new WorldError(401, 'Invalid bearer.')
         // A public ID can narrow the bearer to a watched save, never grant access.
         const expected = req.headers.get('x-expected-hero')
+        if (body.expedition && !expected) throw new WorldError(400, 'An expedition requires expectedHero.')
         if (expected && expected !== p.id)
           throw new WorldError(409, 'This token belongs to a different hero. Stop this quest.')
         if (op === 'companion') {
@@ -322,14 +368,15 @@ export class WorldRoom {
           )
           if (!grant) throw new WorldError(403, 'No active assignment.')
           const captain = this.first('SELECT * FROM players WHERE id=?', body.captain)
-          this.act(captain, body, now, { ...grant, guest: p.id })
+          this.act(captain, body, now, changed, { ...grant, guest: p.id })
           return this.snapshot(captain.id, now)
         }
-        if (op === 'act') this.act(p, body, now)
+        if (op === 'act') this.act(p, body, now, changed)
         if (now - p.seen > 30000) this.sql.exec('UPDATE players SET seen=? WHERE id=?', now, p.id)
         const brief = op === 'act' && url.searchParams.get('brief') === '1'
         return this.snapshot(p.id, now, { owner: true, briefAction: brief ? body : null })
       })
+      if (changed.size) this.waits.committed(changed)
       return Response.json(data, { status: op === 'join' ? 201 : 200 })
     } catch (e) {
       if (!(e instanceof WorldError)) throw e
@@ -532,8 +579,12 @@ export class WorldRoom {
       historySize
     )
   }
-  act(p, a, now, grant) {
-    const key = JSON.stringify(receiptFields(a, grant))
+  act(p, a, now, changed, grant) {
+    const fields = receiptFields(a, grant)
+    const window = a.expedition
+    const key = JSON.stringify(window
+      ? ['expedition', window.startRev, window.startKills, window.battleTarget, fields]
+      : fields)
     if (p.rev !== a.rev) {
       if (
         this.first('SELECT body FROM receipts WHERE player=? AND rev=?', p.id, a.rev)?.body === key
@@ -541,11 +592,24 @@ export class WorldRoom {
         return
       throw new WorldError(409, 'Revision conflict. Inspect current state.')
     }
-    if (p.ready > now) throw new WorldError(429, 'Action cooling down.')
-    if (!p.hp && a.action !== 'rest') throw new WorldError(409, 'Rest to respawn.')
-    const before = replayState(p)
     const mode = this.partyState(p)
     const battle = mode?.battle
+    if (window) {
+      if (grant && grant.granted >= window.startRev)
+        throw new WorldError(403, 'Assignment unavailable for this baseline.')
+      const reason = this.finishReason(p, window.startRev, window.startKills)
+      if (reason) throw new WorldError(409, 'Expedition finished: ' + reason)
+      if ((battle?.target ?? null) !== window.battleTarget)
+        throw new WorldError(409, 'Expedition battle changed.')
+      if (!grant && battle && mode.party[battle.slot].controlled)
+        throw new WorldError(409, 'Wait for the assigned companion.')
+      const allowed = battle ? ['strike', 'mark', 'guard', 'rest', 'flee'] : ['move', 'engage', 'attune', 'rest']
+      if (!allowed.includes(a.action)) throw new WorldError(409, 'Action unavailable in this expedition.')
+    }
+    if (p.ready > now) throw new WorldError(429, 'Action cooling down.')
+    if (!p.hp && a.action !== 'rest') throw new WorldError(409, 'Rest to respawn.')
+    changed.add(p.id)
+    const before = replayState(p)
     if (grant && (!battle || !battle.slot || mode.party[battle.slot].name !== grant.member))
       throw new WorldError(409, 'Wait for the assigned battle slot.')
     if (mode && !partyActions(p, mode, sigilChoices(p)).includes(a.action))
@@ -595,7 +659,7 @@ export class WorldRoom {
       if (a.target && a.target !== battle.target)
         throw new WorldError(409, 'Target is outside this battle.')
       const member = mode.party[battle.slot]
-      combat = this.fight(p, { ...a, target: battle.target }, now, member.role, battle.setup)
+      combat = this.fight(p, { ...a, target: battle.target }, now, changed, member.role, battle.setup)
       combat.member = member
       combat.turn = battle.turn
       if (!p.hp || (combat.foe && combat.damage === combat.foe.hp))
@@ -625,7 +689,7 @@ export class WorldRoom {
       }
       p.hp += heal
       this.event(p.id, p.id, 'rest', heal, p.x, p.z)
-    } else combat = this.fight(p, a, now)
+    } else combat = this.fight(p, a, now, changed)
     // The same transaction may already have awarded XP or changed the sigil in SQLite.
     const after = this.first(
       'UPDATE players SET x=?,z=?,cx=?,cz=?,hp=?,guard=?,ready=?,seen=?,rev=rev+1 WHERE id=? RETURNING x,z,hp,xp,level,kills,rev,sigil,guard',
@@ -675,7 +739,7 @@ export class WorldRoom {
     this.event(p.id, p.id, 'move', contact?.distance ?? length * step, p.x, p.z)
     if (contact) return this.startBattle(p.id, contact.target)
   }
-  fight(p, a, now, activeRole, setup) {
+  fight(p, a, now, changed, activeRole, setup) {
     const row = this.first(enemyQuery + ' WHERE enemies.id=?', a.target)
     if (!row) throw new WorldError(404, 'Unknown enemy.')
     const e = enemyAt(row, now)
@@ -731,12 +795,14 @@ export class WorldRoom {
       record.counter = damage
       return record
     }
+    changed.add(e.id)
     if (hunt) this.sql.exec('DELETE FROM elite_counters WHERE enemy=?', e.id)
     for (const { player } of this.rows(
       'SELECT player FROM hits WHERE enemy=? AND time>=?',
       e.id,
       now - contributionWindowMs
     )) {
+      changed.add(player)
       const firstClear =
         hunt &&
         this.first(

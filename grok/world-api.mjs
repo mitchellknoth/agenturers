@@ -2,15 +2,27 @@ import { z } from 'zod'
 import { joinSchema, actSchema, actShape, companionShape, companionSchema, watchSchema, tokenSchema } from './world.mjs'
 
 const empty = z.strictObject({})
-const schemas = { join: joinSchema, look: empty, act: actSchema, watch: watchSchema, companion: companionSchema }
+const baselineShape = {
+  startRev: z.number().int().nonnegative(),
+  startKills: z.number().int().nonnegative()
+}
+const expeditionSchema = z.strictObject({
+  ...baselineShape, battleTarget: actShape.target.unwrap().nullable()
+}).optional().describe("For a shared run, send expectedHero, the original baseline, and the battle target from ready (null in the field).")
+const waitSchema = z.strictObject({
+  captain: watchSchema.shape.id,
+  ...baselineShape,
+  waitMs: z.number().int().min(1).max(15000).optional()
+})
+const schemas = { join: joinSchema, look: empty, act: actSchema, watch: watchSchema, companion: companionSchema, await: waitSchema }
 const worldUri = 'ui://agenturers/world.html'
 const privateHeaders = { 'cache-control': 'no-store' }
 
-async function invoke(env, op, body, token, brief = false, expectedHero) {
+async function invoke(env, op, body, token, brief = false, expectedHero, expedition) {
   const parsed = schemas[op].safeParse(body)
   if (!parsed.success)
     return Response.json({ error: 'Invalid ' + op + ' parameters.' }, { status: 400 })
-  if (['look', 'act', 'companion'].includes(op) && !tokenSchema.safeParse(token).success) {
+  if (['look', 'act', 'companion', 'await'].includes(op) && !tokenSchema.safeParse(token).success) {
     return Response.json({ error: 'A valid bearer is required.' }, { status: 401 })
   }
   const stub = env.WORLD.get(env.WORLD.idFromName('frontier-v1'))
@@ -22,13 +34,13 @@ async function invoke(env, op, body, token, brief = false, expectedHero) {
       ...(token && { authorization: 'Bearer ' + token }),
       ...(expectedHero && { 'x-expected-hero': expectedHero })
     },
-    body: JSON.stringify(parsed.data)
+    body: JSON.stringify(expedition ? { ...parsed.data, expedition } : parsed.data)
   })
 }
 
 export async function browserWorld(req, env, url) {
   const op = url.pathname.slice('/world/'.length)
-  if (op === 'companion' || !Object.hasOwn(schemas, op)) return new Response(null, { status: 404 })
+  if (op === 'await' || op === 'companion' || !Object.hasOwn(schemas, op)) return new Response(null, { status: 404 })
   if (req.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } })
   const origin = req.headers.get('origin')
   if (origin && origin !== url.origin) return new Response(null, { status: 403 })
@@ -81,8 +93,8 @@ export function registerWorld(server, env, origin) {
         ...(ui ? { _meta: { ui } } : {})
       },
       async (args) => {
-        const { token, brief, expectedHero, ...body } = args
-        const response = await invoke(env, op, body, token, brief, expectedHero)
+        const { token, brief, expectedHero, expedition, ...body } = args
+        const response = await invoke(env, op, body, token, brief, expectedHero, expedition)
         const data = await response.json()
         if (!response.ok)
           return {
@@ -94,6 +106,8 @@ export function registerWorld(server, env, origin) {
           delete data.tactics.training
           delete data.tactics.controllers
         }
+        if (data.status === 'waiting')
+          return { structuredContent: data, content: [{ type: 'text', text: 'Waiting for a party turn.' }] }
         const share = new URL('/', origin)
         share.searchParams.set('watch', data.self.id)
         return {
@@ -122,11 +136,12 @@ export function registerWorld(server, env, origin) {
   )
   tool(
     'act_in_world',
-    'Use self.rev and tactics.legalActions. A living captain in town may assign a current companion with member and controller (matching hero ID, or null to clear). Inspect tactics.controllers privately. Editing the party clears grants. The captain can always take any turn. In a town, action party with an ordered party array forms or edits your team. Cinderwatch (0,0), Wayfarer’s Rest (-40,-32), Dawnpost (40,32) have radius 6. In party mode moving near a foe outside town opens battle. Engage an inRange living target explicitly or flee an active battle to the nearest town. Engage deals no damage. During battle only strike/mark with battle.target, guard, rest or flee. Each combat command draws one counter if the foe survives. Guard blocks this turn; Rest heals before the counter. Waiting costs no turns. party[battle.slot] acts next using shared HP and XP: Warden base Strike 12, Seer base Mark 6, Ranger gets +4 extra Strike against marked foes. Inspect and brief replies report the turn. Inspections leave the turn in place. Wait tactics.cooldownMs before using predicted tactics.afterCooldown. Inspect again after conflicts, for allies or for the full map. Move up to 12 units toward absolute x,z. Use brief rallies to find living hunts with recent contributors anywhere. Travel to their home x,z, then strike or mark a living inRange enemy by target id. The server validates range, life and cooldown on each action. Mark adds 4 damage to later hits for 8 seconds. A kill prevents retaliation. Compare forecast.strikeDamage or markDamage to HP. As markedMs runs out, use unmarkedStrikeDamage or unmarkedMarkDamage. Otherwise incomingDamage is your unguarded HP loss, guardedDamage if guarding. Every third elite counter is charged. Guard to blunt it. Other attackers can advance the sequence. Rest restores tactics.restHp or revives at spawn after the death cooldown. At level 2 attune with sigil from tactics.sigils. Ember adds 4 Strike damage, Stone reduces counters by 3 after guard (minimum 1), Bloom heals up to 22 on Rest. First choice requires life, switching requires full HP. Guard and rest take no target. At level 3 (100 XP), a living party outside battle can train or respec member Glasswing in any town, even benched, with skill trace or wellspring. Trace Mark makes the next Strike count as marked even after expiry; Wellspring battle Rest adds 6 to the next Strike or Mark. Only your next combat turn against that enemy life can use battle.setup. Forecasts include it. Inspect tactics.training.Glasswing for the saved choice.',
+    'Use self.rev and tactics.legalActions. A living captain in town may assign a current companion with member and controller (matching hero ID, or null to clear). Inspect tactics.controllers privately. Editing the party clears grants. The captain can override an assigned slot in single-turn play. For shared runs send expedition on each action; an assigned guest plays its own slot. In a town, action party with an ordered party array forms or edits your team. Cinderwatch (0,0), Wayfarer’s Rest (-40,-32), Dawnpost (40,32) have radius 6. In party mode moving near a foe outside town opens battle. Engage an inRange living target explicitly or flee an active battle to the nearest town. Engage deals no damage. During battle only strike/mark with battle.target, guard, rest or flee. Each combat command draws one counter if the foe survives. Guard blocks this turn; Rest heals before the counter. Waiting costs no turns. party[battle.slot] acts next using shared HP and XP: Warden base Strike 12, Seer base Mark 6, Ranger gets +4 extra Strike against marked foes. Inspect and brief replies report the turn. Inspections leave the turn in place. Wait tactics.cooldownMs before using predicted tactics.afterCooldown. Inspect again after conflicts, for allies or for the full map. Move up to 12 units toward absolute x,z. Use brief rallies to find living hunts with recent contributors anywhere. Travel to their home x,z, then strike or mark a living inRange enemy by target id. The server validates range, life and cooldown on each action. Mark adds 4 damage to later hits for 8 seconds. A kill prevents retaliation. Compare forecast.strikeDamage or markDamage to HP. As markedMs runs out, use unmarkedStrikeDamage or unmarkedMarkDamage. Otherwise incomingDamage is your unguarded HP loss, guardedDamage if guarding. Every third elite counter is charged. Guard to blunt it. Other attackers can advance the sequence. Rest restores tactics.restHp or revives at spawn after the death cooldown. At level 2 attune with sigil from tactics.sigils. Ember adds 4 Strike damage, Stone reduces counters by 3 after guard (minimum 1), Bloom heals up to 22 on Rest. First choice requires life, switching requires full HP. Guard and rest take no target. At level 3 (100 XP), a living party outside battle can train or respec member Glasswing in any town, even benched, with skill trace or wellspring. Trace Mark makes the next Strike count as marked even after expiry; Wellspring battle Rest adds 6 to the next Strike or Mark. Only your next combat turn against that enemy life can use battle.setup. Forecasts include it. Inspect tactics.training.Glasswing for the saved choice.',
     'act',
     z.strictObject({
       ...auth,
       ...actShape,
+      expedition: expeditionSchema,
       brief: z
         .boolean()
         .optional()
@@ -148,11 +163,19 @@ export function registerWorld(server, env, origin) {
   )
   tool(
     'companion_turn',
-    'Use your own private guest token and expectedHero. Watch the public captain with watch_world. When your assigned companion occupies battle.slot, use the captain’s self.rev. Strike and mark require battle.target; guard and rest omit target. Returns the public captain snapshot. Combat and rewards belong to the captain.',
+    'Use your own private guest token and expectedHero. Watch the public captain with watch_world. When your assigned companion occupies battle.slot, use the captain’s self.rev. Strike and mark require battle.target; guard and rest omit target. Returns the public captain snapshot. Combat and rewards belong to the captain. For a shared run send expedition on every turn.',
     'companion',
-    z.strictObject({ token: tokenSchema, expectedHero: watchSchema.shape.id, ...companionShape }),
+    z.strictObject({ token: tokenSchema, expectedHero: watchSchema.shape.id, ...companionShape, expedition: expeditionSchema }),
     null,
     false
+  )
+  tool(
+    'await_party_turn',
+    'Wait up to waitMs (1–15000, default 15000) for your party decision. Use your own bearer and expectedHero. Keep the same captain startRev and startKills throughout the run, taken after assignment. Ready includes public captain tactics.cooldownMs and an expedition object. Copy expedition verbatim into your next action with expectedHero. Waiting means the deadline elapsed. Finished includes reason captain_down, kill_limit (+2), revision_limit (+24), party_changed or assignment_changed. A revoked or newer guest grant fails authorization. Use normal action tools to play.',
+    'await',
+    z.strictObject({ token: tokenSchema, expectedHero: watchSchema.shape.id, ...waitSchema.shape }),
+    null,
+    true
   )
   return worldUri
 }
