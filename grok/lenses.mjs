@@ -71,6 +71,37 @@ export function heading(angle) {
   return compass[((index % 8) + 8) % 8]
 }
 
+const openingRow = [[0], [-0.72, 0.83], [0, -1.63, 1.63], [-0.51, -1.83, 0.64, 1.92]]
+const phoneRows = [[0], [-0.22, 0.253], [0.052, -0.632, 0.64], [-0.189, -0.764, 0.338, 0.787]]
+const phoneSpan = [1.23, 1.23, 1.59, 1.82]
+const backRow = [0, -0.87, -1.28, -0.92]
+
+export function openingPortrait(count, width, height) {
+  const aspect = width / height
+  const narrow = aspect < 0.94
+  const four = count === 4
+  const zoom = 1.8
+  // At arm's length the captain's shoulder can hide a smaller companion.
+  // On phones bring the second row forward and separate the center pair.
+  const depth = narrow ? (count >= 3 ? 0.54 : 0.89) : 0.24
+  const view = narrow
+    ? Math.max(2.26, phoneSpan[count - 1] / aspect)
+    : Math.max(width <= 900 ? 2.02 : 1.58, (four ? 2.99 : 2.4) / aspect)
+  const offsets = openingRow[count - 1].map((cross, i) => ({
+    x: narrow ? phoneRows[count - 1][i] : cross * 0.445,
+    z: i ? backRow[i] * (narrow && count < 3 ? 0.6 : 0.33) : depth,
+    yaw: -cross * 0.125,
+  }))
+  // Reserve the portrait strip above the head in the captain's plane.
+  const strip = width <= 900 && aspect < 1.2
+  const leadSpan = view - (depth * 2 * tangent) / zoom
+  const center = Math.max(
+    narrow ? 1.386 : 1.546,
+    strip ? 2.01 - (height <= 685 ? 0.19 : 0.23) * leadSpan : 0,
+  )
+  return { center, distance: (view * zoom) / (2 * tangent), zoom, offsets }
+}
+
 // Frame the whole travelling party. Bring the seats closer together on
 // a phone while keeping a clear band for every face.
 export function partyPortrait(count, width, height, turn = 0) {

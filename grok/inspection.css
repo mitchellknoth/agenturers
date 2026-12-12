@@ -162,6 +162,19 @@
   }
 }
 @media (max-width: 398px) {
+  .choose .pick {
+    gap: 6px;
+  }
+  #name {
+    font-size: clamp(21px, 6.5vw, 25px);
+  }
+  #class {
+    font-size: clamp(10px, 3vw, 12px);
+  }
+  #class::before,
+  #class::after {
+    width: 32px;
+  }
   .brand {
     font-size: 12px;
   }
