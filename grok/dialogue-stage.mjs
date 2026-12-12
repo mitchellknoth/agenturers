@@ -9,6 +9,11 @@ const level = 1.81
 export function dialogueShot(line, other, side) {
   let previous,
     elapsed = 0
+  // A listener blinks as they acknowledge the idea. Avoid closing both
+  // sets of eyes during the same beat, even with a change of speaker.
+  const hear = [0.235, 0.56, -0.04, 0.86]
+    .map((dt) => line.accent + dt)
+    .find((t) => t > 0.15 && t < line.duration - 0.15 && performanceAt(line, t).blink < 0.015)
   const sunken = line.mood === 'concern'
   return {
     pause() {
@@ -21,6 +26,8 @@ export function dialogueShot(line, other, side) {
       const landscape = width / height >= 1.29
       // The ending may belong to the listener. Layer that face behind
       // the speaker on a phone while holding the established screen direction.
+      // Leave room for the speaker’s hand to reach their cheek in the puppy scene.
+      const pup = line.response === 'delight'
       const deep = !landscape && other && line.response && !line.close
       const two = other && (landscape || deep) && !line.close
       const distance = 5.4
@@ -38,7 +45,9 @@ export function dialogueShot(line, other, side) {
       const center = level - view * (height < 420 ? 0.2 : line.close ? 0.119 : 0.155)
       const zoom = (distance * 2 * Math.tan((fieldOfView * Math.PI) / 360)) / view
       const offset = deep
-        ? 0.162
+        ? pup
+          ? 0.19
+          : 0.162
         : two
           ? 0.333
           : line.close && landscape
@@ -63,9 +72,9 @@ export function dialogueShot(line, other, side) {
       const response = reduced
         ? 0.78
         : Math.min(1, Math.max(0, (elapsed - line.accent - 0.08) * 2.74))
-      const acknowledge = Math.sin(Math.PI * response)
+      const acknowledge = response === 1 ? 0 : Math.sin(Math.PI * response)
       const listening = {
-        x: side * (deep ? 0.226 : 0.405),
+        x: side * (deep ? (pup ? 0.29 : 0.226) : 0.405),
         z: deep ? -1.55 : -0.33,
         yaw: -side * (deep ? 0.358 : 0.559),
         acting: {
@@ -87,7 +96,15 @@ export function dialogueShot(line, other, side) {
           blink: 0,
         },
       }
-      if (line.response) answer(listening.acting, line.response, response, side)
+      if (hear && !reduced) listening.acting.blink = blink(elapsed - hear)
+      if (line.response) {
+        answer(listening.acting, line, response, side, reduced ? line.duration : elapsed)
+      }
+      const wait = elapsed - line.duration
+      if (wait > 0 && !reduced) {
+        linger(main.acting, wait)
+        linger(listening.acting, wait)
+      }
       return {
         center,
         close: line.close ? side : 0,
@@ -101,10 +118,41 @@ export function dialogueShot(line, other, side) {
   }
 }
 
+// A fast fold and a slower lift. Sample the clock directly so a skipped
+// frame, a resize or a restored tab never plays back a queue of blinks.
+function blink(delta) {
+  const x = Math.max(0, 1 - Math.abs(delta) / (delta < 0 ? 0.093 : 0.152))
+  return x * x * (3 - 2 * x)
+}
+
+// The reader owns the cut. Alternate small shifts of attention between
+// the two performers during a hold, keeping the mouth and drape at rest.
+function linger(pose, wait) {
+  const t = wait % 9.36
+  const a = t - (pose.listen ? 1.37 : 3.34)
+  const b = t - (pose.listen ? 6.48 : 8.16)
+  pose.blink = Math.max(blink(a), blink(b))
+  const glance = (x) => Math.max(0, Math.min(1, (x + 0.04) * 9, (0.83 - x) * 6))
+  const check = glance(a)
+  pose.gaze += (pose.side || 1) * (0.016 * check - 0.011 * glance(b))
+  pose.brow += (0.18 - pose.brow) * 0.22 * check
+}
+
 // A reaction can tell the other half of a line. The listener never
-// borrows the speaker's jaw. Keep the eyes open in the held final pose.
-function answer(pose, response, t, side) {
-  if (response === 'caught') {
+// borrows the speaker's jaw. Keep eyes open for the still pose.
+function answer(pose, line, t, side, elapsed) {
+  const { response } = line
+  if (response === 'delight') {
+    // Follow the animal down. Startle after the lick, then catch the
+    // speaker's grin. Keeping the chin still makes this a silent laugh.
+    const delay = elapsed - line.jolt
+    const laugh = Math.max(0, Math.min(1, (delay - 0.16) / 0.36))
+    const smile = laugh * laugh * (3 - 2 * laugh)
+    pose.wide = (0.26 + 0.52 * blink(delay - 0.16)) * t - 0.82 * smile
+    pose.smile = 0.04 + 0.09 * t + 0.81 * smile
+    pose.brow = (0.61 - 0.36 * smile) * t
+    pose.blink = Math.max(pose.blink, blink(delay - 0.56))
+  } else if (response === 'caught') {
     // Give the scout an answer with an averted look and a half smile.
     pose.gaze += side * 0.101 * t
     pose.turn += side * 0.26 * t * t

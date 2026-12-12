@@ -142,5 +142,7 @@ export function perform(bone, acting) {
   bone.chest.rotation.x += nod * 0.36
   bone.chest.rotation.y += turn * 0.23
   bone.chest.rotation.z += tilt * 0.19
-  lashes.scale.y = Math.min(lashes.scale.y, 1 - 0.98 * blink)
+  // A field blink is on a random phase and could cover a directed look.
+  // The next update samples the field again as soon as we leave dialogue.
+  lashes.scale.y = 1 - 0.98 * blink
 }

@@ -146,7 +146,8 @@ export function performanceAt(line, seconds, still = false) {
       : 0
   const jolt = line.jolt ? pulse(t, line.jolt + 0.031, 0.153) : 0
   const second = strokes[1] ?? duration * 0.52
-  const flick = pulse(t, second - 0.18, 0.084)
+  // Leave a question open. A smiling eye already closes on the laugh.
+  const flick = mood === 'grin' || line.to === 'grin' ? 0 : pulse(t, second - 0.18, 0.084)
   const question = line.text.endsWith('?')
   const finish = ramp(t, duration - 0.85, duration - 0.38)
   const beat = 0.52 + 0.48 * attack - 0.23 * finish + 0.1 * emphasis
@@ -185,8 +186,6 @@ export function performanceAt(line, seconds, still = false) {
       0.112 * jolt,
     tilt: tilt * (0.05 + 0.072 * attack - 0.041 * finish) + 0.041 * reply + 0.087 * jolt,
     turn: -0.105 * eyeLead - 0.089 * pulse(t, second + 0.12, 0.25) - 0.079 * glance(t - 0.127),
-    blink: still
-      ? 0
-      : Math.max(0.91 * flick, Math.min(1, 1.33 * smileEyes), pulse(t, duration - 0.36, 0.072)),
+    blink: still ? 0 : Math.max(0.94 * flick, Math.min(1, 1.33 * smileEyes)),
   }
 }

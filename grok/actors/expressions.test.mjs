@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import { Triangle, Vector3 } from 'three'
 import { createActor } from '../actors.mjs'
 import { pilots } from '../pilots.mjs'
+import { dialogueShot } from '../dialogue-stage.mjs'
+import { atBridge } from '../dialogue.mjs'
 import { technique, timing } from './combat.mjs'
 
 const face = (actor) => actor.root.getObjectByName('facePaint')
@@ -218,4 +220,20 @@ test('the jaw can move without resetting the brow, even at full expression', () 
       a.dispose()
     }
   }
+})
+
+test('the field blink clock cannot close an eye during a directed glance', (t) => {
+  t.mock.method(Math, 'random', () => 0.01)
+  const actor = createActor('warden', 'Marshal')
+  t.after(() => actor.dispose())
+  actor.update(0.04)
+  assert.ok(lid(actor) < 0.1)
+  const scene = dialogueShot(atBridge(['Marshal'])[0], undefined, 1)
+  const cue = scene.frame(0, false, 1280, 720).mark('Marshal').acting
+  actor.poseForRoster(undefined, 1, cue)
+  assert.ok(lid(actor) > 0.99)
+  face(actor).onBeforeRender()
+  assert.equal(face(actor).material.uniforms.openLid.value, lid(actor))
+  actor.update(0.001)
+  assert.ok(lid(actor) < 0.1)
 })

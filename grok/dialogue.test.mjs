@@ -119,3 +119,76 @@ test('dialogue uses only fixed public scripts and valid formations', () => {
   ])
     assert.deepEqual(atBridge(bad), [])
 })
+
+test('a pair blinks on separate beats and stays alive while a reader lingers', () => {
+  for (const [i, line] of atBridge([
+    'Marshal',
+    'Ironwright',
+    'Pathfinder',
+    'Runekeeper',
+  ]).entries()) {
+    const other = line.speaker === 'Marshal' ? 'Ironwright' : 'Marshal'
+    const scene = dialogueShot(line, other, i % 2 ? -1 : 1)
+    const frame = (t, reduced = false) => scene.frame(1000 * t, reduced, 1280, 720)
+    let nodBlink = false
+    const held = [[], []]
+    for (let i = 0; i < (line.duration + 18) * 60; i++) {
+      const t = i / 60
+      const shot = frame(t)
+      const actor = shot.mark(line.speaker).acting
+      const witness = shot.mark(other).acting
+      assert.equal(witness.open, 0)
+      assert.ok(actor.blink < 0.52 || witness.blink < 0.52, line.text + ' ' + t)
+      if (t < line.duration) {
+        if (witness.blink > 0.85) nodBlink = true
+        continue
+      }
+      assert.equal(actor.open, 0)
+      held[0].push(actor)
+      held[1].push(witness)
+    }
+    assert.ok(nodBlink, line.text)
+    for (const poses of held) {
+      const n = poses.filter((v, i) => i && v.blink >= 0.7 && poses[i - 1].blink < 0.7).length
+      assert.ok(n >= 3 && n <= 6, line.text + ' ' + n)
+      const eyes = poses.map((a) => a.gaze)
+      assert.ok(Math.max(...eyes) - Math.min(...eyes) > 0.009)
+      assert.ok(poses.every((a) => a.beat === 0 && a.teeth === 0 && a.tongue === 0))
+    }
+    for (const name of [line.speaker, other]) {
+      const pose = frame(60, true).mark(name).acting
+      assert.equal(pose.blink, 0)
+      assert.deepEqual(frame(500, true).mark(name).acting, pose)
+    }
+  }
+})
+
+test('the companion sees the puppy first and laughs after the interruption, even on a phone', () => {
+  const line = atBridge(['Marshal', 'Ironwright', 'Pathfinder'])[2]
+  for (const [w, h] of [
+    [320, 568],
+    [390, 844],
+    [1280, 720],
+  ]) {
+    const scene = dialogueShot(line, 'Ironwright', 1)
+    const pose = (t, still = false) => {
+      const view = scene.frame(1000 * t, still, w, h)
+      assert.ok(view.mark('Pathfinder').x < 0)
+      const witness = view.mark('Ironwright')
+      assert.ok(witness?.x > 0)
+      assert.equal(witness.acting.open, 0)
+      return witness.acting
+    }
+    pose(0)
+    const notice = pose(line.jolt - 0.4)
+    const startle = pose(line.jolt + 0.16)
+    const grin = pose(line.jolt + 0.56)
+    assert.ok(notice.lower > 0.5)
+    assert.ok(startle.wide > notice.wide && startle.smile < 0.24)
+    assert.ok(grin.smile > 0.8 && grin.blink > 0.9)
+    const held = pose(line.duration)
+    assert.ok(held.smile > 0.8 && held.blink === 0)
+    const still = pose(line.jolt, true)
+    assert.ok(still.smile > 0.8 && still.blink === 0)
+  }
+})
