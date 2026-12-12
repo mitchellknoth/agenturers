@@ -121,7 +121,11 @@ try {
   console.warn('3D unavailable', err)
 }
 if (!world) notice('WebGL 2 unavailable. Use the world map to travel.')
-else $('inspect').hidden = $('lens').hidden = false
+else $('inspect').hidden = $('lens').hidden = $('bearing').hidden = false
+$('bearing').onclick = () => {
+  const foe = current()
+  if (foe && !snapshot.battle && !historyView.active) world.faceTarget(foe)
+}
 const display = (member) =>
   watch ? member.name : roster.find((p) => p.name === member.name)?.label || member.name
 const lineupKey = (p) => 'party-' + p.name

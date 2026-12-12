@@ -398,3 +398,26 @@
     bottom: 40%;
   }
 }
+#realm:not(.fighting) #focus:has(#bearing:not([hidden])) {
+  display: grid;
+  grid-template-columns: 44px auto;
+}
+#bearing {
+  padding: 0;
+  min-height: 44px;
+  color: var(--gold);
+  border-width: 0 1px 0 0;
+  background: #101d2cb8;
+}
+#bearing svg {
+  width: 21px;
+  fill: currentColor;
+  transform: rotate(var(--angle, 0deg));
+}
+#realm.fighting #bearing {
+  display: none;
+}
+#enemy,
+#forecast {
+  grid-column: 1 / -1;
+}

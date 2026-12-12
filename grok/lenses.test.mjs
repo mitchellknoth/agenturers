@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { fieldOfView } from './framing.mjs'
-import { blocksLeader, portraitLens, roadLens } from './lenses.mjs'
+import { fieldOfView, aimYaw } from './framing.mjs'
+import { blocksLeader, portraitLens, roadLens, followYaw, heading } from './lenses.mjs'
 
 const screens = [
   [320, 568],
@@ -14,6 +14,34 @@ const screens = [
   [1280, 720],
   [1920, 1080],
 ]
+
+test('a requested target stays to the right of the hero within the close phone lens', () => {
+  const hero = { x: 3, z: -7 }
+  for (const [w, h] of screens) {
+    const { distance, pan } = roadLens(w, h, 153, 1)
+    const tangent = Math.tan((fieldOfView * Math.PI) / 360)
+    for (const radius of [2.8, 7, 10, 18, 30]) {
+      for (let i = 0; i < 16; i++) {
+        const phi = (i * Math.PI) / 8
+        const x = radius * Math.sin(phi),
+          z = radius * Math.cos(phi)
+        const point = { x: hero.x + x, z: hero.z + z }
+        const yaw = followYaw(hero, point, w / h, aimYaw(hero, point, w / h))
+        const right = x * Math.cos(yaw) - z * Math.sin(yaw)
+        const deep = -x * Math.sin(yaw) - z * Math.cos(yaw)
+        const screen = (right - pan) / (((distance + deep) * tangent * w) / h)
+        assert.ok(right > 0 && Math.abs(screen) < 0.88, [w, h, radius, i, screen])
+      }
+    }
+  }
+  for (const turns of [-3, 0, 7]) {
+    const base = turns * 2 * Math.PI
+    assert.equal(heading(base), 'ahead')
+    assert.equal(heading(base + Math.PI / 2), 'right')
+    assert.equal(heading(base - Math.PI / 4), 'ahead left')
+    assert.equal(heading(base + Math.PI), 'behind')
+  }
+})
 
 test('inspect keeps the head between the controls and leaves room for boot and hair tips', () => {
   for (const [w, h] of screens) {

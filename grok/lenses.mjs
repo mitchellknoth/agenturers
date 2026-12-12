@@ -42,3 +42,27 @@ export function blocksLeader(crown, at) {
   const ratio = Math.max(0, at.z / crown.z)
   return Math.abs(at.x - crown.x * ratio) < 0.59 && Math.abs(at.y - crown.y * ratio) < 1.5
 }
+
+// The wider camera can turn far enough to put the opponent beside the
+// party. Limit that offset on a narrow follow shot, including distant foes.
+export function followYaw(player, point, aspect, angle) {
+  const bearing = Math.atan2(player.x - point.x, player.z - point.z)
+  const delta = Math.atan2(Math.sin(angle - bearing), Math.cos(angle - bearing))
+  const offset = Math.atan(tangent * aspect * 0.88)
+  return bearing + Math.max(-offset, Math.min(offset, delta))
+}
+
+const compass = [
+  'ahead',
+  'ahead right',
+  'right',
+  'behind right',
+  'behind',
+  'behind left',
+  'left',
+  'ahead left',
+]
+export function heading(angle) {
+  const index = Math.round((angle * 4) / Math.PI)
+  return compass[((index % 8) + 8) % 8]
+}

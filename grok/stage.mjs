@@ -21,7 +21,7 @@ import {
   travelPitch,
 } from './framing.mjs'
 import { companyStride, exchangeReady } from './travel.mjs'
-import { blocksLeader, portraitLens, roadLens } from './lenses.mjs'
+import { blocksLeader, portraitLens, roadLens, followYaw, heading } from './lenses.mjs'
 import {
   company,
   turnSlots,
@@ -39,7 +39,7 @@ const V = (...a) => new T.Vector3(...a)
 const { clamp, damp } = T.MathUtils
 const motion = matchMedia('(prefers-reduced-motion:reduce)')
 export function stage(canvas, labels, onPoint) {
-  // Reuse the landscape texture during startup and without WebGL. An inline
+  // Reuse the landscape texture without WebGL. An inline
   // CSS URL would ship the full panorama a second time in the MCP card.
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: true })
   if (!gl) {
@@ -78,6 +78,7 @@ export function stage(canvas, labels, onPoint) {
   scene.add(light)
   const shadow = contact()
   const ray = new T.Raycaster()
+  const bearing = document.getElementById('bearing')
   let dirty = true
   const invalidate = () => {
     dirty = true
@@ -708,6 +709,14 @@ export function stage(canvas, labels, onPoint) {
     }
     ring.visible = !preview && !!actors.get(target)?.data.hp
     const selected = actors.get(target)?.data
+    if (bearing && selected && !preview && !battle && !watchingHistory) {
+      const p = player.root.position
+      const angle = yaw - Math.atan2(p.x - selected.x, p.z - selected.z)
+      const facing = heading(angle)
+      const label = 'Look toward target · ' + facing
+      if (bearing.getAttribute('aria-label') !== label) bearing.setAttribute('aria-label', label)
+      bearing.style.setProperty('--angle', Math.round((angle * 180) / Math.PI) + 'deg')
+    }
     charge.visible =
       ring.visible && selected.forecast?.charged && selected.inRange && !!player.data.hp
     ward.visible = !preview && !!guarding && !!player.data.hp
@@ -878,6 +887,13 @@ export function stage(canvas, labels, onPoint) {
       magnification = 1
       invalidate()
     },
+    faceTarget(foe) {
+      if (preview || battle || watchingHistory) return
+      route = null
+      manualOrbit = true
+      orbit = 0.15
+      this.aim(foe)
+    },
     freeze(value) {
       frozen = value
       invalidate()
@@ -908,6 +924,8 @@ export function stage(canvas, labels, onPoint) {
         if (watchingHistory && d.kind && target && !actors.get(target)?.faced) cut = true
         const point = d.kind ? stageOpponent(p, d) : d
         desiredYaw = aimYaw(p, point, camera.aspect, rally)
+        if (d.kind && !rally && closeView())
+          desiredYaw = followYaw(p, point, camera.aspect, desiredYaw)
         actors.get(hero).root.rotation.y = Math.atan2(point.x - p.x, point.z - p.z)
       }
     },
