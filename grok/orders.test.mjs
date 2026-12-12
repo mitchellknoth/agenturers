@@ -61,6 +61,8 @@ test('only public pilot details enter drafts and only the captain can be asked t
     assert.match(cover, /act_in_world/)
     assert.doesNotMatch(cover, /PRIVATE|companion_turn|enter_world|\brest\b/i)
     assert.match(orders[4], /guard or rest without target/)
+    assert.match(orders[4], /expectedHero=saved ID.*inspect_world.*own Watchfire on charged Guard/)
+    assert.doesNotMatch(cover, /Watchfire|learnedRev/)
     assert.equal(turnOrder({ ...battle, party: [leader, p] }), null)
     assert.equal(assignment(battle, member, guest), null)
     assert.equal(assignment(state, leader, guest), null)

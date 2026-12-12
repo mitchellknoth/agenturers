@@ -35,6 +35,7 @@ test('draft only for linked seats and captain, using catalog data and one immuta
       )
       assert.match(text, /await_party_turn.*ready.*ONE move.*finished.*32 waits/)
       assert.match(text, /expectedHero.*rev=self.rev and expedition unchanged from ready/)
+      assert.match(text, /expectedHero=own saved ID.*inspect_world.*own Watchfire signal.*charged Guard/)
       assert.doesNotMatch(text, /enter_world|PRIVATE/)
       assert.equal(text.includes('act_in_world'), leader)
       assert.equal(text.includes('companion_turn'), !leader)

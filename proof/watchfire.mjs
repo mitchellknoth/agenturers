@@ -72,7 +72,7 @@ try {
   await boot(current)
   assert.equal((await look(1)).tactics.watchfire,undefined)
   await fixture(db => {
-    // Place a pre-trained L4 party at the guardian. The build never enables learning.
+    // Place a pre-trained L4 party at the guardian. This historical rehearsal never requests training.
     db.exec("UPDATE players SET level=4,xp=150,x=(SELECT x FROM enemies WHERE id='e-40'),z=(SELECT z FROM enemies WHERE id='e-40')")
     db.prepare("INSERT INTO watchfire VALUES(?,'shelter',1)").run(captain())
     db.prepare("INSERT INTO watchfire VALUES(?,'flare',1)").run(auth[1].expectedHero)

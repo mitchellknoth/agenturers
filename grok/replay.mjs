@@ -23,9 +23,10 @@ export function encounter(self, entry) {
     enemies: opponent ? [opponent] : [],
     hunts: [],
   })
+  const signal = action === 'guard' && (entry.signal === 'flare' || entry.signal === 'shelter') ? entry.signal : null
   const events = []
   if (entry.foe || ['move', 'guard', 'rest', 'attune'].includes(action)) {
-    events.push({ actor: id, target: entry.foe?.id ?? id, action, amount: entry.heal ?? damage })
+    events.push({ actor: id, target: entry.foe?.id ?? id, action, amount: entry.heal ?? damage, ...(signal && { signal }) })
   }
   if (counter) events.push({ actor: foe.id, target: id, action: 'strike', amount: counter })
   const opponent = foe && { ...foe, hp: foe.hp - damage }
@@ -44,6 +45,7 @@ export function encounter(self, entry) {
     const prefix = member ? 'Turn ' + entry.turn + ' · ' + name + ' · ' : ''
     if (response) {
       opening = prefix + (action === 'guard' ? 'Guard raised' : 'Rest · +' + entry.heal + ' HP')
+      if (signal) opening += ' · ' + skillName(signal)
       // The defensive action resolves before the enemy's contact callback.
       start = {
         ...before,

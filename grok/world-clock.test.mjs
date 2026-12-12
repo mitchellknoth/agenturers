@@ -2841,6 +2841,79 @@ test('a rival finish and a respawn change actual road contact after inspection',
   assert.deepEqual(replay.slice(-2).map(e => [e.action,e.pass]),[['flee',undefined],['rest',undefined]])
 })
 
+test('Watchfire belongs to one eligible save, stays private and retires its expedition on change', async t => {
+  const { db, invoke, reopen } = clockWorld(t)
+  const join = async (fields = {}) =>
+    (await invoke('join', { name: 'Marshal', role: 'warden', party: [], ...fields })).json()
+  const hero = await join({ party: ['Ironwright'] })
+  const twin = await join()
+  const guest = await join({ name: 'Ironwright' })
+  const impostors = [
+    await join({ name: 'Stranger' }), await join({ role: 'ranger' }), await join({ party: undefined })
+  ]
+  const id = hero.self.id
+  const inspect = async (p = hero) => (await invoke('look', {}, p.token, p.self.id)).json()
+  const train = { action: 'train', rev: 0, watchfire: 'flare' }
+  const act = (body, p = hero) => invoke('act', body, p.token, p.self.id)
+  const edit = (sql) => db.prepare('UPDATE players SET ' + sql + ' WHERE id=?').run(id)
+  db.exec('UPDATE players SET xp=99,level=2')
+  assert.equal((await inspect()).tactics.watchfire, undefined)
+  assert.equal((await act(train)).status, 409)
+  db.exec('UPDATE players SET xp=100,level=3')
+  for (const p of impostors) {
+    assert.equal((await inspect(p)).tactics.watchfire, undefined)
+    assert.equal((await act(train, p)).status, 409)
+  }
+  assert.equal((await invoke('act', train, hero.token)).status, 400)
+  assert.equal((await invoke('act', train, hero.token, twin.self.id)).status, 409)
+  for (const pos of ['x=7', 'x=0,hp=0']) {
+    edit(pos)
+    assert.equal((await inspect()).tactics.watchfire, undefined)
+    assert.equal((await act(train)).status, 409)
+  }
+  for (const pos of ['x=-40,z=-32', 'x=40,z=32', 'x=0,z=0']) {
+    edit('hp=80,' + pos)
+    const view = await inspect()
+    assert.deepEqual(view.tactics.watchfire, { kind: null, learnedRev: null, canTrain: true, formation: {} })
+    assert.ok(view.tactics.legalActions.includes('train'))
+  }
+  assert.equal((await act({ action: 'assign', rev: 0, member: 'Ironwright', controller: guest.self.id })).status, 200)
+  const original = { ...train, rev: 1 }
+  assert.equal((await act(original)).status, 429)
+  assert.equal((await inspect()).tactics.watchfire, undefined)
+  t.mock.timers.tick(300)
+  const window = { startRev: 1, startKills: 0 }
+  assert.equal((await act({ ...original, expedition: { ...window, battleTarget: null } })).status, 409)
+  const learned = await act(original)
+  assert.equal(learned.status, 200)
+  assert.equal((await learned.json()).tactics.watchfire, undefined)
+  assert.deepEqual((await inspect()).tactics.watchfire,
+    { kind: 'flare', learnedRev: 2, canTrain: false, formation: {} })
+  assert.equal((await inspect(twin)).tactics.watchfire.kind, null)
+  assert.equal((await inspect(guest)).tactics.watchfire.kind, null)
+  for (const p of [hero, guest]) {
+    const ended = await (await invoke('await', { ...window, captain: id, waitMs: 1 }, p.token, p.self.id)).json()
+    assert.equal(ended.reason, 'training_changed')
+  }
+  reopen()
+  t.mock.timers.tick(300)
+  assert.equal((await act(original)).status, 200)
+  assert.equal((await act({ ...original, watchfire: 'shelter' })).status, 409)
+  assert.equal((await act({ ...train, rev: 2 })).status, 409)
+  assert.equal((await act({ ...train, rev: 2, watchfire: 'shelter' })).status, 200)
+  t.mock.timers.tick(300)
+  assert.equal((await act({ action: 'party', party: [], rev: 3 })).status, 200)
+  t.mock.timers.tick(300)
+  assert.equal((await act(original)).status, 200)
+  const current = await inspect()
+  assert.deepEqual(current.tactics.watchfire, { kind: 'shelter', learnedRev: 3, canTrain: true, formation: {} })
+  assert.equal(current.self.rev, 4)
+  assert.equal(current.self.xp, 100)
+  const replay = await (await invoke('watch', { id, replay: true })).json()
+  assert.equal(replay.replay.filter(e => e.action === 'train').length, 2)
+  assert.doesNotMatch(JSON.stringify(replay), /watchfire|learnedRev|flare|shelter/i)
+})
+
 test('only the active owner can use a reviewed Watchfire Guard within the marked window', async t => {
   const {db,invoke,reopen} = clockWorld(t)
   const join = async (name,party) => (await invoke('join',{name,role:'warden',party})).json()
@@ -2852,12 +2925,10 @@ test('only the active owner can use a reviewed Watchfire Guard within the marked
   const act = (cmd,p=captain) => invoke('act',cmd,p.token,p.self.id)
   const playGuest = cmd => invoke('companion',{captain:owner,...cmd},guest.token,pilot)
   db.exec('UPDATE players SET xp=150,level=4')
-  const train = {action:'train',watchfire:'shelter',rev:0}
-  assert.equal((await act(train)).status,409)
-  assert.equal((await look()).tactics.watchfire,undefined)
+  assert.equal((await look()).tactics.watchfire.kind,null)
   db.prepare("INSERT INTO watchfire VALUES(?,'shelter',0)").run(owner)
   db.prepare("INSERT INTO watchfire VALUES(?,'flare',0)").run(pilot)
-  assert.equal((await look()).tactics.watchfire.canTrain,false)
+  assert.equal((await look()).tactics.watchfire.canTrain,true)
   assert.equal((await act({action:'assign',rev:0,member:'Ironwright',controller:pilot})).status,200)
   db.exec("UPDATE players SET x=(SELECT x FROM enemies WHERE id='e-40'),z=(SELECT z FROM enemies WHERE id='e-40')")
   db.prepare('INSERT INTO elite_counters(enemy,phase) VALUES(?,2)').run(target)

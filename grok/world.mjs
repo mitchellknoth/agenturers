@@ -57,7 +57,7 @@ export const actShape = {
   action: z.enum(['move', 'strike', 'guard', 'mark', 'rest', 'attune', 'party', 'engage', 'flee', 'train', 'assign', 'pin_bell', 'mount_pennant']),
   party: partySchema.optional(),
   signal: guardSignal,
-  watchfire: watchfireKind.optional(),
+  watchfire: watchfireKind.optional().describe('Personal lesson in town. Only with train, expectedHero and rev. No member, skill, drill or expedition. Requires inspect_world tactics.watchfire.canTrain. Flare marks the guardian for all for 8s. Shelter prepares Cover against the next counter on Strike or Mark. Learn one or switch freely.'),
   guardCall: z.union([z.literal('ask'), z.uuid()]).optional().describe('Captain only, pin expectedHero. Attach ask to an eligible Strike/Mark, or the exact private answer key to Guard without a target.'),
   shieldQuote: z.strictObject({damage: z.number().int().nonnegative(), cost: z.number().int().nonnegative()}).optional().describe("Required with guardCall. Copy the reviewed damage and HP cost. Guard deals zero outgoing damage."),
   opener: z.enum(pilots.map(pilot => pilot.name)).optional().describe('On deliberate L4+ engage only, choose one active companion by alias. Pin expectedHero. Omit for captain first.'),

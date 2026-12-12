@@ -271,3 +271,18 @@ test('replay names the accepted opener independently of the current formation', 
   assert.equal(shot.summary, 'Engage · e-7 · Pathfinder opens')
   assert.deepEqual(shot.events, [])
 })
+
+test('only a demonstrated signal travels with its historical Guard, without a second damage event', () => {
+  for (const signal of ['flare', 'shelter']) {
+    const shot = encounter(self, {
+      action: 'guard', turn: 3, member: { name: 'Aegis', role: 'warden' }, signal,
+      before, after: { ...before, hp: 4, guarding: false }, response: { foe, damage: 4 },
+      ...(signal === 'shelter' && { setup: 'cover' }),
+    })
+    assert.deepEqual(shot.events.map(e => [e.action, e.signal, e.amount]), [
+      ['guard', signal, 0], ['strike', undefined, 4],
+    ])
+    assert.equal(shot.summary, 'Turn 3 · Aegis · Guard raised · ' +
+      (signal === 'flare' ? 'Flare' : 'Shelter · Cover ready') + ' · −4 HP')
+  }
+})

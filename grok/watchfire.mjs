@@ -2,14 +2,14 @@ import { createHmac } from 'node:crypto'
 import { z } from 'zod'
 import { pilots } from './pilots.mjs'
 
-export const watchfireTrainingOpen = false
+export const watchfireTrainingOpen = true
 export const watchfireKind = z.enum(['flare', 'shelter'])
 const natural = z.number().int().nonnegative()
 export const guardSignal = z.strictObject({
   kind: watchfireKind, learnedRev: natural, captain: z.string().regex(/^p-[0-9a-f-]{36}$/),
   rev: natural, target: z.string().regex(/^e-\d{1,2}$/), hp: natural, cost: natural,
   binding: z.string().regex(/^[0-9a-f]{64}$/)
-}).optional().describe('Only on your own charged guardian Guard. Pin expectedHero. Combine your private watchfire kind and learnedRev with the complete current public forecast.guardBasis. Reinspect on conflict.')
+}).optional().describe('Optional on your own charged guardian Guard only. Pin expectedHero. Combine kind and learnedRev from your own inspect_world tactics.watchfire with the entire current captain foe forecast.guardBasis. Flare marks for 8s. Shelter prepares Cover for the next seat. Omit target and guardCall. Reinspect on conflict.')
 
 export function eligibleOwner(hero) {
   return hero.level >= 3 && pilots.some(p => p.name === hero.name && p.role === hero.role)
