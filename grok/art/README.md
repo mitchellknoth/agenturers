@@ -2,6 +2,16 @@
 
 Choose **Inspect** on the roster. **Face**, **Outfit** and **Full** frame the leader. **Party** brings in the current selection of one to four adventurers. Drag or use the arrow keys to turn them, press **Home** for the front and **Escape** to return. In a standalone browser the camera button saves a PNG of the scene without the interface or local bot labels. The inspector uses the same rigs as travel and combat.
 
+## Hair in the travel camera
+
+[Glasswing in Release 34](../proof/travel-hair/r34.jpg) · [Revised phone view](../proof/travel-hair/r35.jpg) · [Runekeeper at Cinderwatch](../proof/travel-hair/square.jpg) · [Seven moving cuts](../proof/travel-hair/motion.mp4)
+
+The road camera usually sees the pilot from behind. Keep the eye moving from the edge of the crown to a recognizable clasp, then down the locks to the mantle. Glasswing wears a folded butterfly, Runekeeper a star and droplet, Goldveil a slanted comb. Look at the [gathers](../proof/travel-hair/gathers.jpg) and [shorter cuts](../proof/travel-hair/cuts.jpg) from behind. At [90 degrees](../proof/travel-hair/profile.jpg), check that Thorn and Oathkeeper's curls follow the jaw. The stills in town use local Worker saves. The comparison sheets and clip render the old and new game rigs under one studio light.
+
+[Aiming describes](https://developer.aiming-inc.com/game/11216/) combining simulated secondary motion during player input with hand-directed movement for set pieces. Here the [artist sets the curves](../actors/company-hair.mjs) and [the springs](../actors/drape.mjs) respond to movement. The short lining samples the long silhouette at the **same height**. Matching by percentage of strand length pushes the lining through the visible locks. [The hair rig](../actors/hair-fall.mjs) attaches the roots to the head, blends the lower locks onto the mantle and keeps the tips free. Front braids, cuffs and a side pony need separate paths. The shader uses a cool shadow below the crown and tapers the finer brush marks as pixels become scarce.
+
+Use the [deformed triangle and profile tests](../actors/hair-fall.test.mjs) when changing either side of the collar. Include the preceding walk when testing a sprint turn. Camera angle, prior spring velocity and the exposed area of the lining can each uncover a different defect.
+
 ## Fitting cloth that moves with the pilot
 
 [Release 31](../proof/pilot-insignia/party-r31.jpg) · [Revised Party view](../proof/pilot-insignia/party.jpg) · [Phone](../proof/pilot-insignia/phone.jpg) · [Clasps](../proof/pilot-insignia/clasps.jpg) · [Embroidery](../proof/pilot-insignia/hems.jpg) · [Sprint close-up](../proof/pilot-insignia/knee.jpg) · [Moving rigs](../proof/pilot-insignia/bends.mp4)

@@ -1,4 +1,5 @@
 import { browLocks, hairlineEdge } from './brow-locks.mjs'
+import { combNape, fallBands } from './hair-fall.mjs'
 import { overCollar } from './seer-hair.mjs'
 import * as T from 'three'
 import { scoutTail } from './scout-tail.mjs'
@@ -15,6 +16,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
   const long = longHair.has(alias),
     short = cropped.has(alias),
     scout = alias === 'pathfinder'
+  const trailing = long || alias === 'augur'
   const smith = alias === 'ironwright'
   const lead = scout || smith || alias === 'marshal' || alias === 'runekeeper'
   if (lead) leadLocks(brush, head, loose, alias)
@@ -32,7 +34,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
     const arch = shaped ? frontEdge ** 3 * (0.65 - 1.3 * u) * Math.sin(t * Math.PI * 0.64) : 0
     const a = 1.09 + u * (tau - 2.18) + arch
     const sweep = Math.sin(t * 5.1 + a * 1.4) * t * (long ? 0.062 : 0.027)
-    const spill = (long || alias === 'augur') ? T.MathUtils.smoothstep(t, 0.065, 0.68) : 0
+    const spill = trailing ? T.MathUtils.smoothstep(t, 0.065, 0.68) : 0
     const radius = 0.149 + 0.052 * Math.sin(Math.PI * t * 0.77) + 0.005 * t
     // Gather the scout’s nape toward the tie, behind the raised jacket collar.
     const gather = scout ? 0.16 * Math.max(0, -Math.sin(a)) * t * t : 0
@@ -85,13 +87,23 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
         const lining = layered ? reach * (0.77 + 0.10 * Math.cos(u * count * tau)) : reach
         const edge = Math.abs(2 * u - 1)
         const scallop = 0.5 - 0.5 * Math.cos(u * count * tau)
-        const cut = shaped ? lining * (0.79 - 0.46 * edge ** 3 + 0.13 * scallop) : lining
+        const cut = shaped
+          ? lining * (0.79 - 0.46 * edge ** 3 + 0.13 * scallop)
+          : long ? lining * (0.57 + 0.28 * scallop) : lining
+        if (trailing) {
+          // Sample the depth of the longer outer sections at this height.
+          // Normalizing by the short lining alone pulls it through the locks.
+          const depth = mass * (0.50 + 0.67 * rear)
+          const phase = t * (0.164 + cut) / (0.164 + depth)
+          const p = mantle(u, phase, depth, hand * 0.12 * (1 - phase))
+          return [0.91 * p[0], p[1], p[2] * 0.89]
+        }
         const p = mantle(u, t, cut, hand * 0.12 * (1 - t))
         return [0.93 * p[0], p[1], p[2] * 0.94]
       },
       3,
       0.82,
-      68,
+      trailing ? fallBands.lining : 68,
     )
     for (let k = 0; k < count; k++) {
       grid(
@@ -128,6 +140,11 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
             p[0] += 0.047 * Math.sin(1.83 * k + t * 3.2) * fall
             p[2] -= (alias === 'augur' ? 0.16 : 0.034) * fall
           }
+          // One broad wave stays over the middle of the docked train.
+          if (alias === 'runekeeper' && k === 4) {
+            const curl = Math.sin(Math.PI * T.MathUtils.smoothstep(t, 0.18, 1))
+            p[0] -= curl * (0.08 + (u - 0.5) * 0.063)
+          }
           const ridge = Math.sin(Math.PI * u) * Math.sin(Math.PI * t) * 0.019
           const angle = 1.09 + span * (tau - 2.18)
           p[0] += ridge * Math.sin(angle)
@@ -136,10 +153,11 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
         },
         1,
         0.95,
-        (shaped ? 380 : 52) + k,
+        (trailing ? fallBands.lock : shaped ? 380 : 52) + k,
       )
     }
   }
+  if (trailing) combNape(grid, head, loose, alias, hand)
   // Face-framing sections start underneath the finished crown. The part
   // determines which cheek stays open and which receives the long taper.
   for (const side of [-1, 1]) {
@@ -159,6 +177,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
               : short
                 ? 0.088 + 0.045 * f
                 : 0.21 - 0.04 * f
+      const curled = alias === 'thorn' || alias === 'oathkeeper'
       const forward = alias === 'astrolabe' ? 0.153 : long ? 0.273 : short ? 0.081 : 0.137
       const framing = [
         surface(uFor(a), 0.63),
@@ -169,6 +188,19 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
         [s * (lead ? 0.221 + 0.030 * f : 0.18 + 0.115 * f), -end * 0.72, forward + 0.024 * f],
         [s * (0.233 + 0.047 * f), -end * (dominant ? 1 : 0.78), forward + 0.03],
       ]
+      // These two chin-length cuts turn in beside the jaw. Projecting
+      // the ends as far as a chest-length braid hides the nose in profile.
+      if (curled) {
+        const thorn = alias === 'thorn'
+        framing[3] = [s * (0.203 + 0.028 * f), -0.003, 0.124 - 0.042 * f]
+        framing[4] = [s * (0.194 + 0.029 * f), -0.061, 0.147 - 0.051 * f]
+        framing[5] = [s * (0.218 + 0.006 * f), -0.128 + 0.013 * f, 0.134 - 0.048 * f]
+        framing[6] = [
+          s * (thorn ? 0.194 + 0.05 * f : 0.177 + 0.036 * f),
+          -0.234 + 0.07 * f + (dominant ? 0 : 0.035),
+          thorn ? 0.116 - 0.038 * f : 0.168 - 0.053 * f,
+        ]
+      }
       if (shaped && alias !== 'runekeeper') {
         // Thin the inner jaw-line strand and curl the outer strand back
         // towards the ear. Keep the moving tips below the lower eyelid.
@@ -191,6 +223,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
       ribbon(
         loose,
         alias === 'runekeeper' ? overCollar(framing) : framing,
+        curled ? 0.037 - 0.019 * f :
         shaped && alias !== 'runekeeper' ? 0.029 - 0.011 * f : (scout || alias === 'marshal' ? 0.042 : 0.052) - 0.029 * f,
         1 - 0.055 * i,
         // The shorter under-lock settles closer to the cheek. Both roots
@@ -319,7 +352,9 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
           path.push(p)
         }
         const [x, y, z] = path.at(-1)
-        const fall = (short ? 0.09 : alias === 'marshal' ? 0.23 : 0.17) + 0.032 * Math.sin(i * 3)
+        // Astrolabe has a high collar under the rear quarter.
+        const drop = alias === 'astrolabe' ? 0.117 : short ? 0.09 : alias === 'marshal' ? 0.23 : 0.17
+        const fall = drop + 0.032 * Math.sin(i * 3)
         path.push([x + side * 0.026, y - fall * 0.43, z - 0.024],
           [x + side * (0.02 + 0.018 * i), y - fall, z - 0.057])
         ribbon(loose, path, 0.037 - 0.005 * i, 0.93 + 0.045 * i)
@@ -415,5 +450,8 @@ function pony(brush, joint, knots, width, bun) {
     bun ? 5 : 3,
     1.05,
     82,
+    // Thorn wears this tail over the shoulder, clear of the rising collar.
+    bun ? undefined : (t) => 0.64 * t,
+    0.022,
   )
 }

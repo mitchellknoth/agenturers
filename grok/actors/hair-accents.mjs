@@ -17,7 +17,12 @@ export function ornaments(w, head, loose, alias) {
       )
     }
     w.gem(head, gold, [side * x, y, z + 0.008], [0.012 * scale, 0.012 * scale, 0.01 * scale])
-    w.gem(head, pearl, [side * x, y + 0.002, z + 0.014], [0.005 * scale, 0.005 * scale, 0.005 * scale])
+    w.gem(
+      head,
+      pearl,
+      [side * x, y + 0.002, z + 0.014],
+      [0.005 * scale, 0.005 * scale, 0.005 * scale],
+    )
   }
   if (alias === 'marshal') {
     w.ring(loose, 0x68454a, [0, -0.132, -0.218], 0.072, 0.009, [Math.PI / 2, 0, 0])
@@ -54,7 +59,11 @@ export function ornaments(w, head, loose, alias) {
       for (let j = 0; j < 5; j++) {
         const a = -0.88 - j * 0.24,
           b = a - 0.24
-        const pin = (t) => [0.234 * Math.sin(t), height + 0.018 * Math.cos(t), 0.235 * Math.cos(t) - 0.007]
+        const pin = (t) => [
+          0.234 * Math.sin(t),
+          height + 0.018 * Math.cos(t),
+          0.235 * Math.cos(t) - 0.007,
+        ]
         w.rod(head, 0x867e76, pin(a), pin(b), 0.0038, 0.003)
       }
     }
@@ -79,9 +88,36 @@ export function ornaments(w, head, loose, alias) {
       w.plate(head, 0xbf8ce2, cut, 0.204, 0.013)
       w.plate(head, 0x9e77bb, cut, 0.204, -0.01)
     }
-    const cz = -0.239
-    w.ring(head, gold, [0, 0.133, cz], 0.047, 0.0045, [0, 0, 0.3], false, Math.PI * 1.65)
-    w.gem(head, 0xc6a5fa, [0.019, 0.117, cz - 0.005], [0.013, 0.023, 0.009], [0, 0, -0.36])
+    // The dark setting runs from the crown to the raised rim.
+    const cz = -0.278
+    w.gem(head, 0x563958, [0, 0.124, -0.246], [0.055, 0.057, 0.038])
+    w.gem(head, 0x402748, [0, 0.124, -0.262], [0.049, 0.049, 0.022])
+    w.plate(
+      head,
+      0xffde94,
+      [
+        [-0.012, 0.136],
+        [0.0, 0.162],
+        [0.012, 0.136],
+        [0.0, 0.088],
+      ],
+      -0.285,
+      -0.007,
+    )
+    w.plate(
+      head,
+      0xffde94,
+      [
+        [-0.029, 0.122],
+        [0.0, 0.134],
+        [0.028, 0.122],
+        [0.0, 0.114],
+      ],
+      -0.287,
+      -0.007,
+    )
+    w.ring(head, gold, [0, 0.124, cz], 0.057, 0.006, [0, 0, 0.3], false, Math.PI * 1.65)
+    w.gem(head, 0xc6a5fa, [0.001, 0.053, cz - 0.003], [0.013, 0.023, 0.009], [0, 0, 0])
   }
   if (alias === 'glasswing') {
     flower(1, 0.174, 0.248, 0.138, 1.36, 0xd8f8ec)
@@ -94,6 +130,82 @@ export function ornaments(w, head, loose, alias) {
         [0.009, 0.03 - i * 0.004, 0.007],
         [0.16, 0.31, -0.59 - i * 0.23],
       )
+    // Folded enamel wings echo the embroidery on the travel mantle.
+    w.gem(head, 0x275267, [-0.024, 0.104, -0.25], [0.061, 0.035, 0.036])
+    const body = [-0.024, 0.104]
+    const facet = (s, points, hex, lift, scale) =>
+      w.plate(
+        head,
+        hex,
+        points.map(([x, y]) => [body[0] + s * x * scale, body[1] + y * scale]),
+        -0.281 - lift,
+        -0.006,
+      )
+    for (const s of [-1, 1]) {
+      const above = [
+        [0, 0],
+        [0.036, 0.045],
+        [0.112, 0.066],
+        [0.096, 0.023],
+        [0.055, 0.001],
+        [0.021, -0.005],
+      ]
+      const below = [
+        [0.004, 0],
+        [0.062, -0.006],
+        [0.068, -0.042],
+        [0.043, -0.031],
+        [0.026, -0.068],
+      ]
+      for (const [wing, tint] of [
+        [above, 0x52969e],
+        [below, 0x436a86],
+      ]) {
+        facet(s, wing, 0xe9bc79, 0, 1)
+        facet(s, wing, tint, 0.007, 0.85)
+      }
+      facet(
+        s,
+        [
+          [0.007, 0],
+          [0.038, 0.027],
+          [0.09, 0.046],
+          [0.047, 0.014],
+        ],
+        0xecfff3,
+        0.014,
+        1,
+      )
+      w.rod(
+        head,
+        0xffdda7,
+        [-0.024, 0.102, -0.292],
+        [-0.024 + s * 0.038, 0.158, -0.28],
+        0.003,
+        0.0015,
+      )
+    }
+    w.gem(head, pearl, [-0.024, 0.102, -0.3], [0.012, 0.029, 0.009])
+  }
+  if (alias === 'goldveil') {
+    w.shell(head, 0xa4662c, 14, 2, (s, t) => {
+      const a = 0.28 + 1.13 * (s - 0.5),
+        r = 0.248 + 0.018 * t
+      return [r * Math.sin(a), 0.103 + 0.06 * (s - 0.5) + t * 0.009, -r * Math.cos(a)]
+    })
+    for (let i = -3; i <= 3; i++) {
+      const a = 0.28 + 0.18 * i
+      const x = 0.266 * Math.sin(a),
+        y = 0.107 + 0.01 * i,
+        z = -0.269 * Math.cos(a)
+      w.gem(
+        head,
+        i === -1 ? pearl : 0xefbe69,
+        [x, y, z],
+        [0.013, 0.043 - 0.005 * Math.abs(i), 0.006],
+        [0.1, -a, -0.68 + i * 0.06],
+      )
+    }
   }
   if (alias === 'augur') flower(-1, 0.186, 0.214, 0.103, 1.28, 0xffb6ac)
   if (alias === 'oathkeeper' || alias === 'goldveil') {
@@ -213,6 +325,12 @@ export function ornaments(w, head, loose, alias) {
   if (alias === 'astrolabe' || alias === 'runekeeper') {
     const side = alias === 'astrolabe' ? -1 : 1
     w.gem(head, gold, [side * 0.182, 0.204, 0.127], [0.014, 0.025, 0.008], [0.1, side * 0.53, 0.08])
-    w.gem(head, 0xbba5ef, [side * 0.183, 0.205, 0.135], [0.009, 0.017, 0.006], [0.1, side * 0.53, 0.08])
+    w.gem(
+      head,
+      0xbba5ef,
+      [side * 0.183, 0.205, 0.135],
+      [0.009, 0.017, 0.006],
+      [0.1, side * 0.53, 0.08],
+    )
   }
 }

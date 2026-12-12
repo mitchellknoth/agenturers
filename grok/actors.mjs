@@ -8,6 +8,7 @@ import { technique, timing } from './actors/combat.mjs'
 import { animateSigil, buildSigil, isSigil } from './actors/sigils.mjs'
 import { carryProps } from './actors/hand-poses.mjs'
 import { bindCostume, waistTurn } from './actors/waist-rig.mjs'
+import { bindHair } from './actors/hair-fall.mjs'
 import { secondaryMotion } from './actors/drape.mjs'
 import { moveGolemHeart } from './actors/golems.mjs'
 import { express, portraitExpression } from './actors/expressions.mjs'
@@ -91,6 +92,7 @@ export function createActor(kind, alias, id) {
 
   const canEquip = ['warden', 'ranger', 'seer'].includes(kind)
   const sweep = bone.looseHair?.morphTargetDictionary?.bracerSweep
+  const hairRig = bindHair(bone)
   const costume = canEquip ? bindCostume(chest, hips) : undefined
   const drape = canEquip && secondaryMotion(rig)
   const knee = canEquip && new T.Vector3()
@@ -461,7 +463,11 @@ export function createActor(kind, alias, id) {
       if (pilot === 'pathfinder' && (attack || action === 'guard'))
         bone.tresses.rotation.x += (style === 'brand' ? 0.27 : 0.11) * pulse
       mantle.rotation.x += 0.14 * stride + 0.14 * wind + 0.05 * breath
+      // Keep the lower locks along the back at a walk. Restore the full
+      // wind angle as the pilot breaks into a run.
+      if (hairRig) mantle.rotation.x -= 0.167 * stride * (1 - run)
       mantle.rotation.y = -0.26 * chest.rotation.y + 0.045 * sway - 0.23 * drape.clothSwing
+      hairRig?.sample()
       const tension = attack
         ? ease(elapsed, 0, profile.windup * 0.78) *
           (1 - ease(elapsed, profile.windup + profile.travel, actionLength))
@@ -509,12 +515,14 @@ export function createActor(kind, alias, id) {
     costume.reset()
     portraitExpression(bone.facePaint, pilot, age)
     root.scale.setScalar(rosterPose(bone, pilot, root.rotation.y, age, place))
+    hairRig?.sample()
     posedForRoster = true
   }
   function dispose() {
     if (disposed) return
     disposed = true
     costume?.dispose()
+    hairRig?.dispose()
     root.removeFromParent()
     root.clear()
     if (--entry.users === 0) {

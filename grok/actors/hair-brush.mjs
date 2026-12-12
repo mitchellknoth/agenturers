@@ -4,6 +4,7 @@
 import * as T from 'three'
 import { bracerSweep } from './seer-hair.mjs'
 import { bakeDrape } from './drape.mjs'
+import { looseLocks } from './hair-fall.mjs'
 import { hairMaterial } from './hair-paint.mjs'
 
 export function hairBrush(loose, base, shine) {
@@ -97,7 +98,7 @@ export function hairBrush(loose, base, shine) {
           }
         }
       }
-      const mesh = new T.Mesh(g, material)
+      const mesh = joint === loose ? looseLocks(g, material) : new T.Mesh(g, material)
       mesh.name = joint === loose ? 'looseHair' : 'hairCrown'
       joint.add(mesh)
     }

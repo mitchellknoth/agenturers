@@ -29,13 +29,18 @@ export function hairMaterial(base, shine) {
       #include <common>
       ${portraitLighting}
       #include <morphtarget_pars_vertex>
+      #include <skinning_pars_vertex>
       #include <fog_pars_vertex>
       void main(){
         portraitLight(keyWorld,sceneTint);
         #include <begin_vertex>
         #include <morphtarget_vertex>
+        #include <skinbase_vertex>
+        #include <skinning_vertex>
+        #include <beginnormal_vertex>
+        #include <skinnormal_vertex>
         vec4 mvPosition=modelViewMatrix*vec4(transformed,1.);
-        wn=normalize(inverseTransformDirection(normalMatrix*normal,viewMatrix));
+        wn=normalize(inverseTransformDirection(normalMatrix*objectNormal,viewMatrix));
         sight=inverseTransformDirection(-mvPosition.xyz,viewMatrix);
         // Use incident scene light for transmission; the studio fill above
         // continues to keep the painted surface readable in shadow.
@@ -142,6 +147,27 @@ export function hairMaterial(base, shine) {
           float vein=s-.38-.20*sin(3.7*t+1.4*seed);
           col*=1.-.26*trailing*stroke(vein,.032,aa+.064)*detail;
           col=mix(col,silk,.17*trailing*stroke(vein-.20,.040,aa+.12)*detail);
+        }
+        // Separate the fall below the crown into a cool underpaint, curved
+        // shadow under the neighboring lock, and two short lifted strokes.
+        // Finer marks fade before they become unstable at field distance.
+        if((k>=400. && k<407.) || (k>=420. && k<435.)) {
+          float fade=smoothstep(.04,.22,t);
+          float bank=.38+.15*sin(4.8*t+2.1*k)+.10*sin(2.4*t+k);
+          float high=1.-smoothstep(.035,.27,abs(s-bank));
+          float low=smoothstep(.27,.42,abs(s-bank));
+          float lip=1.-smoothstep(.001,.019+.65*aa,min(s,1.-s));
+          float glint=smoothstep(.13,.25,t)*(1.-smoothstep(.50,.88,t));
+          float beat=1.-smoothstep(.0,.19+width,abs(local.y+.155+.07*sin(local.x*12.+k*.63)+.29*local.x));
+          float strokeA=stroke(s-bank-.09,.012,aa+.025);
+          float strokeB=stroke(s-bank+.21,.010,aa+.024);
+          float blend=fade*(.47+.53*(1.-smoothstep(.10,.27,aa)));
+          vec3 shade=col*vec3(.53,.65,.76);
+          col=mix(col,shade,blend*(.18+.55*low+.05*seed));
+          col*=1.-.42*lip*blend*detail;
+          col=mix(col,silk,blend*high*(.032+.08*beat+.067*glint)*(.43+.57*facing));
+          col=mix(col,silk,glint*detail*(strokeA+.57*strokeB)*(.10+.27*beat));
+          col*=1.-.24*stroke(s-bank-.29,.013,.025+aa)*detail*fade;
         }
         // The loop of the gathered pony folds towards the sky. Paint its
         // raised shoulder separately from the lower, shadowed waterfall.
