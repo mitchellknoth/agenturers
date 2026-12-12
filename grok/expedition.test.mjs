@@ -21,9 +21,8 @@ test('draft only for linked seats and captain, using catalog data and one immuta
       rev: Number.MAX_SAFE_INTEGER - 24,
       kills: Number.MAX_SAFE_INTEGER,
     }
-    const group = pilots
-      .filter((q) => q.name !== hero.name)
-      .slice(0, 3)
+    const start = pilots.indexOf(p)
+    const group = [1, 2, 3].map((offset) => pilots[(start + offset) % pilots.length])
       .map(linked)
     const plan = expeditionPlan({ self: hero, party: [hero, ...group] })
     assert.equal(plan.orders.length, 4)
@@ -39,6 +38,11 @@ test('draft only for linked seats and captain, using catalog data and one immuta
       assert.doesNotMatch(text, /enter_world|PRIVATE/)
       assert.equal(text.includes('act_in_world'), leader)
       assert.equal(text.includes('companion_turn'), !leader)
+      if (!leader) {
+        assert.match(text, /record own XP and level/i)
+        assert.match(text, /normal end.*inspect_world.*own expectedHero/i)
+        assert.match(text, /personal.*separately.*captain/i)
+      }
     }
   }
   assert.deepEqual(
