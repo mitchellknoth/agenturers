@@ -68,7 +68,12 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
       10,
       (u, t) => {
         const rear = Math.sin(Math.PI * u)
-        const reach = mass * (0.32 + 0.46 * rear + 0.036 * Math.sin(4 * Math.PI * u))
+        // Pull the short undercoat up behind the side-locks. Its blunt
+        // lower edge otherwise reads as a single plate behind the jaw.
+        const croppedNape = scout || alias === 'marshal'
+        const reach = mass * (croppedNape
+          ? .10 + .48 * rear ** 3 + .055 * Math.sin(5*Math.PI*u)
+          : .32 + .46 * rear + .036 * Math.sin(4*Math.PI*u))
         const p = mantle(u, t, reach, hand * 0.12 * (1 - t))
         return [0.93 * p[0], p[1], p[2] * 0.94]
       },

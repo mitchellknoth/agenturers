@@ -9,6 +9,24 @@ export function leadLocks(brush, head, loose, alias) {
   crownSweeps(brush, head, alias)
   const fall = (t) => t ** 1.7
   if (alias === 'ironwright') return
+  // Measured clearances leave a strip outside each cheek for an outer lock.
+  // Split the captain's sideburn out and back, the sage's long fall towards
+  // the shoulder, and the scout's short feather away from the sun clasp.
+  if (alias === 'marshal') {
+    stroke(head, [[-.125,.286,.131],[-.192,.195,.144],[-.21,.10,.128],
+      [-.244,.058,.112],[-.275,.025,.100],[-.272,-.016,.102]], .024, 1.11)
+    stroke(head, [[.145,.254,.121],[.206,.173,.139],[.233,.084,.094],
+      [.268,.047,.067],[.294,.041,.062]], .017, .92)
+  } else if (alias === 'runekeeper') {
+    stroke(loose, [[.145,.265,.107],[.200,.146,.143],[.231,-.041,.189],
+      [.322,-.291,.257],[.342,-.493,.289],[.288,-.677,.302],[.304,-.805,.299]],
+      .028, 1.16, fall, .23)
+    stroke(loose, [[-.159,.203,.128],[-.206,.094,.165],[-.228,-.124,.222],
+      [-.282,-.366,.286],[-.292,-.536,.311],[-.267,-.66,.317]], .015, .91, fall, .23)
+  } else if (alias === 'pathfinder') {
+    stroke(head, [[.121,.264,.143],[.176,.202,.158],[.194,.12,.145],
+      [.242,.068,.109],[.263,.059,.068]], .021, 1.08)
+  }
   const marshal = alias === 'marshal',
     sage = alias === 'runekeeper'
   for (const s of [-1, 1]) {
@@ -63,9 +81,9 @@ export function leadLocks(brush, head, loose, alias) {
             [s * 0.125, 0.284, 0.098],
             [s * (0.187 + dx), 0.133, 0.118],
             [s * (0.204 + dx), -0.073, 0.145],
-            [s * (0.264 + dx), -0.33, 0.227 + depth],
-            [s * (0.252 + dx), -0.61, 0.266 + depth],
-            [s * (0.196 + dx), -0.78, 0.293 + depth],
+            [s * (0.278 + dx), -0.33, 0.239 + depth],
+            [s * (0.278 + dx + .014*s), -0.61, 0.292 + depth],
+            [s * (0.204 + dx), -0.78, 0.306 + depth],
             [s * (0.254 + dx), end, 0.281 + depth],
           ],
           width,

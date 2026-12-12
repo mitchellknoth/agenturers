@@ -159,7 +159,7 @@ test('Runekeeper’s rear locks remain visible over the docked train', () => {
   }
 })
 
-test('Runekeeper’s four front locks clear the jacket in motion', (t) => {
+test('Runekeeper’s front locks and split ends clear the jacket in motion', (t) => {
   t.mock.method(Math, 'random', () => 0.75)
   for (const [motion, speed, frames] of [['walk', 3, 120], ['sprint', 12, 120], ['strike', 0, 40]]) {
     const actor = createActor('seer', 'Runekeeper')
@@ -167,10 +167,10 @@ test('Runekeeper’s four front locks clear the jacket in motion', (t) => {
       const hair = actor.root.getObjectByName('looseHair')
       const jacket = actor.root.getObjectByName('jacket')
       const position = hair.geometry.attributes.position
-      // Locate the four authored endpoints independently of ribbon batching.
+      // Locate the authored endpoints independently of ribbon batching.
       const probes = []
       for (const side of [-1, 1]) {
-        for (const [x, y] of [[0.268, -1.19], [0.307, -0.89]]) {
+        for (const [x, y] of [[0.268, -1.19], [0.307, -0.89], side < 0 ? [0.267, -0.66] : [0.304, -0.805]]) {
           let tip = -1
           for (let i = 0; i < position.count; i++) {
             if (Math.abs(position.getX(i) - side * x) < 0.001 && Math.abs(position.getY(i) - y) < 0.001) tip = i

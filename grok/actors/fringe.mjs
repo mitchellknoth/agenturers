@@ -70,31 +70,40 @@ export function fringe(brush, head, alias) {
     brush.ribbon(head, path, 0.007, 1.12)
   }
   designs[alias].forEach(([ax, ay, bx, by, cx, cy, dx, dy, width], i) => {
-    brush.grid(
-      head,
-      4,
-      20,
-      (u, t) => {
-        const q = 1 - t
-        const x = q ** 3 * ax + 3 * q * q * t * bx + 3 * q * t * t * cx + t ** 3 * dx
-        const y = q ** 3 * ay + 3 * q * q * t * by + 3 * q * t * t * cy + t ** 3 * dy
-        const tx = q * q * (bx - ax) + 2 * q * t * (cx - bx) + t * t * (dx - cx)
-        const ty = q * q * (by - ay) + 2 * q * t * (cy - by) + t * t * (dy - cy)
-        const arch = Math.sin(Math.PI * t)
-        // Twist the last third of the hem onto a thinner curved edge.
-        const taper = 0.28 * q + arch ** 0.79
-        const edge = (2 * u - 1) * width * taper / Math.hypot(tx, ty)
-        const tip = t ** 3
-        const px = x - edge * ty + tip * (i % 2 ? -0.012 : 0.009),
-          py = y + edge * tx - tip * (0.013 + 0.007 * (i % 3))
-        const skull = Math.sqrt(Math.max(0.015, 1 - (px / 0.222) ** 2 - ((py - 0.108) / 0.267) ** 2))
-        const ridge = Math.sin(Math.PI * u) ** 1.25
-        const lift = 0.026 * t + arch * (0.031 + 0.005 * ridge + 0.004 * (i % 3))
-        return [px, py, 0.218 * skull + lift]
-      },
-      1,
-      0.96 + (i % 3) * 0.065,
-      170 + i,
-    )
+    function blade(u, t) {
+      const q = 1 - t
+      const x = q ** 3 * ax + 3 * q * q * t * bx + 3 * q * t * t * cx + t ** 3 * dx
+      const y = q ** 3 * ay + 3 * q * q * t * by + 3 * q * t * t * cy + t ** 3 * dy
+      const tx = q * q * (bx - ax) + 2 * q * t * (cx - bx) + t * t * (dx - cx)
+      const ty = q * q * (by - ay) + 2 * q * t * (cy - by) + t * t * (dy - cy)
+      const arch = Math.sin(Math.PI * t)
+      // Twist the last third of the hem onto a thinner curved edge.
+      const feather = t * t * (0.22 + 0.22 * Math.sin(i * 1.8))
+      const taper = (0.28 * q + arch ** 0.88) * (1 - feather)
+      const edge = (2 * u - 1) * width * taper / Math.hypot(tx, ty)
+      const tip = t ** 3 * (1 + .25 * Math.sin(i * 2.3))
+      const px = x - edge * ty + tip * (i % 2 ? -0.012 : 0.009),
+        py = y + edge * tx - tip * (0.013 + 0.007 * (i % 3))
+      const skull = Math.sqrt(Math.max(0.015, 1 - (px / 0.222) ** 2 - ((py - 0.108) / 0.267) ** 2))
+      const ridge = Math.sin(Math.PI * u) ** 1.25
+      const lift = 0.026 * t + arch * (0.031 + 0.005 * ridge + 0.004 * (i % 3))
+      return [px, py, 0.218 * skull + lift]
+    }
+    brush.grid(head, 4, 20, blade, 1, 0.96 + (i % 3) * 0.065, 170 + i)
+    // A few sections separate in the lower sweep. Follow one edge of the
+    // broad lock up to the split, then turn the taper back towards the temple.
+    if (i === 1 || i === 3 || (alias === 'marshal' && i === 4)) {
+      const side = dx < 0 ? -1 : 1
+      brush.grid(head, 2, 13, (u, t) => {
+        const along = .44 + .51*t
+        const breadth = .18 * Math.sin(Math.PI*t) * (2*u - 1)
+        const point = blade(.5 + side*.22 + breadth, along)
+        const peel = t*t*(3 - 2*t)
+        point[0] += side * (.027 + .009*(i%2)) * peel
+        point[1] += (.013 + .011*(i%3)) * peel
+        point[2] += .005 * Math.sin(Math.PI*t) + .006*peel
+        return point
+      }, 1, 1.12, 263+i)
+    }
   })
 }
