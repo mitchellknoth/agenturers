@@ -1,0 +1,424 @@
+.inspecting header,
+.fighting #lens,
+.history #lens,
+#realm.history #company,
+#realm.history #focus {
+  display: none;
+}
+#inspect {
+  border-color: #e9cb8e;
+}
+#inspect #keyArt {
+  position: absolute;
+  left: 0;
+  top: calc(50dvh - 23px);
+  pointer-events: auto;
+}
+#inspect:hover #keyArt,
+#inspect:focus-visible #keyArt {
+  filter: drop-shadow(0 0 12px #ffe1a6);
+}
+.inspecting .vignette {
+  background:
+    radial-gradient(ellipse at center, transparent 28%, #14284019 61%, #04102575 100%),
+    linear-gradient(0deg, #031327dd, transparent 23%, transparent 84%, #0d233c77);
+}
+#studio {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#studio button {
+  min-width: 44px;
+  padding: 0 14px;
+  font-size: 18px;
+  pointer-events: auto;
+}
+#studio :is(#turnLeft, #turnRight, .pick button) {
+  padding: 0;
+  font:
+    23px Georgia,
+    serif;
+}
+#studio .pick button {
+  font-size: 32px;
+}
+#studio button[aria-pressed='true'] {
+  background: linear-gradient(#ffefcb, #e4be85);
+  color: #111e32;
+  border-color: #fff6de;
+}
+#leaveStudio,
+#lenses,
+#folio,
+#angles {
+  position: absolute;
+  border-radius: 25px;
+}
+#leaveStudio,
+#lenses {
+  top: max(15px, 3.2%);
+}
+#leaveStudio,
+#folio {
+  left: 3%;
+}
+#angles,
+#lenses {
+  display: flex;
+  right: 3%;
+  background: #0a1c3199;
+}
+#angles button:first-child,
+#lenses button:first-child {
+  border-radius: 24px 0 0 24px;
+}
+#angles button:last-child,
+#lenses button:last-child {
+  border-radius: 0 24px 24px 0;
+}
+#angles button + button,
+#lenses button + button {
+  margin-left: -1px;
+}
+#folio,
+#angles {
+  bottom: max(18px, 4%);
+}
+#folio {
+  text-shadow:
+    0 2px 8px #010715,
+    0 1px 3px #020817;
+  text-align: center;
+}
+#model {
+  min-width: clamp(146px, 17vw, 264px);
+  font-size: clamp(21px, 2.5vw, 40px);
+}
+#name {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: min(61vw, 575px);
+}
+@media (max-width: 900px) {
+  #inspect,
+  #nav #lens {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 729px) {
+  #folio,
+  #angles {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+  #folio {
+    bottom: 61px;
+  }
+  #folio small {
+    margin: 0;
+    font-size: 11px;
+  }
+  #folio .pick {
+    width: min(90vw, 350px);
+    justify-content: space-between;
+    gap: 4px;
+  }
+  #angles {
+    bottom: 12px;
+  }
+  #studio button {
+    padding: 0 12px;
+    font-size: 16px;
+  }
+  #studio :is(#turnLeft, #turnRight) {
+    width: 54px;
+  }
+}
+@media (max-width: 398px) {
+  .brand {
+    font-size: 12px;
+  }
+  .brand svg {
+    display: none;
+  }
+  #nav {
+    gap: 4px;
+  }
+  #nav :is(button, #lens) {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 345px) {
+  .brand {
+    font-size: 11px;
+    letter-spacing: 0.015em;
+  }
+  .tools > * {
+    padding-inline: 7px;
+  }
+}
+@media (min-aspect-ratio: 6/5) and (max-width: 900px) {
+  #lineup {
+    flex-direction: column;
+    top: 50%;
+    right: 1.5%;
+    transform: translateY(-50%);
+  }
+}
+@media (max-height: 549px) and (min-width: 560px) {
+  main:not(.playing, .embed) {
+    min-height: 320px;
+  }
+  header {
+    top: 8px;
+  }
+  .title {
+    top: 12px;
+  }
+  .title h1 {
+    font-size: 22px;
+  }
+  #style,
+  #keyArt {
+    display: none;
+  }
+  .choose {
+    bottom: 8px;
+  }
+  .buttons {
+    margin-top: 3px;
+  }
+  .buttons button {
+    min-height: 44px;
+    font-size: 13px;
+    padding: 8px 14px;
+  }
+  .pick h2 {
+    font-size: 21px;
+  }
+  #lineup {
+    --size: 31px;
+    font-size: 11px;
+    gap: 5px;
+  }
+  #lineup strong {
+    white-space: nowrap;
+  }
+  @media (max-width: 1020px) {
+    .title {
+      display: none;
+    }
+  }
+}
+@media (min-height: 550px) and (max-height: 685px) and (min-width: 631px) and (max-width: 1050px) {
+  header {
+    top: 10px;
+  }
+  .title {
+    top: 62px;
+  }
+}
+@media (max-height: 685px) and (max-width: 630px) {
+  .title {
+    top: 59px;
+  }
+}
+
+/* The field lens lives with the local controls. Keep it clear of the hunts
+   column and leave the banner in the center available to a watcher. */
+@media (min-width: 901px) and (max-width: 1210px) {
+  .playing:not(.fighting) #nav {
+    flex-direction: column;
+    align-items: start;
+    gap: 5px;
+  }
+}
+@media (max-width: 374px) {
+  #nav :is(button, #lens) {
+    font-size: 13px;
+    padding-inline: 6px;
+    min-width: 44px;
+  }
+  #itinerary button {
+    padding-inline: 6px;
+    max-width: 90px;
+  }
+}
+@media (max-height: 549px) and (min-width: 560px) {
+  main.playing:not(.embed) {
+    min-height: 320px;
+  }
+  #status {
+    left: 14px;
+    top: 8px;
+    gap: 8px;
+    line-height: 1;
+  }
+  #status div {
+    width: clamp(116px, 16vw, 165px);
+  }
+  #status #hero {
+    font-size: 14px;
+  }
+  #status :is(#health, #progress) {
+    font-size: 13px;
+  }
+  #status #sigils {
+    width: 39px;
+    height: 39px;
+    font-size: 18px;
+  }
+  #life {
+    height: 7px;
+  }
+  #xp {
+    height: 4px;
+  }
+  #map {
+    width: 70px;
+    top: 10px;
+    right: 2%;
+  }
+  #itinerary {
+    top: 90px;
+    right: 1.5%;
+  }
+  #itinerary button {
+    padding: 2px 8px;
+    font-size: 13px;
+  }
+  .playing #nav,
+  .playing:not(.fighting) #nav {
+    left: 10px;
+    top: 87px;
+    bottom: auto;
+    flex-direction: row;
+    gap: 4px;
+  }
+  #nav :is(button, #lens) {
+    font-size: 13px;
+    padding: 0 8px;
+    min-height: 40px;
+  }
+  .playing:not(.history) #company {
+    top: 141px;
+    left: 14px;
+    right: auto;
+    transform: none;
+    display: flex;
+    flex-direction: row;
+    gap: 4px;
+    padding: 0;
+    --size: 31px;
+    font-size: 10px;
+  }
+  #company strong {
+    display: none;
+  }
+  #company .face {
+    display: grid;
+  }
+  #battle {
+    width: 100%;
+    bottom: 6px;
+  }
+  #battle #focus {
+    position: absolute;
+    top: calc(100% - 100dvh + 16px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 39vw;
+  }
+  #battle #target {
+    font-size: 13px;
+    min-height: 34px;
+    padding: 3px 9px;
+  }
+  #battle #enemy {
+    height: 4px;
+    margin: 0;
+  }
+  #battle #forecast {
+    font-size: 14px;
+    padding: 3px 9px;
+  }
+  #battle #readout {
+    font-size: 15px;
+    min-height: 17px;
+    margin: 3px auto;
+    width: 80%;
+  }
+  #battle #turn {
+    font-size: 13px;
+    letter-spacing: 0.05em;
+    margin: 0 auto 3px;
+    width: 70%;
+  }
+  #battle #hint {
+    margin-top: 3px;
+  }
+  #action {
+    gap: 6px;
+  }
+  #action button {
+    width: clamp(70px, 11vw, 105px);
+    height: 55px;
+    font-size: 14px;
+    padding-bottom: 4px;
+  }
+  #action kbd {
+    display: none;
+  }
+  #fighter {
+    display: none;
+  }
+  #battle #flee {
+    position: absolute;
+    right: 2%;
+    bottom: 6px;
+    font-size: 13px;
+    padding-inline: 9px;
+  }
+  #battle #explore button {
+    min-height: 40px;
+  }
+  #battle #cinema {
+    padding: 3px 10px;
+  }
+  #cinema #caption {
+    font-size: 15px;
+    margin: 3px auto;
+  }
+  #cinema .strip {
+    font-size: 12px;
+  }
+  #notice {
+    bottom: 40%;
+  }
+}
+#realm:not(.fighting, .history) #focus:has(#bearing:not([hidden])) {
+  display: grid;
+  grid-template-columns: 44px auto;
+}
+#bearing {
+  padding: 0;
+  min-height: 44px;
+  color: var(--gold);
+  border-width: 0 1px 0 0;
+  background: #101d2cb8;
+}
+#bearing svg {
+  width: 21px;
+  fill: currentColor;
+  transform: rotate(var(--angle, 0deg));
+}
+#realm.fighting #bearing {
+  display: none;
+}
+#enemy,
+#forecast {
+  grid-column: 1 / -1;
+}

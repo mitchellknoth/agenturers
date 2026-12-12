@@ -17,6 +17,7 @@ import { drillSeat, sameDrillBasis } from './drill.mjs'
 import { drillPanel } from './drill-panel.mjs'
 import { trainingPanel } from './training.mjs'
 import { towns, townAt } from './settlements.mjs'
+import './inspection.css'
 
 const $ = (id) => document.getElementById(id)
 const parentCard = parent !== window
@@ -92,8 +93,9 @@ $('help').onclick = () =>
     'Play with Grok Bot prepares a quest for your primary Bot. Send it in Grok to have the Bot choose its own route, fights and rests. Follow its watch link. Replay shows up to 24 recent actions. Select Live to return.',
     'For separate Bot chats, choose Set up Bot turns. In the captain’s watch link open Party in town and assign each Bot using its own watch link. A diamond marks a linked companion. Copy its turn from Party when it acts. The captain can always take over.',
     'Enter world gives you a separate hero saved in this browser. Move with WASD or tap the ground. Drag to orbit, use the map to travel, or tap a creature to approach.',
+    'Inspect a leader before entering. Drag or use left and right arrows to rotate, Home for the front, and Escape to return. On the road, switch between the close camera and a wide party view.',
     'Select Party to choose up to three companions before joining. Swap them in Cinderwatch, Dawnpost or Wayfarer’s Rest. Party members take turns using the captain’s HP and level. Travel near a foe or choose Engage to begin battle. Each turn draws a counter if the foe survives. Flee returns you to town.',
-    'At level 3, open Party and Training in town to teach Glasswing a skill, even in reserve. In a watch view, Party also lets you copy a follow-up quest for the original Bot chat.',
+    'At level 3, open Party and Training in town to teach Ironwright, Pathfinder or Glasswing a skill, even in reserve. In a watch view, Party also lets you copy a follow-up quest for the original Bot chat.',
     'With linked Bots, Party → Shared expedition prepares a draft for each active chat. Send companions first and the captain last. Each Bot waits for its turn and picks a move. Use single turns if the chats cannot run together.',
     'Select the level badge to inspect sigils. Choose one at level 2 and switch at full health.',
     'Strike deals damage. Mark weakens a foe for 8 seconds. Guard reduces the next counter. Every third guardian counter is charged. Allies can draw it first. A finishing blow prevents the counter. Rest heals or revives. Allies who help take down a foe share XP. Each 50 XP raises your level.',
@@ -119,6 +121,11 @@ try {
   console.warn('3D unavailable', err)
 }
 if (!world) notice('WebGL 2 unavailable. Use the world map to travel.')
+else $('inspect').hidden = $('lens').hidden = $('bearing').hidden = false
+$('bearing').onclick = () => {
+  const foe = current()
+  if (foe && !snapshot.battle && !historyView.active) world.faceTarget(foe)
+}
 const display = (member) =>
   watch ? member.name : roster.find((p) => p.name === member.name)?.label || member.name
 const lineupKey = (p) => 'party-' + p.name
@@ -293,17 +300,52 @@ $('company').onclick = () => {
   }
   controls()
 }
+let detail = '',
+  following = true
+function setDetail(mode) {
+  detail = mode
+  $('realm').classList.toggle('inspecting', !!mode)
+  $('select').hidden = !!mode
+  $('studio').hidden = !mode
+  for (const b of document.querySelectorAll('[data-detail]'))
+    b.setAttribute('aria-pressed', String(mode === b.dataset.detail))
+  world.inspect(mode)
+}
+$('inspect').onclick = () => {
+  if (locked || snapshot || !world || $('select').hidden) return
+  setDetail('outfit')
+  $('leaveStudio').focus()
+}
+$('leaveStudio').onclick = () => {
+  setDetail('')
+  $('inspect').focus()
+}
+for (const b of document.querySelectorAll('[data-detail]'))
+  b.onclick = () => setDetail(b.dataset.detail)
+$('turnLeft').onclick = () => world.rotate(-Math.PI / 6)
+$('turnRight').onclick = () => world.rotate(Math.PI / 6)
+$('straight').onclick = () => world.rotate(0)
+$('previousModel').onclick = () => select(index - 1)
+$('nextModel').onclick = () => select(index + 1)
+$('lens').onclick = () => {
+  following = !following
+  world.followLeader(following)
+  $('lens').textContent = following ? 'Wide view' : 'Close view'
+}
 function select(i) {
   index = (i + roster.length) % roster.length
   const p = roster[index]
   $('name').textContent = p.label || p.name
   $('keyArt').replaceChildren(portrait(p))
   $('class').textContent = (p.label ? p.name + ' · ' : '') + p.role
+  $('model').textContent = p.name
+  $('discipline').textContent = p.role
   $('style').textContent = p.style
   $('join').textContent = storage.get(p.name) ? 'Resume' : 'Enter world'
   const group = groupFor(p)
   paintCompany($('lineup'), [p, ...group])
   world?.roster(p.role, p.name, group)
+  if (detail) world.inspect(detail)
 }
 $('prev').onclick = () => select(index - 1)
 $('next').onclick = () => select(index + 1)
@@ -999,6 +1041,14 @@ const directions = ['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'ar
 document.onkeydown = (e) => {
   if (e.altKey || e.ctrlKey || e.metaKey || $('panel').open || watch) return
   const k = e.key.toLowerCase()
+  if (detail) {
+    if (k === 'escape') $('leaveStudio').click()
+    if (k === 'home' || k === 'arrowleft' || k === 'arrowright') {
+      e.preventDefault()
+      world.rotate(k === 'home' ? 0 : ((k === 'arrowleft' ? -1 : 1) * Math.PI) / 12)
+    }
+    return
+  }
   if (!snapshot) {
     if (k === 'arrowright') select(index + 1)
     if (k === 'arrowleft') select(index - 1)

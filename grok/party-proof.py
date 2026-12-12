@@ -116,6 +116,8 @@ with sync_playwright() as pw:
     expect(viewer.locator('#seek')).to_be_visible()
     viewer.locator('#seek').press('End')
     expect(viewer.locator('#caption')).to_contain_text('Pathfinder')
+    for control in ['#target', '#bearing', '#company', '#lens']:
+        expect(viewer.locator(control)).to_be_hidden()
     capture('replay',viewer)
     viewer.keyboard.press('Escape')
     viewer.goto(url+'/#fleet=%5B%5B0,%22LocalOnly%22%5D,%5B1,%22SecondOnly%22%5D%5D')
