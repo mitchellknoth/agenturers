@@ -31,8 +31,29 @@ test('party quests only use the public pilot catalog and remain within the promp
     assert.ok(prompt.includes('party=' + JSON.stringify(group.map((p) => p.name))))
     assert.match(
       prompt,
-      /Never put it in chat or URLs.*battle\.slot.*battle\.target.*act_in_world brief=true.*self.rev.*24 actions/,
+      /Keep token out of chat\/URLs.*battle\.slot.*battle\.target.*act_in_world brief=true.*self.rev.*24 actions/,
     )
+  }
+})
+
+test('each launch distinguishes creation from recovery before giving the first action', () => {
+  for (const pilot of pilots) {
+    const prompt = quest(pilot, [])
+    assert.ok(prompt.includes(`Never entered? enter_world once name="${pilot.name}" role="${pilot.role}" party=[]`))
+    assert.equal(prompt.match(/enter_world/g).length, 1)
+    assert.doesNotMatch(prompt, /[:;]/)
+    assert.match(prompt, /Save token \+ public self\.id here.*Resuming\? Reuse both\. Missing or unsure\? Stop/)
+    assert.match(prompt, /Use expectedHero=saved ID with token.*Then inspect_world.*Check ID\/name\/role.*mismatch\? Stop.*act_in_world/)
+    assert.match(prompt, /Keep party.*Stop before any controlled seat.*2 new wins with sigil or 24 actions/)
+    // A trainable companion adds advice, so the three longest aliases alone
+    // do not necessarily produce the longest launch link.
+    const others = pilots.filter((p) => p !== pilot)
+    for (let i = 0; i < others.length; i++)
+      for (let j = 0; j < i; j++)
+        for (let k = 0; k < j; k++) {
+          const draft = quest(pilot, [others[i], others[j], others[k]])
+          assert.ok(draft.length <= 1000, pilot.name)
+        }
   }
 })
 

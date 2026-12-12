@@ -642,7 +642,7 @@ export function stage(canvas, labels, onPoint) {
     if (preview && detail) {
       const lens =
         detail === 'party'
-          ? partyPortrait(actors.size, canvas.clientWidth, canvas.clientHeight)
+          ? partyPortrait(actors.size, canvas.clientWidth, canvas.clientHeight, turn)
           : portraitLens(detail, canvas.clientWidth, canvas.clientHeight)
       if (camera.zoom !== lens.zoom) {
         camera.zoom = lens.zoom

@@ -8,67 +8,28 @@ export function leadLocks(brush, head, loose, alias) {
   fringe(brush, head, alias)
   crownSweeps(brush, head, alias)
   const fall = (t) => t ** 1.7
-  if (alias === 'ironwright') {
-    for (const [shift, height, width] of [
-      [0, 0, 0.048],
-      [-0.046, 0.021, 0.031],
-      [0.049, -0.013, 0.019],
-    ]) {
-      const path = [
-        [0.139, 0.266, 0.074],
-        [0.09, 0.371, 0.081],
-        [0.003, 0.414, 0.087],
-        [-0.094, 0.373, 0.132],
-        [-0.154, 0.284, 0.162],
-        [-0.17, 0.204, 0.145],
-        [-0.192, 0.159, 0.115],
-      ]
-      stroke(
-        head,
-        path.map(([x, y, z], i) => [
-          x + (shift * i) / 6,
-          y + (height * i) / 6,
-          z - shift,
-        ]),
-        width,
-        1.18,
-      )
-    }
-    stroke(
-      head,
-      [
-        [0.14, 0.28, 0.11],
-        [0.082, 0.311, 0.162],
-        [0.024, 0.279, 0.202],
-        [-0.04, 0.215, 0.224],
-        [-0.105, 0.158, 0.206],
-        [-0.148, 0.111, 0.174],
-      ],
-      0.048,
-      1.24,
-    )
-    return
-  }
+  if (alias === 'ironwright') return
   const marshal = alias === 'marshal',
     sage = alias === 'runekeeper'
   for (const s of [-1, 1]) {
     // A softly parted crown sweeps over the temples. Offset the second
     // section in depth so the camera sees its edge as it orbits the cheek.
-    const origin = marshal ? 0.006 : sage ? -0.031 : 0.036
+    const origin = marshal ? 0.018 : sage ? -0.031 : 0.036
     for (const [offset, width, yTip, tone] of [
-      [0, 0.049, 0.042, 1.14],
-      [0.039, 0.034, -0.051, 0.97],
-      [-0.022, 0.018, 0.113, 1.24],
+      [0, 0.034, 0.018, 1.08],
+      [0.034, 0.027, -0.059, 0.98],
+      [-0.018, 0.013, 0.092, 1.12],
     ]) {
       stroke(
         head,
         [
-          [origin, 0.352, 0.083 - offset],
-          [origin + s * 0.06, marshal ? 0.355 : 0.342, 0.111 - offset],
-          [s * (0.118 + offset), 0.295, 0.162 - offset],
+          [origin, 0.37, 0.033 - offset],
+          [origin + s * 0.072, marshal ? 0.354 : 0.345, 0.091 - offset],
+          [s * (0.122 + offset), 0.301, 0.144 - offset],
           [s * (0.159 + offset), 0.21, 0.174 - offset],
           [s * (0.168 + offset), 0.137, 0.151 - offset],
-          [s * (0.148 + offset), yTip, 0.148 - offset],
+          [s * (0.161 + offset), yTip + 0.044, 0.152 - offset],
+          [s * (0.145 + offset), yTip, 0.163 - offset],
         ],
         width,
         tone,

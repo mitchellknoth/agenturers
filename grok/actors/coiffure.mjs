@@ -1,3 +1,4 @@
+import { partedCrown } from './parted-crown.mjs'
 import { joint } from './forge.mjs'
 import { hairBrush } from './hair-brush.mjs'
 import { dressHair } from './company-hair.mjs'
@@ -30,7 +31,8 @@ const smooth = (x) => {
 export function coiffure(w, head, alias, base, shine, length) {
   const [part, twist, brow, temple, flick, n] = styles[alias]
   const loose = joint(head, 'tresses', 0, 0, -0.005),
-    brush = hairBrush(loose, base, shine, ['marshal', 'ironwright', 'pathfinder', 'runekeeper'].includes(alias))
+    lead = ['marshal', 'ironwright', 'pathfinder', 'runekeeper'].includes(alias),
+    brush = hairBrush(loose, base, shine, lead)
   const hand = Math.sign(twist)
   const smith = alias === 'ironwright'
   // Keep the widths continuous around the head, then separate each section
@@ -100,7 +102,8 @@ export function coiffure(w, head, alias, base, shine, length) {
     0.72,
     120,
   )
-  for (let k = 0; k < n; k++) brush.grid(head, 4, 16, (u, t) => surface((k + u) / n, t, k), 1, 1, k)
+  if (lead) partedCrown(brush, head, alias, n)
+  else for (let k = 0; k < n; k++) brush.grid(head, 4, 16, (u, t) => surface((k + u) / n, t, k), 1, 1, k)
   dressHair(brush, head, loose, alias, surface, hand, length)
   ornaments(w, head, loose, alias)
   brush.finish()
