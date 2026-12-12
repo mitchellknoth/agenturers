@@ -5,7 +5,7 @@ const black = 0x191827
 const { lerp } = MathUtils
 const mix = (a, b, t) => new Color(a).lerp(new Color(b), t).getHex()
 
-function skirt(w, chest, { artist, scout, order, ink, gold, accent }) {
+function skirt(w, chest, { artist, scout, slim, order, ink, gold, accent }) {
   const bias = order % 2 ? 1 : -1
   for (const s of [-1, 1]) {
     const outer = s === bias
@@ -14,8 +14,12 @@ function skirt(w, chest, { artist, scout, order, ink, gold, accent }) {
       const a = s * (0.67 + u * 2.47 + 0.15 * Math.sin(t * 3)) + 0.13 * bias
       const end = length * (0.36 + 0.59 * Math.sin(u * 2.3)) * (outer ? 1 : 0.8)
       const pleat = 0.014 * Math.cos(24 * u + t * 2) * t
+      // Ease forward over the thigh without pushing the side seam into the wrist.
+      const drop = end * t
+      const hip = slim ? 0 : lerp(0.014, 0.003, MathUtils.smoothstep(drop, 0, 0.135))
+      const depth = (slim ? 0.019 : 0.046) * MathUtils.smoothstep(drop, 0, 0.098)
       const r = 0.184 + 0.092 * t + pleat + offset
-      return [r * Math.sin(a), 0.058 - end * t, (r - 0.06) * Math.cos(a) - 0.106 * t * t]
+      return [(r + hip) * Math.sin(a), 0.058 - drop, (r - 0.06 + depth) * Math.cos(a) - 0.106 * t * t]
     }
     const clothColor = outer ? accent : ink
     w.flexShell(
@@ -80,7 +84,7 @@ function longCoat(w, chest) {
       const [x, y, z] = panel(0.064 * u, t, seam + 0.005 + lift * (1 - u))
       const curl = -0.039 * t * t * (1 - u) * (long ? 1 : 0.42)
       // Curl inward and lift over the long panel's dark binding.
-      const turn = long ? 0.002 * t * t - 0.23 * curl : 0.23 * curl
+      const turn = long ? 0.005 * t * t - 0.23 * curl : 0.23 * curl
       return [x + s * curl, y + 0.029 * t * t * (1 - u), z + turn]
     }
     w.flexShell(chest, long ? 0xe4c7a7 : 0xa36347, 4, 16, facing, true)

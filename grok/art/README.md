@@ -2,6 +2,16 @@
 
 Choose **Inspect** on the roster. **Face**, **Outfit** and **Full** frame the leader. **Party** brings in the current selection of one to four adventurers. Drag or use the arrow keys to turn them, press **Home** for the front and **Escape** to return. In a standalone browser the camera button saves a PNG of the scene without the interface or local bot labels. The inspector uses the same rigs as travel and combat.
 
+## Fitting cloth that moves with the pilot
+
+[Release 31](../proof/pilot-insignia/party-r31.jpg) · [Revised Party view](../proof/pilot-insignia/party.jpg) · [Phone](../proof/pilot-insignia/phone.jpg) · [Clasps](../proof/pilot-insignia/clasps.jpg) · [Embroidery](../proof/pilot-insignia/hems.jpg) · [Sprint close-up](../proof/pilot-insignia/knee.jpg) · [Moving rigs](../proof/pilot-insignia/bends.mp4)
+
+Look for the winged diamond on Marshal’s belt and the compass on Pathfinder’s. Each fastening is built on its own curved sash. Look farther down for Glasswing’s butterfly and Goldveil’s leaves. As in [Square Enix’s CEDEC presentation on character materials](https://gamemakers.jp/article/2023_10_17_52272/), the small details use their own texture coordinates. A second set of coordinates on the existing panels follows each cut and keeps the print out of the next tile. Leave a margin on all four edges of each tile when adding a new motif.
+
+Scrub the walk, sprint and Strike. The leg can lift before the torso leans. The [waist rig](../actors/waist-rig.mjs) measures each hip separately and bends the front and back of a coat about the belt. An advancing thigh lifts the front. The opposite leg draws the back outward. The existing pleats and trailing motion still work on the same fabric. This is a small articulated version of the body constraints discussed in [Ubisoft’s presentation on cloth](https://media.gdcvault.com/gdc2015/presentations/Vaisse_Alexis_Ubisoft%20Cloth%20Simulation.pdf). The game does no per-frame collision solving.
+
+The Party and phone shots come from the packaged game in desktop Chrome. The phone uses a 390 × 844 viewport. The close-ups and clip pair the real rigs under fixed light. The [movement tests](../actors/waist-rig.test.mjs) check six poses that showed exposed legs through cloth on Release 31, plus shared geometry, independent poses, disposal and bounds. Check the hands in the Party pose as well. Widening both sides of the coat can move a seam through the fingers.
+
 ## Keeping eyes readable at party distance
 
 [Before and after](../proof/eye-light/compare.jpg) · [Blink](../proof/eye-light/blink.jpg) · [Turning in the same light](../proof/eye-light/orbit.mp4) · [Party](../proof/eye-light/party.jpg) · [Phone](../proof/eye-light/phone.jpg)

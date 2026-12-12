@@ -112,7 +112,13 @@ export function pilotLegwear(w, hip, knee, side, { order, slim }) {
     ? lerp(0.055, -0.411, v / 0.75)
     : lerp(-0.411, -0.493, (v - 0.75) * 4)
   w.shell(hip, (u, v) => stockingDye(u, hipDepth(v)), 16, 16,
-    (u, v) => thigh(u, hipDepth(v)), true)
+    (u, v) => {
+      const y = hipDepth(v)
+      // The inner hose samples the roundest part of the seat between two
+      // trouser rings. Take in the hidden fabric above the first thigh fold.
+      const inset = slim ? 0 : 0.005 * (1 - smoothstep(-y, 0.04, 0.13))
+      return thigh(u, y, -inset)
+    }, true)
   function hemAt(u) {
     const a = tau * u
     if (work) return -hem + 0.025 * Math.cos(a - 0.6 * side)

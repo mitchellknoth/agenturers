@@ -96,7 +96,7 @@ export function lightPilot(shader) {
       /*glsl*/ `
     #include <common>
     attribute float complexion;
-    varying float skinWeight;
+    varying float skinPigment;
     ${studioKey}
   `,
     )
@@ -105,7 +105,7 @@ export function lightPilot(shader) {
       /*glsl*/ `
     #include <begin_vertex>
     portraitLight(actorKey,actorTint);
-    skinWeight=complexion;
+    skinPigment=complexion;
   `,
     )
   shader.fragmentShader = shader.fragmentShader
@@ -113,7 +113,7 @@ export function lightPilot(shader) {
       '#include <common>',
       /*glsl*/ `
     #include <common>
-    varying float skinWeight;
+    varying float skinPigment;
     ${lightResponse}
   `,
     )
@@ -125,8 +125,8 @@ export function lightPilot(shader) {
     float direct=dot(normalWorld,actorKey);
     float facing=clamp(dot(normalWorld,eyeWorld),0.,1.);
     vec3 garment=textileResponse(diffuseColor.rgb,normalWorld,eyeWorld,direct,facing,metalnessFactor*2.);
-    vec3 wash=mix(garment,skinResponse(diffuseColor.rgb,direct,facing),skinWeight);
-    float bounce=.11-.06*skinWeight;
+    vec3 wash=mix(garment,skinResponse(diffuseColor.rgb,direct,facing),skinPigment);
+    float bounce=.11-.06*skinPigment;
     outgoingLight=mix(wash*actorTint,clamp(outgoingLight,vec3(0.),diffuseColor.rgb*1.7),bounce);
     #include <opaque_fragment>`,
     )
