@@ -360,7 +360,7 @@ export function createActor(kind, alias, id) {
     chest.rotation.z += lean
     chest.rotation.y += scout ? 0.31 : seer ? -0.38 : 0.16
     head.rotation.z -= lean * 0.48
-    head.rotation.y -= chest.rotation.y * 0.87 + Math.sin(root.rotation.y) * 0.35
+    head.rotation.y -= chest.rotation.y * 0.87 + Math.sin(root.rotation.y) * 0.265
     head.rotation.x += seer ? 0.064 : -0.023
     // Relaxed arm on the far side, bent elbow on the near side.
     arms[0].rotation.z = seer ? -0.26 : scout ? -0.085 : -0.155

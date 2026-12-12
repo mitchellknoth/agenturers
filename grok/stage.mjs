@@ -538,9 +538,9 @@ export function stage(canvas, labels, onPoint) {
       const narrow = aspect < 0.94
       const span = actors.size === 4 ? 3.34 : 2.54
       const height = narrow
-        ? Math.max(2.94, (span * 0.746) / aspect)
+        ? Math.max(3.35, (span * 0.746) / aspect)
         : Math.max(canvas.clientWidth <= 900 ? 2.42 : 1.74, span / aspect)
-      const center = narrow ? 1.16 : 1.528
+      const center = narrow ? 1.3 : 1.528
       camera.position.set(
         0,
         center,

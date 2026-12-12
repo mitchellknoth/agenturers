@@ -22,7 +22,7 @@ test('selection and field share each pilot mesh but keep grip visibility and joi
         bone(preview, grip).visible = false
         assert.ok(bone(field, grip).visible)
       }
-      for (const turns of [-4, 0, 5]) {
+      for (let turns = -4; turns <= 5; turns += 0.125) {
         preview.root.rotation.y = turns * Math.PI * 2
         preview.update(0)
         preview.poseForRoster()
