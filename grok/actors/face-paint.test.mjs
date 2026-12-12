@@ -169,6 +169,39 @@ test('the painted nose sits at the bridge tip and both reflections fall inside t
   }
 })
 
+test('the painted mouth sits between two sculpted lip edges in profile', () => {
+  for (const { name, role } of pilots) {
+    const hero = createActor(role, name)
+    try {
+      const { position, uv } = hero.root.getObjectByName('facePaint').geometry.attributes
+      // Sample along the painted centerline. Use texture height so this also
+      // checks the registration on pilots with longer and shorter chins.
+      const profile = []
+      for (let i = 0; i < position.count; i++) {
+        if (position.getZ(i) > 0.1 && Math.abs(uv.getX(i) - 0.5) < 0.0001)
+          profile.push([uv.getY(i), position.getZ(i)])
+      }
+      profile.sort(([a], [b]) => a - b)
+      function depth(v) {
+        const next = profile.findIndex(([t]) => t >= v)
+        assert.ok(next > 0, name)
+        const [a, z] = profile[next - 1],
+          [b, q] = profile[next]
+        return z + ((q - z) * (v - a)) / (b - a)
+      }
+      const smile = name === 'Goldveil'
+      const upper = depth(smile ? 0.755 : 0.78)
+      const seam = depth(0.81)
+      const lower = depth(smile ? 0.87 : 0.835)
+      const fold = depth(0.915)
+      assert.ok(Math.min(upper, lower) > seam + 0.0005, name)
+      assert.ok(lower > fold && upper < depth(0.612), name)
+    } finally {
+      hero.dispose()
+    }
+  }
+})
+
 test('the projected fringe is specific to each cut, shared per rig and released with it', () => {
   const a = createActor('seer', 'Runekeeper')
   const twin = createActor('seer', 'Runekeeper')

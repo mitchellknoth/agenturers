@@ -147,15 +147,20 @@ const fragmentShader = /* glsl */ `
     float cheekPaint = smoothstep(.05,.10,abs(local.x)) *
       (1.-smoothstep(.018,.055,abs(local.y-.009))) *
       smoothstep(lash.y+.019,lash.y+.083,uv.y);
-    vec3 ink = texture2D(atlas,(cell + clamp(uv,.025,.975)) * .25,1.65*cheekPaint).rgb;
+    vec2 pixel = fwidth(paint);
+    // Keep the finer atlas level only while lashes and lips still span
+    // several pixels. Avoid amplifying high-frequency freckles in motion.
+    float detail = smoothstep(.005,.013,pixel.y) * (1.-smoothstep(.026,.055,pixel.y));
+    float linework = max(eyelash,1.-smoothstep(.047,.12,abs(uv.y-.81)));
+    float bias = 1.65*cheekPaint - .55*detail*linework;
+    vec3 ink = texture2D(atlas,(cell + clamp(uv,.025,.975)) * .25,bias).rgb;
     // At party distance a dark pen stroke shares a texel with many bright
     // skin samples. Restore its weight without dropping mipmap filtering.
     float contour = smoothstep(.06,.15,x)*(1.-smoothstep(lash.y+.01,lash.y+.06,uv.y));
     float mouth = (1.-smoothstep(.1,.17,x))*(1.-smoothstep(.032,.085,abs(uv.y-.813)));
-    vec2 pixel = fwidth(paint);
     float weightAtScale = smoothstep(.003,.021,pixel.y);
     float coverage = 1.-smoothstep(.03,.98,max(ink.r/ground.r,ink.b*.93));
-    ink *= 1.-coverage*(.11+.46*weightAtScale)*max(contour,mouth);
+    ink *= 1.-coverage*(.17+.55*weightAtScale)*max(contour,mouth);
     ink *= mix(vec3(1.),skin/ground,smoothstep(.04,.23,ink.r));
     vec3 albedo = mix(skin,ink,fade);
     vec2 blush = vec2((abs(local.x)-.101)/.056,(local.y-.017)/.030);
@@ -197,28 +202,40 @@ const fragmentShader = /* glsl */ `
     float cheek = .13*smoothstep(.005,.04,local.y) - .21*smoothstep(.03,.086,local.y)
                 - .24*(1.-smoothstep(-.087,-.031,local.y));
     float shade = light.z + side * light.x * 1.57 - .34*side*side + cheek * abs(side)
-      - .5 * smoothstep(.098,.21,local.y) - .77 * (1.-smoothstep(-.16,-.112,local.y));
-    vec3 band = mix(vec3(.81,.71,.75),vec3(1.075,1.04,1.025),smoothstep(-.52,.22,shade));
+      - .5 * smoothstep(.098,.21,local.y);
+    // The jaw curves up towards the ear. Follow its underside instead of
+    // cutting a horizontal shadow across the tip of the chin.
+    float underside = (1.-smoothstep(-.16,-.088,local.y-.075*side*side))
+                    * (1.-smoothstep(.071,.14,local.z));
+    float transition = max(.063, fwidth(shade));
+    float lit = mix(smoothstep(-.47,.26,shade),smoothstep(-.065-transition,-.065+transition,shade),.62);
+    vec3 band = mix(vec3(.79,.64,.69),vec3(1.105,1.064,1.053),lit*(1.-.78*underside));
     vec2 maskUV = (local.xy + vec2(.2,.1) + light.xy * vec2(.022,.031)) / .4;
-    float contact = texture2D(fringe,maskUV,1.75).r * smoothstep(.014,.11,local.z)
+    float contact = texture2D(fringe,maskUV,1.08).r * smoothstep(.014,.11,local.z)
       * smoothstep(.013,.085,local.y);
-    band *= mix(vec3(1.),vec3(.73,.616,.646),contact);
+    band *= mix(vec3(1.),vec3(.709,.553,.573),contact);
     band *= mix(vec3(1.),vec3(.84,.72,.73),smoothstep(.085,.19,local.y));
     float edge = max(dot(normalize(n),normalize(view)),0.);
+    // Cool shadow above the lashes, warm bounce along the lower cheek.
+    float lidShade = smoothstep(upper-.094,upper,uv.y)*(1.-smoothstep(upper,upper+.036,uv.y));
+    band *= 1. - vec3(.09,.22,.18) * lidShade * socket;
     vec3 outgoing = albedo * band;
+    float contourTint = smoothstep(-.107,-.01,local.y)*(1.-smoothstep(.01,.068,local.y));
+    outgoing *= 1. - vec3(.0,.092,.072) * contourTint * (1.-lit);
+    outgoing *= 1. - vec3(.019,.035,.036) * (1.-smoothstep(-.142,-.095,local.y));
     // Extend the small painted nose into the facing side plane. The lower
     // edge stays at the tip as the fill and key exchange sides.
     float flank = -sign(light.x)*local.x;
     float base = -.021 + .35*flank;
     float tip = smoothstep(base-.004,base,local.y)*(1.-smoothstep(.005,.018,local.y+flank*.85));
     float nose = smoothstep(-.001,.005,flank)*(1.-smoothstep(.009,.022,flank));
-    outgoing *= 1.-vec3(.126,.285,.214)*nose*tip*fade*smoothstep(.06,.44,abs(light.x));
+    outgoing *= 1.-vec3(.142,.315,.264)*nose*tip*fade*smoothstep(.06,.44,abs(light.x));
     outgoing += vec3(.074,.034,.022) * (1.-smoothstep(.0,.36,edge)) * smoothstep(.02,.82,shade);
     outgoing *= mix(vec3(.82,.73,.74),vec3(1.),smoothstep(.025,.36,edge));
     // A fine warm line separates the chin from the neck. For a curved
     // surface, the square of the facing cosine grows with screen distance.
-    float rim = 1.-smoothstep(.03,.98,edge/max(.001,1.65*fwidth(edge)));
-    outgoing *= 1. - vec3(.54,.72,.70)*rim*(1.-smoothstep(-.042,.038,local.y));
+    float rim = 1.-smoothstep(.03,.98,edge/max(.001,2.08*fwidth(edge)));
+    outgoing *= 1. - vec3(.61,.774,.754)*rim*(1.-smoothstep(.015,.10,local.y));
     gl_FragColor = vec4(outgoing*sceneTint,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
