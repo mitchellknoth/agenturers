@@ -69,6 +69,28 @@ test('the portrait fringe clears the irises and hair covers the center nape', ()
   }
 })
 
+test('the four leads keep both irises visible from either three-quarter angle', () => {
+  const ray = new Raycaster()
+  const eye = new Vector3()
+  const sight = new Vector3()
+  for (const { name, role } of pilots.slice(0, 4)) {
+    const actor = createActor(role, name)
+    try {
+      const crown = actor.root.getObjectByName('hairCrown').clone(false)
+      for (const x of [-0.087, -0.066, 0.066, 0.087]) {
+        eye.set(x, 0.064, 0.158)
+        for (const yaw of [-Math.PI / 6, Math.PI / 6]) {
+          sight.set(Math.sin(yaw), 0, Math.cos(yaw))
+          ray.set(eye, sight)
+          assert.equal(ray.intersectObject(crown, false).length, 0, name + ' iris at ' + yaw)
+        }
+      }
+    } finally {
+      actor.dispose()
+    }
+  }
+})
+
 test('Pathfinder’s ponytail bends above the ear and carries the ends past the tie', () => {
   const actor = createActor('ranger', 'Pathfinder')
   try {

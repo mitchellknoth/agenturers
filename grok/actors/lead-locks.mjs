@@ -1,7 +1,10 @@
+import { fringe } from './fringe.mjs'
+
 // Coordinates are head-local. Root the broad sections under the crown and let
 // related, narrower sections peel away at different points in their sweep.
 export function leadLocks(brush, head, loose, alias) {
   const { ribbon: stroke } = brush
+  fringe(brush, head, alias)
   const fall = (t) => t ** 1.7
   if (alias === 'ironwright') {
     for (const [shift, height, width] of [
