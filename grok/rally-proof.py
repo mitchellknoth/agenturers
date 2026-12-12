@@ -60,7 +60,7 @@ with sync_playwright() as pw:
     assert hunt['hp'] == hunt['maxHp'] and not hunt['contributors']
     assert not any(e['id'] == target for e in joined['enemies'])
     player.locator('#ledger').tap()
-    row = player.get_by_role('button', name='Mire Lantern')
+    row = player.locator('#hunts').get_by_role('button', name='Mire Lantern')
     row.focus()
     origin = row.bounding_box()
     state = tool('enter_world', name='Ironwright', role='warden')
