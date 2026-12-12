@@ -77,6 +77,16 @@ export function hairMaterial(base, shine) {
         col=mix(col,silk,sweep*(.046+.24*segment+.07*seed));
         float painted=1.-smoothstep(.003,.021,abs(arc-height-bend+.002));
         col=mix(col,silk,painted*segment*lightSide*(.03+.17*seed));
+        // Small, irregular catches inside the broad reflection. Their hue
+        // comes from the hair pigment; the far side of the head stays quiet.
+        float catchPlane=exp(-((local.x-.085)/.112)*((local.x-.085)/.112))*smoothstep(.04,.14,local.z);
+        float dash=stroke(arc-height-bend-.007,.003,max(.002,fwidth(arc)));
+        col=mix(col,silk,.32*catchPlane*dash*segment*smoothstep(.32,.84,seed)*facing);
+        // The pony folds away from the forward crown key. A short accent
+        // crosses the outward roll just beyond its clasp.
+        float pony=(1.-smoothstep(-.32,-.23,local.x));
+        float crest=(local.y-.32+.22*(local.x+.34))/.062;
+        col=mix(col,silk,pony*exp(-crest*crest)*(.10+.17*segment)*(.45+.55*facing));
         // A broad, tapered plane gives the descending locks volume. Keep its
         // brightest interval short so adjacent locks do not become parallel pipes.
         float flute=sin(3.14159*s);

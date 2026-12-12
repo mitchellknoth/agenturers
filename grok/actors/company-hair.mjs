@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { scoutTail } from './scout-tail.mjs'
 import { leadLocks } from './lead-locks.mjs'
 
 const tau = Math.PI * 2
@@ -278,37 +279,15 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
       1.04,
     )
   }
-  if (scout || alias === 'augur' || alias === 'thorn') {
-    const bun = alias === 'augur',
-      lowTail = alias === 'thorn'
-    // Swept tube around a bent centerline, with one shared cross-section
-    // per row. A ponytail cannot open when the head is viewed end-on.
-    const knots = lowTail
-      ? [
-          [0.04, 0.17, -0.15],
-          [0.134, 0.144, -0.174],
-          [0.201, 0.044, -0.187],
-          [0.239, -0.164, -0.125],
-          [0.202, -0.369, -0.031],
-          [0.275, -0.511, 0.081],
-        ]
-      : bun
-        ? [
-            [-0.137, 0.246, -0.112],
-            [-0.184, 0.278, -0.155],
-            [-0.227, 0.245, -0.179],
-          ]
-        : [
-            [-0.071, 0.251, -0.06],
-            [-0.146, 0.294, -0.087],
-            [-0.223, 0.358, -0.097],
-            [-0.32, 0.363, -0.133],
-            [-0.404, 0.193, -0.237],
-            [-0.411, -0.035, -0.354],
-            [-0.463, -0.296, -0.465],
-            [-0.558, -0.501, -0.525],
-          ]
-    pony(brush, bun ? head : loose, knots, bun ? 0.117 : lowTail ? 0.077 : 0.094, bun, !lowTail)
+  if (scout) {
+    scoutTail(brush, loose)
+  } else if (alias === 'augur' || alias === 'thorn') {
+    const bun = alias === 'augur'
+    const knots = bun
+      ? [[-0.137, 0.246, -0.112], [-0.184, 0.278, -0.155], [-0.227, 0.245, -0.179]]
+      : [[0.04, 0.17, -0.15], [0.134, 0.144, -0.174], [0.201, 0.044, -0.187],
+         [0.239, -0.164, -0.125], [0.202, -0.369, -0.031], [0.275, -0.511, 0.081]]
+    pony(brush, bun ? head : loose, knots, bun ? 0.117 : 0.077, bun)
   }
   if (alias === 'astrolabe') {
     for (let j = 0; j < 3; j++) {
@@ -342,7 +321,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
   }
 }
 
-function pony(brush, joint, knots, width, bun, flyaways) {
+function pony(brush, joint, knots, width, bun) {
   const curve = new T.CatmullRomCurve3(knots.map((p) => new T.Vector3(...p)))
   const rows = bun ? 17 : 34
   const frames = Array.from({ length: rows + 1 }, (_, i) => {
@@ -374,41 +353,5 @@ function pony(brush, joint, knots, width, bun, flyaways) {
     bun ? 5 : 3,
     1.05,
     82,
-    !bun && flyaways ? (t) => t : undefined,
   )
-  if (!bun && flyaways) {
-    // Three unequal tips continue the flattened sweep. Their arc coordinates
-    // match the body at the attachment so the strands follow it in a turn.
-    for (let i = 0; i < 3; i++) {
-      const start = 0.19 + i * 0.087
-      const arc = (t) => start + (1 - start) * t
-      const flex = (t) => arc(t) - i * 0.055 * t * t
-      brush.grid(
-        joint,
-        3,
-        12,
-        (u, t) => {
-          const at = arc(t),
-            frame = frames[Math.round(at * rows)]
-          const a = 0.68 + i * 2.06 + 1.78 * at
-          const r = width * Math.sin(Math.PI * at ** 0.72) ** 0.59
-          return curve
-            .getPoint(at)
-            .addScaledVector(
-              frame.side,
-              r * Math.cos(a) + (0.054 - 0.012 * i) * Math.sin(t * Math.PI) * (2 * u - 1),
-            )
-            .addScaledVector(frame.normal, r * 0.64 * Math.sin(a) + (i === 2 ? 0.046 : 0.019) * Math.sin(t * Math.PI))
-            .add(
-              new T.Vector3((i - 0.8) * 0.12 * Math.sin(Math.PI * t), (-0.105 + 0.078 * i) * t * t, (0.07 - 0.083 * i) * t * t),
-            )
-            .toArray()
-        },
-        1,
-        i === 0 ? 1.04 : 0.91,
-        96 + i,
-        flex,
-      )
-    }
-  }
 }
