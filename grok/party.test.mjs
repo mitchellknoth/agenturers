@@ -41,8 +41,9 @@ test('each launch distinguishes creation from recovery before giving the first a
     const prompt = quest(pilot, [])
     assert.ok(prompt.includes(`Never entered? enter_world once name="${pilot.name}" role="${pilot.role}" party=[]`))
     assert.equal(prompt.match(/enter_world/g).length, 1)
-    assert.match(prompt, /Keep token \+ self\.id private here.*Resuming\? Reuse both\. Missing\/uncertain\? Stop/)
-    assert.match(prompt, /Every token call: expectedHero=saved ID.*First inspect_world.*Check ID\/name\/role.*mismatch\? Stop.*act_in_world/)
+    assert.doesNotMatch(prompt, /[:;]/)
+    assert.match(prompt, /Save token \+ public self\.id here.*Resuming\? Reuse both\. Missing or unsure\? Stop/)
+    assert.match(prompt, /Use expectedHero=saved ID with token.*Then inspect_world.*Check ID\/name\/role.*mismatch\? Stop.*act_in_world/)
     assert.match(prompt, /Keep party.*Stop before any controlled seat.*2 new wins with sigil or 24 actions/)
     // A trainable companion adds advice, so the three longest aliases alone
     // do not necessarily produce the longest launch link.
