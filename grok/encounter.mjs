@@ -184,38 +184,64 @@ export function encounterCamera(
     .addScaledVector(right, view.pan)
   camera.position.copy(center).addScaledVector(forward, -view.distance)
   camera.lookAt(center)
+  return pitch
+}
+
+// A single analytic decal per actor. The party compass has three luminous
+// points, the opposing crown has six. Derivatives keep the far rim legible
+// at the grazing angle of the desktop camera.
+function turnMark(foe) {
+  const material = new T.ShaderMaterial({
+    uniforms: {
+      ink: { value: new T.Color(foe ? 0xff7955 : 0x5af7e3) },
+      points: { value: foe ? 6 : 3 },
+      clock: { value: 0 },
+    },
+    vertexShader: `
+      varying vec2 coord;
+      void main() {
+        coord=uv*2.-1.;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }
+    `,
+    fragmentShader: `
+      uniform float clock,points;
+      uniform vec3 ink;
+      varying vec2 coord;
+      float stroke(float d,float w,float px) {
+        return 1.-smoothstep(max(0.,w-.48*px),w+.55*px,abs(d));
+      }
+      void main() {
+        float r=length(coord), px=max(.0001,fwidth(r));
+        float a=atan(coord.y,coord.x+.00001)+clock;
+        float tick=abs(sin(points*a*.5))*2./points;
+        float ray=abs(sin(points*2.*a))*.5/points;
+        float needle=abs(r-.81)+1.65*tick;
+        float arrow=stroke(needle-.124,.013,px)+.84*stroke(needle,.071,px);
+        float markers=stroke(ray,.007,px)*stroke(r-.739,.041,px);
+        float rim=stroke(r-.80,.012,px)+.64*stroke(r-.68,.007,px);
+        float line=rim*smoothstep(.055,.12,tick)+markers*.68+arrow;
+        float glow=exp(-abs(r-.79)*16.);
+        vec3 light=mix(ink,vec3(1.,.85,.51),min(1.,arrow));
+        gl_FragColor=vec4(light*(1.12+.42*glow),min(.97,line+.38*glow));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+  })
+  const disk = new T.Mesh(new T.PlaneGeometry(2, 2), material)
+  disk.rotation.x = -Math.PI / 2
+  disk.renderOrder = 1
+  disk.visible = false
+  return disk
 }
 
 export function encounterEffects(scene, canvas) {
-  const normal = new T.Vector3()
-  const seal = new T.Group()
-  const silver = new T.MeshBasicMaterial({
-    color: 0xa5ffdc,
-    side: T.DoubleSide,
-    transparent: true,
-    opacity: 0.85,
-    depthWrite: false,
-  })
-  const gold = new T.MeshBasicMaterial({
-    color: 0xffcb81,
-    side: T.DoubleSide,
-    transparent: true,
-    opacity: 0.83,
-    depthWrite: false,
-  })
-  for (let i = 0; i < 3; i++) {
-    const arc = new T.Mesh(
-      new T.RingGeometry(0.64, 0.675, 24, 1, (i * Math.PI * 2) / 3 + 0.12, 1.75),
-      silver,
-    )
-    arc.rotation.x = -Math.PI / 2
-    seal.add(arc)
-    const vane = new T.Mesh(new T.RingGeometry(0.71, 0.79, 2, 1, (i * Math.PI * 2) / 3, 0.21), gold)
-    vane.rotation.x = -Math.PI / 2
-    seal.add(vane)
-  }
-  seal.visible = false
-  scene.add(seal)
+  const seal = turnMark(false)
+  const crown = turnMark(true)
+  scene.add(seal, crown)
   // A warm aureole behind the quarry separates its silhouette from distant
   // scenery. Depth testing lets intervening bodies and architecture occlude it.
   const dawn = new T.Mesh(
@@ -231,7 +257,7 @@ export function encounterEffects(scene, canvas) {
         float soft=pow(max(0.,1.-r),2.);
         float shafts=pow(.5+.5*cos(a*13.+sin(a*5.)*.9),10.)*.20;
         float halo=exp(-abs(r-.48)*135.)*.14*(.55+.45*cos(a*6.));
-        gl_FragColor=vec4(vec3(1.,.71,.38),soft*(.59+shafts)+halo);
+        gl_FragColor=vec4(vec3(1.,.71,.38),soft*(.22+shafts*.42)+halo*.33);
         #include <colorspace_fragment>
       }`,
     }),
@@ -268,33 +294,30 @@ export function encounterEffects(scene, canvas) {
       timing,
     )
   }
-  function update(fighter, dt, ground, enemy, camera) {
+  function update(fighter, dt, enemy, camera) {
     dawn.visible = !!enemy
+    crown.visible = !!enemy?.data.hp
     if (enemy) {
       const h = (enemy.height ?? 3) * enemy.root.scale.y
       dawn.quaternion.copy(camera.quaternion)
       dawn.position.set(0, 0, -1.8).applyQuaternion(camera.quaternion).add(enemy.root.position)
       dawn.position.y += h * 0.61
       dawn.scale.setScalar(h * 2.9)
+      crown.position.copy(enemy.root.position).y += 0.026
+      crown.scale.setScalar(1.35 * Math.sqrt(enemy.root.scale.y))
+      crown.material.uniforms.clock.value -= dt * 0.095
     }
     seal.visible = !!fighter
     if (!fighter) return
-    const { x, z } = fighter.root.position
-    seal.position.set(x, ground(x, z) + 0.085, z)
-    const dx = ground(x + 0.3, z) - ground(x - 0.3, z),
-      dz = ground(x, z + 0.3) - ground(x, z - 0.3)
-    seal.quaternion.setFromUnitVectors(
-      T.Object3D.DEFAULT_UP,
-      normal.set(-dx / 0.6, 1, -dz / 0.6).normalize(),
-    )
-    for (const piece of seal.children) piece.rotation.z += dt * 0.28
+    seal.position.copy(fighter.root.position).y += 0.026
+    seal.material.uniforms.clock.value += dt * 0.22
   }
   return {
     enter,
     update,
     clear() {
       veil.getAnimations({ subtree: true }).forEach((a) => a.cancel())
-      seal.visible = dawn.visible = false
+      seal.visible = crown.visible = dawn.visible = false
     },
   }
 }
