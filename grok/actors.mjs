@@ -370,6 +370,10 @@ export function createActor(kind, alias, id) {
       arms[1].rotation.z += space
       // Augur's flared cuff extends past the palm on the trailing side.
       if (pilot === 'augur') arms[1].rotation.z += 0.103 * free
+      // Keep the scout's free elbow outside the hip pouch on the return swing.
+      if (pilot === 'pathfinder') {
+        arms[0].rotation.z -= 0.087 * free + (style === 'flight' ? 0.29 * cut + 0.245 * wind : 0)
+      }
       // Fold the forearms as speed builds. Send the elbow back so the
       // wrist stays forward on the passing step. Ease out before a gesture.
       const drive = run * free
