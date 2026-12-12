@@ -120,6 +120,12 @@ export function expeditionProgress(plan, { self, party, battle, events = [], rep
   return progress
 }
 
+export function expeditionNotice({ end, xp, seats }) {
+  if (!end) return ''
+  const result = end + ' · Captain +' + xp + ' XP'
+  return seats ? result + '\nLinked seats used · ' + seats.used + ' of ' + seats.total : result
+}
+
 export function observedReturn(plan, snapshot, progress) {
   if (!['Two victories', 'Action limit reached'].includes(progress.end) ||
       progress.moves > 24 || progress.wins > 2 || snapshot.self.id !== plan.captain ||

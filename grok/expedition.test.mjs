@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chooseSeatGoal, seatAdvice, expeditionPlan, expeditionProgress, observedReturn, returnDraft } from './expedition.mjs'
+import { chooseSeatGoal, seatAdvice, expeditionNotice, expeditionPlan, expeditionProgress, observedReturn, returnDraft } from './expedition.mjs'
 import { pilots } from './pilots.mjs'
 
 const id = 'p-52a05e65-fadd-4cb1-9632-ce35f033b378'
@@ -208,4 +208,16 @@ test('only complete observed combat seats count, including captain cover and a s
     copy[1] = { ...copy[1], ...change }
     assert.equal(seats(copy, { kills: 4 }), undefined)
   }
+})
+
+test('finish notice waits for the cutoff and includes only verified seat totals', () => {
+  const plan = expeditionPlan(state)
+  const finish = (kills, rev, replay) => expeditionNotice(expeditionProgress(plan, {
+    ...state, self: { ...self, rev, kills, xp: 150 }, replay,
+  }))
+  assert.equal(finish(3, 13, []), '')
+  const xp = 'Two victories · Captain +50 XP'
+  assert.equal(finish(4, 13, []), xp + '\nLinked seats used · 0 of 2')
+  assert.equal(finish(4, 13, undefined), xp)
+  assert.equal(finish(4, 15, []), xp)
 })
