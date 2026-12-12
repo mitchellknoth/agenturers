@@ -1,3 +1,4 @@
+import { chooseSeatGoal, seatAdvice } from './expedition.mjs'
 import { copyText } from './clipboard.mjs'
 import { portrait } from './company.mjs'
 import { assignment, controllerId, muster } from './orders.mjs'
@@ -171,9 +172,31 @@ export function expeditionPanel(root, plan, watch, validate) {
   const { message, manual, clear, show } = draftOutput()
   const rewards = document.createElement('p')
   rewards.textContent = 'Progress tracks the captain. Linked Bots can earn personal base XP for effective turns when reward places are available.'
-  root.append(progress, rewards)
+  const seats = document.createElement('span')
+  progress.append(seats)
+  const goal = document.createElement('label')
+  goal.className = 'seat-goal'
+  const everySeat = document.createElement('input')
+  everySeat.type = 'checkbox'
+  everySeat.checked = Boolean(plan.everySeat)
+  everySeat.disabled = Boolean(plan.locked)
+  goal.append(everySeat, 'Try for every linked seat')
+  const help = document.createElement('p')
+  help.id = 'seatHelp'
+  everySeat.setAttribute('aria-describedby', help.id)
+  function explain() {
+    help.textContent = (plan.everySeat ? seatAdvice + ' ' : '') +
+      'Longer fights can cost more HP and chat usage. Each Bot chooses its own turn. No XP guaranteed.'
+  }
+  everySeat.onchange = () => {
+    chooseSeatGoal(plan, everySeat.checked)
+    explain()
+  }
+  explain()
+  root.append(progress, goal, help, rewards)
   let checking = false
-  const lines = plan.orders.map(({ pilot, leader, text }) => {
+  const lines = plan.orders.map(order => {
+    const { pilot, leader } = order
     const line = row(pilot, pilot.name, (leader ? 'Captain' : 'Companion') + ' · ' + pilot.role)
     if (leader && !watch) {
       const label = document.createElement('em')
@@ -183,6 +206,7 @@ export function expeditionPanel(root, plan, watch, validate) {
       const copy = button('Copy', async () => {
         if (checking) return
         checking = true
+        everySeat.disabled = true
         clear()
         const active = () => !copy.disabled && root.isConnected && root.closest('dialog')?.open
         try {
@@ -195,7 +219,11 @@ export function expeditionPanel(root, plan, watch, validate) {
           return
         } finally {
           checking = false
+          if (active()) everySeat.disabled = Boolean(plan.locked)
         }
+        plan.locked = true
+        everySeat.disabled = true
+        const { text } = order
         try {
           if (!(await copyText(text, active)) || !active()) return
           copy.textContent = 'Copied'
@@ -212,11 +240,19 @@ export function expeditionPanel(root, plan, watch, validate) {
     return { line, name: pilot.name }
   })
   root.append(message, manual)
-  return ({ end, acting, wins, moves, xp }, canReturn) => {
+  return ({ end, acting, wins, moves, xp, seats: evidence }, canReturn) => {
     const title = end || acting + ' to act'
     const details = wins + ' / 2 wins · ' + moves + ' / 24 actions · Captain +' + xp + ' XP'
     if (progress.firstChild.textContent !== title) progress.firstChild.textContent = title
-    if (progress.lastChild.textContent !== details) progress.lastChild.textContent = details
+    if (progress.children[1].textContent !== details) progress.children[1].textContent = details
+    const summary = evidence ? 'Linked seats used · ' + evidence.used + ' of ' + evidence.total +
+      (evidence.unused.length ? ' · No turn · ' + evidence.unused.join(', ') : '') : ''
+    if (seats.textContent !== summary) seats.textContent = summary
+    seats.hidden = !summary
+    if (moves || wins || end) plan.locked = true
+    everySeat.disabled = checking || Boolean(plan.locked)
+    goal.hidden = help.hidden = Boolean(end)
+    if (evidence) rewards.textContent = 'The captain can cover a seat. Check personal XP in each Bot’s Hero record.'
     for (const { line, name } of lines) {
       line.classList.toggle('due', !end && acting === name)
       const copy = line.querySelector('button')
