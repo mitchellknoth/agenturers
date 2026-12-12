@@ -92,6 +92,7 @@ const fragmentShader = /* glsl */ `
   uniform vec4 vowel;
   uniform vec4 feeling;
   uniform float lowerGaze;
+  uniform float riverLight;
   varying vec3 local;
   varying vec3 view;
   varying vec3 n;
@@ -229,6 +230,7 @@ export function faceMaterial(alias, skin, eyelids) {
       openLid: { value: 1 },
       vowel: { value: new T.Vector4(0, 0, 0, -1) },
       lowerGaze: { value: 0 },
+      riverLight: { value: 0 },
       feeling: { value: new T.Vector4(0, 0, 0, 0) },
     },
   })

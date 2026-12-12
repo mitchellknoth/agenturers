@@ -93,6 +93,11 @@ vec3 gemstone(vec2 q,float aa) {
   col=mix(col,vec3(.47,.31,.42),.061);
   col=mix(col,irisLight,.53*max(arc,knot));
   col+=.47*dab(q,vec2(.027,.644),vec2(.143,.036),aa*6.)*irisLight;
+  // The answering light belongs inside the iris and disappears under a blink.
+  if(riverLight>0.001){
+    float glint=dab(q,vec2(.28,.18),vec2(.12,.102),min(1.,aa*4.4));
+    col+=vec3(1.,.67,.16)*glint*riverLight;
+  }
   return mix(col,vec3(1.09,1.069,1.06),max(hi,max(fleck*.97,dust*.82)));
 }
 

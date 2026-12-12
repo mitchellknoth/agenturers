@@ -3,21 +3,25 @@ import { createActor } from './actors.mjs'
 import { backdrop } from './backdrop.mjs'
 import { fieldOfView } from './framing.mjs'
 import { pilots } from './pilots.mjs'
+import { fireflies } from './fireflies.mjs'
+import ford from './art/ford.webp'
 import courts from './art/courts.webp'
 
-// Dawn in the drill yard, midday at the lodge, sunset at the bell.
+// Dawn in the drill yard, noon at the lodge, sunset at the bell, dusk on the trail.
 const lights = [
   { rim: 0xffc57e, fill: 0xffebe2, sky: 0xd6e4ff, ground: 0xbe8b71, anchor: 0.36 },
   { rim: 0xe5faff, fill: 0xfff4df, sky: 0xbdeaff, ground: 0x81b09b, anchor: 0.28 },
   { rim: 0xff9864, fill: 0xffe1ca, sky: 0xdbb8ef, ground: 0xac7893, anchor: 0.5 },
+  { rim: 0xffca7b, fill: 0xffe9eb, sky: 0x9fc4ff, ground: 0x846e94, anchor: 0.5 },
 ]
 
-// Use the world's WebGL context. Only the two actors in the scene
-// need a second rig, with their own grip, gaze and drape state.
+// Share the world's WebGL context. Give each speaking pilot an independent
+// pose while retaining the original geometry, materials and equipment.
 export function townStage() {
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(fieldOfView, 1, 0.08, 30)
-  const view = backdrop(courts, lights.length)
+  const view = backdrop(courts, 3)
+  let river, flies
   const rim = new T.DirectionalLight(0xffffff, 3.25)
   const fill = new T.DirectionalLight(0xffffff, 1.58)
   const ambient = new T.HemisphereLight(0xffffff, 0xffffff, 1.64)
@@ -34,6 +38,13 @@ export function townStage() {
     clear()
     row = story.row
     const light = lights[row]
+    if (story.cast && !river) {
+      river = backdrop(ford)
+      flies = fireflies()
+      scene.add(river.mesh, flies.mesh)
+    }
+    view.mesh.visible = !story.cast
+    if (river) river.mesh.visible = flies.mesh.visible = Boolean(story.cast)
     scene.background = new T.Color(light.sky)
     rim.color.set(light.rim)
     rim.position.set(row === 1 ? 7 : -7, 7, -5)
@@ -59,7 +70,11 @@ export function townStage() {
       camera.zoom = shot.zoom
       camera.position.set(0, shot.center, shot.distance)
       camera.updateProjectionMatrix()
-      if (shot.close) view.frame(camera, 2.21, row, 0.5 - shot.close * 0.43, 0.79)
+      let glint = 0
+      if (row === 3) {
+        river.frame(camera, shot.close ? 1.98 : 1.22, 0, 0.5 - shot.close * 0.28)
+        glint = flies.at(shot, renderer.domElement.height)
+      } else if (shot.close) view.frame(camera, 2.21, row, 0.5 - shot.close * 0.43, 0.79)
       else view.frame(camera, 1.62, row, lights[row].anchor)
       for (const [name, a] of cast) {
         const mark = shot.mark(name)
@@ -68,6 +83,7 @@ export function townStage() {
         a.root.position.set(mark.x, 0.1, mark.z)
         a.root.rotation.y = mark.yaw
         a.update(dt)
+        mark.acting.glint = glint
         a.poseForRoster(undefined, cast.size, mark.acting)
       }
       renderer.render(scene, camera)

@@ -6,7 +6,7 @@ import { showSigils, sigilTitle } from './sigils.mjs'
 import { afterAction, reviewBasis } from './sigil-history.mjs'
 import { copyText } from './clipboard.mjs'
 import { counterWarning } from './forecast.mjs'
-import { townStory } from './town-stories.mjs'
+import { storyAtRest, stillAtStory } from './trail-stories.mjs'
 import { storyPanel } from './dialogue-panel.mjs'
 import { stage } from './stage.mjs'
 import { watchedOpponent, watchedRally } from './framing.mjs'
@@ -339,20 +339,27 @@ $('company').onclick = () => {
           ? 'Choose companions in turn order. Remove one to free a slot. Party members fight using the captain’s HP and level.'
           : 'Visit a town to change your party. Select a town on the map to travel.',
   )
-  const play = world && !historyView.active && townStory(snapshot)
+  const play = world && !historyView.active && storyAtRest(snapshot)
   if (play) {
     const opened = snapshot.self
-    option('Town story · ' + play.title, (event) => {
+    option((play.cast ? 'Trail talk · ' : 'Town story · ') + play.title, (event) => {
       if ($('saveParty')?.dataset.dirty === 'true') {
         $('order').textContent = 'Confirm your formation before the story.'
         return
       }
-      if (locked || historyView.active || townStory(snapshot) !== play ||
-          snapshot.self.id !== opened.id || snapshot.self.rev !== opened.rev) return
+      if (locked || historyView.active) return
+      if (!stillAtStory(snapshot, play) || snapshot.self.id !== opened.id ||
+          snapshot.self.rev !== opened.rev) {
+        shieldRoadTransition(event)
+        $('panel').close()
+        $('company').focus()
+        notice('The party changed. Reopen Party to see the current scene.')
+        return
+      }
       keys.clear()
       $('panel').close()
       story.enter(snapshot, event)
-    }).id = 'townStory'
+    }).id = play.cast ? 'trailStory' : 'townStory'
   }
   offerWatchfire()
   const shield = snapshot.tactics?.shield
@@ -1347,7 +1354,8 @@ function update(s) {
 function controls() {
   const busy = locked || performance.now() < ready
   for (const id of ['camp', 'flee', 'engage']) $(id).disabled = busy
-  if ($('townStory') && $('panel').open) $('townStory').disabled = locked
+  const telling = $('townStory') ?? $('trailStory')
+  if (telling && $('panel').open) telling.disabled = locked
   if ($('saveParty') && snapshot) $('saveParty').disabled = busy || !canEdit()
   if (snapshot && $('panel').open) {
     refreshFire?.(snapshot, busy)

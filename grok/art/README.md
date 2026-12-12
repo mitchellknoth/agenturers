@@ -141,9 +141,19 @@ Direct the eyes and body with zero-based word indices. Try playing the line with
 
 The [courts](courts.webp) are an original AI-generated environment painting, 1024 × 1536, packed as WebP. Each horizontal strip holds a distinct time of day. From top to bottom the paintings show the drill yard at dawn, the Survey Lodge at midday and the bell court at sunset. [Framing](../backdrop.mjs) leaves space around the sampling area so a blurred edge can’t pick up the next town. The valley behind Inspect still occupies its own full image.
 
-The [town stage](../town-stage.mjs) pairs a warm or cool rim with soft light across the face. It borrows each character’s geometry and gives the copy independent joints, clothing and expression weights. The live camera stays on the field. Leaving a conversation retires the two copies. The scene never equips a Bot or changes a formation.
+The [town stage](../town-stage.mjs) pairs a warm or cool rim with soft light across the face. It borrows each character’s geometry and gives the copy independent joints, clothing and expression weights. The live camera stays on the field. Leaving a conversation retires the copies. The scene never equips a Bot or changes a formation.
 
 When writing [town dialogue](../town-stories.mjs), decide what the listener knows. At Wayfarer’s Rest the answer comes from Goldveil looking away. At Dawnpost, hold the silence before “They’re home.” Check the first beat after a pause, the last word, the listener and the narrow portrait framing. Give one line a close-up and preserve the screen direction across the cut. For the [final reaction on a phone](../proof/town-stories/reaction.jpg), place the listener a step behind the speaker. Keep both faces clear of the caption.
+
+## Trail talk
+
+[Watch all three scenes](../proof/trail-stories/ford.mp4) · [First light](../proof/trail-stories/first.jpg) · [The reply](../proof/trail-stories/reply.jpg) · [Solo](../proof/trail-stories/solo.jpg) · [Phone framing](../proof/trail-stories/portrait.jpg)
+
+The [ford](ford.webp) is an original AI-generated environment painting, 1104 × 621, packed as WebP. The [fireflies](../fireflies.mjs) move behind the actors in one depth-tested draw. A pair flashes across the water. The answering pulse, [reflection in the iris](../proof/trail-stories/glint.jpg) and listener’s change of gaze follow the same clock. Keep that reflection inside the eyelids and reset the shared material for the next face.
+
+Cast [the written lines](../trail-stories.mjs) in formation order. In *The Far Bank*, play the first “We won” quietly, then give the [second delivery](../proof/trail-stories/won.jpg) a lift of the head. In *One Minute*, cut back to the [tired captain](../proof/trail-stories/captain.jpg) to catch the smile. Let the listener react without moving their lips.
+
+Check the final pair in portrait with Marshal, Pathfinder and Herald speaking from the right. The [comparison](../proof/trail-stories/portrait.jpg) shows each original shot on the left and the revised shot on the right. The [sightline tests](../actors/bridge-clearance.test.mjs) trace rays from the camera to the listener’s near eye through the actual moving cast. Recheck them when changing hair, gestures or camera offsets.
 
 ## Expressions in combat
 
