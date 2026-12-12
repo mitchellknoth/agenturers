@@ -97,7 +97,7 @@ export function stage(canvas, labels, onPoint) {
   loadFacePaint(faces, painted)
   loadVestments([coats, mantles, sleeves, hems], painted)
   motion.addEventListener('change', () => {
-    if (motion.matches) for (const actor of actors.values()) actor.update(3, false)
+    if (motion.matches) for (const actor of actors.values()) sampleActor(actor, 3)
     invalidate()
   })
   document.fonts.ready.then(invalidate)
@@ -146,6 +146,9 @@ export function stage(canvas, labels, onPoint) {
     !formation &&
     !route &&
     actors.get(hero)?.data.hp
+  function sampleActor(actor, dt, moving = false, distance) {
+    actor.update(dt, moving, distance, !!battle && !preview)
+  }
   function resize() {
     dirty = true
     const w = canvas.clientWidth,
@@ -607,7 +610,7 @@ export function stage(canvas, labels, onPoint) {
         (a === player || p.distanceToSquared(player.root.position) < 1156 || preview)
       ) {
         a.root.visible = true
-        a.update(reduced ? 0 : dt, moving, reduced ? 0 : distance)
+        sampleActor(a, reduced ? 0 : dt, moving, reduced ? 0 : distance)
       } else a.root.visible = false
       if (reduced && a.dead) a.root.visible = false
     }
@@ -795,7 +798,7 @@ export function stage(canvas, labels, onPoint) {
       valid,
       (b, pos, color, amount) => {
         b.play('hit')
-        b.update(0, false)
+        sampleActor(b, 0)
         light.color.setHex(color)
         light.position.copy(pos)
         light.intensity = 14

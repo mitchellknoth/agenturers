@@ -110,3 +110,33 @@ export function fieldCarriage(role, weight, chest, head, arms, hands) {
   hands[lead].rotation.x -= (role === 'warden' ? 0.37 : role === 'seer' ? 0.51 : 0.19) * weight
   arms[1 - lead].rotation.x += 0.09 * weight
 }
+
+// Layer a quiet guard over the equipped carriage. The torso shows a flank;
+// the eyes still follow the target as the elbows rise with the breath.
+export function battleCarriage(role, weight, breath, chest, head, arms, hands) {
+  const ranger = role === 'ranger', warden = role === 'warden'
+  const twist = ranger ? 0.34 : warden ? -0.23 : -0.18
+  chest.rotation.y += twist * weight
+  head.rotation.y -= twist * weight
+  chest.rotation.x += (warden ? 0.095 : 0.042) * weight
+  head.rotation.x -= 0.055 * weight
+  const rise = 0.034 * breath
+  if (warden) {
+    // Present the shield and keep the weapon elbow low, ready to sweep.
+    arms[1].rotation.x -= (0.62 + rise) * weight
+    hands[1].rotation.x -= 0.43 * weight
+    arms[0].rotation.z -= 0.14 * weight
+    hands[0].rotation.x -= (0.39 - rise) * weight
+  } else if (ranger) {
+    // Carry the bow forward, with the drawing elbow leaving the rib cage.
+    arms[1].rotation.x -= (0.86 + rise) * weight
+    arms[0].rotation.z -= 0.30 * weight
+    hands[0].rotation.x -= 0.76 * weight
+  } else {
+    // A low, open casting palm balances the lifted focus.
+    arms[0].rotation.x -= (0.39 + rise) * weight
+    hands[0].rotation.x -= 0.32 * weight
+    arms[1].rotation.z += 0.36 * weight
+    hands[1].rotation.x -= (0.64 - rise) * weight
+  }
+}

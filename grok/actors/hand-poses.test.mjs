@@ -84,7 +84,7 @@ test('equipped fingers follow 20 carried props independently of cloth, roster an
 
 // Conservative inner volumes catch a long prop swinging through its own
 // sleeve or torso. Sample vertices, not the overlapping bounding boxes.
-test('carried silhouettes clear the upper arm, core and head during travel', (t) => {
+test('carried silhouettes clear the upper arm, core and head during travel and battle readiness', (t) => {
   t.mock.method(Math, 'random', () => 0.25)
   for (const { name, role } of pilots) {
     const actor = createActor(role, name)
@@ -106,13 +106,13 @@ test('carried silhouettes clear the upper arm, core and head during travel', (t)
       })
       const v = new Vector3(),
         near = new Vector3()
-      for (const speed of [0, 3.3, 16]) {
+      for (const [speed, battle] of [[0, false], [3.3, false], [16, false], [0, true]]) {
         actor.update(3)
         let nearestArm = Infinity,
           nearestCore = Infinity,
           nearestHead = Infinity
         for (let i = 0; i < 75; i++) {
-          actor.update(1 / 60, speed > 0, speed / 60)
+          actor.update(1 / 60, speed > 0, speed / 60, battle)
           actor.root.updateMatrixWorld(true)
           const head = position('head')
           const core = new Line3(position('chest'), head.clone().setY(head.y - 0.235))
