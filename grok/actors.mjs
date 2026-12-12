@@ -3,6 +3,7 @@ import { buildModel, kinds, runeColor, trimColor } from './actors/models.mjs'
 import { guardianFor } from './actors/guardians.mjs'
 import { rosterPose } from './actors/poses.mjs'
 import { pilotFor } from './actors/pilots.mjs'
+import { actStrike, reactToHit } from './actors/acting.mjs'
 import { technique, timing } from './actors/combat.mjs'
 import { animateSigil, buildSigil, isSigil } from './actors/sigils.mjs'
 import { secondaryMotion } from './actors/drape.mjs'
@@ -188,8 +189,11 @@ export function createActor(kind, alias, id) {
     }
     if (!floating && death < 0) {
       const driving = style === 'sweep' || style === 'rend'
-      const shift =
-        (driving ? 0.29 * cut - 0.1 * draw : 0.055 * cut) - 0.13 * recoil - 0.068 * guard
+      let transfer = 0.055 * cut
+      if (driving) transfer = 0.29 * cut - 0.1 * draw
+      if (style === 'flight') transfer = 0.03 * cut - 0.095 * draw
+      if (style === 'spell') transfer = 0.145 * cut - 0.09 * draw
+      const shift = transfer - 0.13 * recoil - 0.068 * guard
       body.position.z = shift
       body.rotation.x = 0
       const crouch =
@@ -278,6 +282,9 @@ export function createActor(kind, alias, id) {
         }
       }
     }
+    if (style === 'sweep' || style === 'flight' || style === 'spell')
+      actStrike(style, elapsed, profile, chest, head, arms, hands)
+    if (recoil && !canEquip) reactToHit(kind, hurt, recoil, body, chest, head, arms)
     chest.rotation.x += 0.24 * rest + 0.24 * guard - 0.34 * recoil
     head.rotation.x -= 0.17 * guard + 0.19 * recoil
     arms[1].rotation.x -= 0.86 * guard + 0.48 * rest
@@ -294,8 +301,12 @@ export function createActor(kind, alias, id) {
     slash.visible = (style === 'sweep' || style === 'rend') && elapsed >= profile.windup && p < 0.93
     if (slash.visible) {
       const t = (p - 0.23) / 0.7
+      if (style === 'sweep') {
+        bone['grip-1'].getWorldPosition(slash.position)
+        slash.parent.worldToLocal(slash.position)
+      }
       slash.rotation.set(-0.71, 0.31, 1.22 - t * 3.2)
-      slash.scale.setScalar(0.36 + 0.74 * Math.sin(Math.PI * t))
+      slash.scale.setScalar((style === 'sweep' ? 0.68 : 1) * (0.36 + 0.74 * Math.sin(Math.PI * t)))
     }
     ward.visible = guard > 0.05
     if (ward.visible) {

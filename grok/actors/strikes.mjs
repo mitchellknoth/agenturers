@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { strikePoint, wakeGeometry, traceWake } from './wake.mjs'
 import { ribbon } from './effects.mjs'
 import { timing } from './combat.mjs'
 
@@ -30,6 +31,7 @@ export function strikeEffects(scene) {
     return m
   }
   function drop(i) {
+    active[i].wake?.geometry.dispose()
     scene.remove(active[i].root)
     active.splice(i, 1)
   }
@@ -40,6 +42,13 @@ export function strikeEffects(scene) {
       bloom = new T.Group()
     const { color } = timing(style)
     root.add(flight, bloom)
+    let wake
+    if (style === 'sweep' || style === 'flight' || style === 'spell') {
+      wake = mesh(root, wakeGeometry(), { sweep: 0xd99344, flight: 0x3baf9b, spell: 0x9b77ba }[style])
+      // Vertices are in world space and advance every sample.
+      wake.frustumCulled = false
+      wake.visible = false
+    }
     if (style === 'flight') {
       const wake = mesh(flight, fang, color)
       wake.rotation.x = -Math.PI / 2
@@ -104,6 +113,7 @@ export function strikeEffects(scene) {
       b,
       root,
       flight,
+      wake,
       bloom,
       style,
       amount,
@@ -130,18 +140,20 @@ export function strikeEffects(scene) {
       if (v.age < windup) continue
       const p = clamp((v.age - windup) / travel, 0, 1)
       if (!v.launched) {
-        const hand = v.a.root.getObjectByName(v.style === 'flight' ? 'hand1' : 'hand-1')
+        const hand = v.a.root.getObjectByName(v.style === 'flight' ? 'grip1' : 'grip-1')
         hand.getWorldPosition(v.from)
         v.launched = true
       }
       const { flight, bloom } = v
       v.dir.subVectors(v.to, v.from)
       flight.visible = p < 1
-      flight.position.lerpVectors(v.from, v.to, p)
+      if (v.wake) {
+        strikePoint(flight.position, v.from, v.to, v.style, p)
+        traceWake(v.wake, v.from, v.to, v.style, (v.age - windup) / travel)
+      } else flight.position.lerpVectors(v.from, v.to, p)
       flight.quaternion.setFromUnitVectors(forward, v.dir.normalize())
       const lift = Math.sin(Math.PI * p)
       if (v.style === 'flight') {
-        flight.position.y += 0.45 * lift
         flight.rotateX(-0.15 * Math.cos(Math.PI * p))
       } else if (v.style === 'sweep') {
         flight.rotateX(1.08)
@@ -152,7 +164,6 @@ export function strikeEffects(scene) {
         flight.rotateZ(Math.PI / 4 + Math.PI * (1 - p) ** 2)
         flight.scale.setScalar(0.38 + 0.8 * p)
       } else if (v.style === 'spell') {
-        flight.position.y += 0.35 * lift
         flight.rotateOnAxis(up, 7 * p)
         flight.rotateZ(5 * p)
         flight.scale.setScalar(0.75 + 0.49 * lift)
@@ -165,7 +176,7 @@ export function strikeEffects(scene) {
         v.hit = true
         impact(v.b, v.to, color, v.amount)
       }
-      const fade = (v.age - windup - travel) / 0.29
+      const fade = Math.max(0, (v.age - windup - travel) / 0.29)
       if (fade >= 1) {
         drop(i)
         continue
