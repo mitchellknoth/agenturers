@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { companions, quest } from './party.mjs'
+import { companions, quest, continueQuest } from './party.mjs'
 import { pilots } from './pilots.mjs'
 
 test('lineups retain turn order, reject duplicate and missing companions and permit solo play', () => {
@@ -34,4 +34,33 @@ test('party quests only use the public pilot catalog and remain within the promp
       /Never put it in chat or URLs.*battle\.slot.*battle\.target.*act_in_world brief=true.*self.rev.*24 actions/,
     )
   }
+})
+
+test('a follow-up quest pins the save and never interpolates player-controlled text', () => {
+  const id = 'p-52a05e65-fadd-4cb1-9632-ce35f033b378'
+  const hero = { id, name: 'Private', role: 'warden', token: 'LEAK', level: 3 }
+  const prompt = continueQuest(hero)
+  assert.ok(prompt.includes(`expectedHero="${id}"`))
+  assert.match(prompt, /inspect_world.*self.id.*stop/i)
+  assert.match(prompt, /battle.setup.*24 actions/)
+  assert.doesNotMatch(prompt, /Private|LEAK|enter_world/i)
+  assert.ok(prompt.length <= 1000)
+  assert.equal(continueQuest({ id: id + ' malicious' }), null)
+  assert.equal(continueQuest({ id: 'p-' + '-'.repeat(36) }), null)
+  for (const p of pilots) {
+    const follow = continueQuest({ ...p, id }, [p, pilots[4]])
+    assert.ok(follow.includes(p.style))
+    assert.ok(follow.length <= 1000, p.name)
+  }
+})
+
+test('a quest respects the actual lineup and protects existing training', () => {
+  const [marshal, , ranger, , seer] = pilots
+  for (const draft of [quest(marshal, [ranger]), quest(marshal, [ranger, seer]), quest(seer, [])]) {
+    assert.match(draft, /Keep learned skills/)
+    assert.equal(draft.includes('if untrained'), draft.includes('Glasswing'))
+  }
+  const hero = { ...marshal, id: 'p-52a05e65-fadd-4cb1-9632-ce35f033b378' }
+  assert.doesNotMatch(continueQuest(hero, [marshal, ranger]), /Glasswing/)
+  assert.match(continueQuest(hero, [marshal, seer]), /Glasswing if untrained/)
 })

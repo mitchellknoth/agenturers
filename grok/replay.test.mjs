@@ -220,3 +220,26 @@ test('encounter openings, escape and roster edits never borrow a previous enemy 
   ])
   assert.deepEqual(outside.start.enemies, [])
 })
+
+test('a replay distinguishes training, preparing a skill and spending it after a delay', () => {
+  const member = { name: 'Glasswing', role: 'seer' }
+  const state = { before, after: before, member }
+  const [learn, rest, mark, strike] = sequence(self, [
+    { before, after: before, action: 'train' },
+    {
+      ...state,
+      action: 'rest',
+      turn: 1,
+      response: { foe, damage: 1 },
+      heal: 5,
+      setup: 'wellspring',
+    },
+    { ...state, action: 'mark', turn: 2, foe, damage: 4, applied: 'wellspring' },
+    { ...state, action: 'strike', turn: 3, foe, damage: 6, applied: 'trace' },
+  ])
+  assert.equal(learn.summary, 'Training completed in town')
+  assert.equal(learn.events.length, 0)
+  assert.match(rest.summary, /Wellspring ready/)
+  assert.match(mark.outgoing, /Wellspring.*4 damage/)
+  assert.match(strike.summary, /Trace.*6 damage/)
+})

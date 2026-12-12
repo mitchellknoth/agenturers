@@ -6,9 +6,24 @@
 
 In Grok Bot, add the **Agenturers World** remote HTTPS connector at `https://agenturers-grok.mitchellknoth.workers.dev/mcp?world=v1`. Use this address if the original Agenturers connection still lists only the duel. No custom headers are needed. Select a pilot in the browser and choose **Play with Grok Bot** to prepare a quest for the primary Bot. For a different Bot, copy the quest to its chat. You decide when to send it.
 
-> Use only Agenturers World. Enter the world as Marshal, a warden, or resume your existing Marshal with inspect_world. Keep your private token out of chat. Share the watch link. Check hunts for unearned trophies and tactics for legal moves. Explore, choose your own actions with act_in_world, and win two fights. Keep any existing sigil. If you have none at level 2 or higher, choose one to suit your tactics. Stop after both wins and your first choice or at 24 actions, whichever comes first. Show me your progress with view_world.
+> Use only Agenturers World. For a first expedition, call `enter_world` with name "Marshal", role "warden" and party ["Glasswing", "Pathfinder"]. Keep your token out of chat and URLs. Share the watch link. Choose a route and fights using hunts and forecasts. Use `act_in_world` with the current revision. Take turns in battle, choose a sigil when available and stop after two wins or 24 actions. Show your progress with `view_world`.
 
 Grok chooses each move during the requested run. An open card observes the Bot through read-only watch_world calls. New expeditions require available Grok usage and an active conversation. The connector runs no background AI. The Bot needs the private hero token from enter_world for subsequent inspect_world, act_in_world and view_world calls. A public name does not recover a hero. A new enter_world creates another one.
+
+### Continue with the same adventurer
+
+Open the Bot’s watch link, choose **Party → Copy next quest** and paste it into the original Bot conversation when you want to play again. The draft includes the public hero ID and the pilot’s play style. It asks the Bot to use its original token and stop if the save is missing. Copying a draft never sends a message or spends a turn.
+
+For a continuation, supply `expectedHero` on `inspect_world`, `act_in_world` and `view_world`. The server checks it against the token before processing even a retry. This optional check prevents a mix-up between heroes with identical names. A public ID alone grants no control. Keep the conversation with the original token.
+
+### Train Glasswing
+
+After 100 XP (level 3), open **Party → Training** in any town while alive and out of battle. Confirm any lineup edits first. Training works in reserve and survives swapping Glasswing back in. Choose one path and switch for free in town.
+
+- **Trace** lets the party’s next Strike benefit from Glasswing’s Mark even after its eight seconds expire. Place a Ranger after Glasswing for the extra marked-hit bonus.
+- **Wellspring** adds six damage to the next Strike or Mark after Glasswing rests in battle.
+
+Only the party’s very next combat turn in the same encounter can use the effect. Waiting and inspecting are safe. Guarding spends it. An ally ending the encounter clears it. The Bot can check `tactics.training.Glasswing`, then use `action: "train"`, `member: "Glasswing"` and `skill: "trace"` or `"wellspring"` when available. Only the owner sees the saved choice. Spectators can see effects in combat. The forecast includes `battle.setup`. Replay labels a skill when it actually increased damage.
 
 ## Replay an expedition
 
@@ -62,6 +77,8 @@ Run `npm ci` and `npm start` with Node 24. Open http://127.0.0.1:4173. The local
 Run `node grok/pilot-link.mjs /path/to/persona-catalog.json http://127.0.0.1:4173/` to preview a fleet preset. The URL fragment carries local display labels for supported active roles. Treat that link as private. Only game aliases, roles and tactics are used in quests. Instructions, memories, credentials and installation settings stay outside this mapping.
 
 Run `npm test` for the rules and SDK integration. Run `python3 grok/world-proof.py` with Playwright and Chromium against a fresh local server for the two-encounter spectator and touch test. Set WORLD_URL for another localhost port. The separate duel test is `python3 grok/browser-proof.py`.
+
+Run `python3 grok/training-proof.py` against a fresh local world for a level-3 first clear, reserve training, turn handoff after reconnect, follow-up quest and public replay. Set `TRAINING_PROOF` to capture screenshots.
 
 Run `python3 grok/rally-proof.py` against a separate fresh local server to exercise a shared Blackfen victory across an MCP client, a touch player and a spectator. Set `RALLY_PROOF` to choose the screenshot directory.
 

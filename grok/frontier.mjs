@@ -8,8 +8,9 @@ import { watchedOpponent, watchedRally } from './framing.mjs'
 import { place } from './land.mjs'
 import { drawMap, huntList, rallying } from './atlas.mjs'
 import { pilots } from './pilots.mjs'
-import { companions, quest } from './party.mjs'
+import { companions, quest, continueQuest, skillName } from './party.mjs'
 import { paintCompany, partyEditor, portrait } from './company.mjs'
+import { trainingPanel } from './training.mjs'
 import { towns, townAt } from './settlements.mjs'
 
 const $ = (id) => document.getElementById(id)
@@ -83,6 +84,7 @@ $('help').onclick = () =>
     'Play with Grok Bot prepares a quest for your primary Bot. Send it in Grok to have the Bot choose its own route, fights and rests. Follow its watch link. Replay shows up to 24 recent actions. Select Live to return.',
     'Enter world gives you a separate hero saved in this browser. Move with WASD or tap the ground. Drag to orbit, use the map to travel, or tap a creature to approach.',
     'Select Party to choose up to three companions before joining. Swap them in Cinderwatch, Dawnpost or Wayfarer’s Rest. Your party takes turns and shares HP and XP. Travel near a foe or choose Engage to begin battle. Each turn draws a counter if the foe survives. Flee returns you to town.',
+    'At level 3, open Party and Training in town to teach Glasswing a skill, even in reserve. In a watch view, Party also lets you copy a follow-up quest for the original Bot chat.',
     'Select the level badge to inspect sigils. Choose one at level 2 and switch at full health.',
     'Strike deals damage. Mark weakens a foe for 8 seconds. Guard reduces the next counter. Every third guardian counter is charged. Allies can draw it first. A finishing blow prevents the counter. Rest heals or revives. Allies who help take down a foe share XP. Each 50 XP raises your level.',
   )
@@ -154,6 +156,18 @@ $('company').onclick = () => {
         }
       : null,
   )
+  if (watch) {
+    const draft = continueQuest(snapshot.self, snapshot.party)
+    if (draft) option('Copy next quest for the original Bot chat', () => copyQuest(draft))
+  }
+  if (!watch && snapshot.party && snapshot.tactics?.training) {
+    refreshTraining = trainingPanel($('copy'), (skill) => {
+      if (!canEdit() || locked || performance.now() < ready || !snapshot.actions.includes('train'))
+        return
+      $('panel').close()
+      act('train', { member: 'Glasswing', skill })
+    })
+  }
   controls()
 }
 function select(i) {
@@ -197,17 +211,18 @@ $('launch').onclick = () => {
   a.textContent = 'Open Grok Bot'
   a.className = 'gold'
   $('copy').append(a)
-  option('Copy quest', async () => {
-    try {
-      await navigator.clipboard.writeText(prompt)
-      $('panel').close()
-      notice('Quest copied')
-    } catch {
-      dialog('Quest', prompt)
-    }
-  })
+  option('Copy quest', () => copyQuest(prompt))
 }
-let refreshSigils, refreshHunts
+async function copyQuest(prompt) {
+  try {
+    await navigator.clipboard.writeText(prompt)
+    $('panel').close()
+    notice('Quest copied')
+  } catch {
+    dialog('Quest', prompt)
+  }
+}
+let refreshSigils, refreshHunts, refreshTraining
 $('sigils').onclick = () => {
   keys.clear()
   dialog('Hero sigils')
@@ -226,6 +241,7 @@ $('sigils').onclick = () => {
   controls()
 }
 $('panel').addEventListener('close', () => {
+  refreshTraining = null
   refreshSigils = null
   refreshHunts = null
 })
@@ -450,8 +466,20 @@ function update(s) {
   if (fighting) {
     const actor = s.party[s.battle.slot]
     const text = 'Turn ' + s.battle.turn + '  ·  ' + display(actor) + '  ·  ' + actor.role
-    if ($('turn').textContent !== text) {
+    const setup =
+      s.battle.setup === 'trace'
+        ? 'Trace · Strike stays marked'
+        : s.battle.setup === 'wellspring'
+          ? 'Wellspring · +6 to Strike or Mark'
+          : ''
+    if ($('turn').textContent !== text + setup) {
       $('turn').textContent = text
+      if (setup) {
+        const bonus = document.createElement('span')
+        bonus.className = 'setup'
+        bonus.textContent = setup
+        $('turn').append(bonus)
+      }
       $('fighter').replaceChildren(portrait(actor))
     }
   }
@@ -473,7 +501,8 @@ function update(s) {
       ? 'Spectating · Drag to orbit'
       : self.hp
         ? s.town
-          ? s.town + ' · Change companions here'
+          ? s.town +
+            (s.actions.includes('train') ? ' · Open Party to train' : ' · Change companions here')
           : 'Tap to travel · Drag to look · Map to explore'
         : 'Rest to revive at Cinderwatch'
   // History can guide initial framing without reanimating previous turns.
@@ -516,21 +545,25 @@ function update(s) {
       .filter((e) => e.action !== 'move')
       .slice(-2)
       .map((e) =>
-        e.action === 'party'
-          ? 'Party assembled'
-          : e.action === 'flee'
-            ? 'Returned to ' + s.town
-            : e.action === 'engage'
-              ? 'Encounter'
-              : e.action === 'attune'
-                ? 'Attuned to ' + label
-                : e.action === 'rest'
-                  ? 'Rest · +' + e.amount + ' HP'
-                  : e.action === 'guard'
-                    ? 'Guard raised'
-                    : e.target === self.id
-                      ? '−' + e.amount + ' HP'
-                      : e.action + ' · ' + e.amount + ' damage',
+        e.action === 'train'
+          ? watch
+            ? 'Training completed'
+            : 'Glasswing learned ' + skillName(s.tactics.training.Glasswing)
+          : e.action === 'party'
+            ? 'Party assembled'
+            : e.action === 'flee'
+              ? 'Returned to ' + s.town
+              : e.action === 'engage'
+                ? 'Encounter'
+                : e.action === 'attune'
+                  ? 'Attuned to ' + label
+                  : e.action === 'rest'
+                    ? 'Rest · +' + e.amount + ' HP'
+                    : e.action === 'guard'
+                      ? 'Guard raised'
+                      : e.target === self.id
+                        ? '−' + e.amount + ' HP'
+                        : e.action + ' · ' + e.amount + ' damage',
       )
     $('readout').textContent = lines.join('   /   ') || place(self.x, self.z)
   }
@@ -544,6 +577,8 @@ function update(s) {
     $('readout').textContent =
       'Victory · +' + (self.xp - before.xp) + ' XP' + (level ? ' · Level ' + self.level : '')
     if (level) world?.cue('level')
+    if (before.level < 3 && self.level >= 3 && s.tactics?.training && !watch)
+      $('readout').textContent += ' · Train in town'
     if (before.level < 2 && unlocked) $('readout').textContent += ' · Choose a sigil'
   }
   const prize =
@@ -583,7 +618,10 @@ function controls() {
   const busy = locked || performance.now() < ready
   for (const id of ['camp', 'flee', 'engage']) $(id).disabled = busy
   if ($('saveParty') && snapshot) $('saveParty').disabled = busy || !canEdit()
-  if (snapshot) refreshSigils?.(snapshot, locked || performance.now() < ready)
+  if (snapshot && $('panel').open) {
+    refreshSigils?.(snapshot, busy)
+    refreshTraining?.(snapshot, busy)
+  }
   for (const b of buttons) {
     const type = b.dataset.act
     b.disabled =

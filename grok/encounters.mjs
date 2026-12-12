@@ -19,7 +19,11 @@ export function publicParty(hero, row) {
   const battle = row.target
     ? { target: row.target, turn: row.turn, slot: (row.turn - 1) % party.length, ...(row.setup && { setup: row.setup }) }
     : null
-  return { training: { Glasswing: row.glasswing }, party, town: townAt(hero)?.name ?? null, battle }
+  // A custom leader can block the canonical companion without being that pilot.
+  const eligible = hero.name.toLowerCase() !== 'glasswing' ||
+    (hero.name === 'Glasswing' && hero.role === 'seer')
+  const training = eligible ? { Glasswing: row.glasswing } : null
+  return { training, party, town: townAt(hero)?.name ?? null, battle }
 }
 
 export function partyActions(hero, mode, sigils) {
@@ -28,7 +32,7 @@ export function partyActions(hero, mode, sigils) {
   const actions = ['move', 'engage', 'rest']
   if (mode.town) {
     actions.push('party')
-    if (hero.level >= 3) actions.push('train')
+    if (hero.level >= 3 && mode.training) actions.push('train')
   }
   if (sigils.length) actions.push('attune')
   return actions

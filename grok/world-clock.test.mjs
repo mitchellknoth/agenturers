@@ -894,10 +894,15 @@ test('Wellspring belongs to Glasswing across swaps and is spent on the next part
   assert.equal((await act('flee')).battle, null)
   const switched = await act('train', { ...train, skill: 'trace' })
   assert.deepEqual(switched.tactics.training, { Glasswing: 'trace' })
+  // Pre-redaction replay rows may already contain a training selection.
+  db.prepare(`UPDATE hero_replay SET entry=json_set(entry, '$.skill','trace','$.member.name','Glasswing')
+    WHERE player=? AND rev=?`).run(self.id, switched.self.rev)
   const watch = await (await invoke('watch', { id: self.id, replay: true })).json()
   assert.equal(watch.replay.find((r) => r.action === 'mark').applied, 'wellspring')
-  assert.deepEqual(watch.replay.at(-1).member, { name: 'Glasswing', role: 'seer' })
-  assert.equal(watch.replay.at(-1).skill, 'trace')
+  assert.equal(watch.replay.at(-1).action, 'train')
+  assert.equal(watch.replay.at(-1).member, undefined)
+  assert.equal(watch.replay.at(-1).skill, undefined)
+  assert.equal(watch.tactics.training, undefined)
 })
 
 test('solo Glasswing cannot carry her setup across an ally kill, another enemy life, or revival', async (t) => {
@@ -934,4 +939,17 @@ test('solo Glasswing cannot carry her setup across an ally kill, another enemy l
   t.mock.timers.tick(3000)
   assert.equal((await act('rest')).tactics.training.Glasswing, 'trace')
   assert.equal((await act('engage', target)).battle.setup, undefined)
+})
+
+test('custom leaders colliding with Glasswing cannot buy an unusable skill', async (t) => {
+  const { db, invoke } = clockWorld(t)
+  for (const [name, role] of [['Glasswing', 'warden'], ['glasswing', 'seer']]) {
+    const { token } = await (await invoke('join', { name, role, party: [] })).json()
+    db.exec('UPDATE players SET level=3,xp=100')
+    const state = await (await invoke('look', {}, token)).json()
+    assert.ok(!state.tactics.legalActions.includes('train'))
+    assert.equal(state.tactics.training, undefined)
+    const body = { rev: 0, action: 'train', member: 'Glasswing', skill: 'trace' }
+    assert.equal((await invoke('act', body, token)).status, 409)
+  }
 })
