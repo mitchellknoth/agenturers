@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { leadLocks } from './lead-locks.mjs'
 
 const tau = Math.PI * 2
 const uFor = (a) => (a + Math.PI) / tau
@@ -12,6 +13,8 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
     short = cropped.has(alias),
     scout = alias === 'pathfinder'
   const smith = alias === 'ironwright'
+  const lead = scout || smith || alias === 'marshal' || alias === 'runekeeper'
+  if (lead) leadLocks(brush, head, loose, alias)
   const mass =
     alias === 'runekeeper' ? 1.26 : long ? length * 1.32 : smith ? 0.126 : short ? 0.165 : 0.248
   // A single flowing mantle under the crown eliminates the gaps between
@@ -135,13 +138,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
   // Tufts turn off the surface late. Their roots follow the same crown
   // parametrization, avoiding the previous crisscross of unrelated sheets.
   const sprays =
-    alias === 'marshal'
-      ? [-2.21, -1.39, 1.59, 2.66]
-      : smith
-        ? []
-        : short
-          ? [-2.32, -1.55, -1.2, 1.49, 1.91, 2.38]
-          : [-1.71, 1.58]
+    lead ? [] : short ? [-2.32, -1.55, -1.2, 1.49, 1.91, 2.38] : [-1.71, 1.58]
   sprays.forEach((a, i) => {
     const sign = Math.sign(a),
       kick = (short ? 0.054 : 0.07) * (1 + 0.22 * Math.sin(i * 2))
@@ -241,7 +238,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
   // edge of the primary sections. Their endpoints break up the brow line.
   const faceZ = (x, y) =>
     0.207 * Math.sqrt(Math.max(0.04, 1 - (x / 0.216) ** 2 - ((y - 0.108) / 0.262) ** 2)) - 0.008
-  const offsets = smith
+  const offsets = scout ? [-0.11, -0.038] : lead
     ? []
     : alias === 'runekeeper'
       ? [-0.133, -0.013, 0.13]
@@ -270,7 +267,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
   })
   // Feathered sections sweep down the rear quarter of the skull. Each
   // approaches the nape on a different tangent and separates below the ear.
-  if (!smith) {
+  if (!lead) {
     for (const side of [-1, 1]) {
       for (let i = 0; i < 3; i++) {
         const azimuth = side * (1.22 + 0.53 * i)
@@ -330,11 +327,11 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
             [-0.218, 0.32, -0.097],
             [-0.267, 0.286, -0.087],
             [-0.333, 0.142, -0.139],
-            [-0.309, -0.048, -0.166],
-            [-0.354, -0.248, -0.114],
-            [-0.423, -0.358, -0.046],
+            [-0.325, -0.094, -0.187],
+            [-0.354, -0.351, -0.152],
+            [-0.457, -0.572, -0.066],
           ]
-    pony(brush, bun ? head : loose, knots, bun ? 0.117 : lowTail ? 0.077 : 0.07, bun, !lowTail)
+    pony(brush, bun ? head : loose, knots, bun ? 0.117 : lowTail ? 0.077 : 0.094, bun, !lowTail)
   }
   if (alias === 'astrolabe') {
     for (let j = 0; j < 3; j++) {
