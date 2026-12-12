@@ -56,6 +56,55 @@ function mineral(f, parent, base, edge, pos, size, tilt = 0, skew = 0.15, sides 
   f.add(parent, geo, base, pos, size, [0, 0, tilt])
 }
 
+// A cut facet ends in a single vertex. Forcing a point through a
+// rectangular grid would collapse one triangle and lose its normal.
+function facet(f, parent, radii, color, point) {
+  const positions = [],
+    colors = [],
+    indices = []
+  let prev
+  for (let row = 0; row < radii.length; row++) {
+    const t = row / (radii.length - 1)
+    const left = positions.length / 3
+    const right = left + (radii[row] === 0 ? 0 : 1)
+    for (let index = left; index <= right; index++) {
+      positions.push(...point(index - left, t))
+      ink.setHex(color(t))
+      colors.push(ink.r, ink.g, ink.b)
+    }
+    if (prev) {
+      if (prev.left !== prev.right) indices.push(prev.left, prev.right, left)
+      if (left !== right) indices.push(prev.right, right, left)
+    }
+    prev = { left, right }
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  f.add(parent, geometry, 0xffffff, [0, 0, 0], [1, 1, 1])
+}
+
+export function crownCrystal(f, parent) {
+  const radii = [0, 0.105, 0.087, 0]
+  const heights = [-0.173, -0.061, 0.013, 0.22]
+  for (let side = 0; side < 5; side++) {
+    const base = side % 2 ? f.iron : f.steel
+    facet(
+      f,
+      parent,
+      radii,
+      (t) => (t >= 1 ? f.trim : t > 0.6 ? f.rune : base),
+      (u, t) => {
+        const a = ((side + u) * tau) / 5 + 0.17 * t
+        const j = Math.round(t * 3)
+        return [radii[j] * Math.sin(a), heights[j], radii[j] * Math.cos(a)]
+      },
+    )
+  }
+}
+
 // The ridge twists up to a single chipped tip; the darker flank remains
 // visible beside the snow face even in the arena's broad daylight.
 export function iceShard(f, parent, origin, width, height, lean, depth, c) {
@@ -73,21 +122,21 @@ export function iceShard(f, parent, origin, width, height, lean, depth, c) {
     ]
   }
   for (let face = 0; face < 5; face++) {
-    f.shell(
+    facet(
+      f,
       parent,
-      (u, t) =>
+      widths,
+      (t) =>
         mix(c.iron, c.trim, 0.12 + 0.55 * t + 0.24 * Math.cos((tau * (face + 0.5)) / 5 + 0.5) ** 2),
-      1,
-      4,
       (u, t) => point((face + u) / 5, t),
     )
   }
   // A sliver of the interior catches light along one buried fracture.
-  f.shell(
+  facet(
+    f,
     parent,
-    (u, t) => mix(c.steel, c.rune, 0.35 + 0.5 * t),
-    1,
-    4,
+    widths,
+    (t) => mix(c.steel, c.rune, 0.35 + 0.5 * t),
     (u, t) => {
       const v = point(0.13 + 0.045 * u, t)
       return [v[0], v[1], v[2] + 0.002]
@@ -158,7 +207,7 @@ export function buildGolem(f, { body, chest, head }, design, c) {
     // Two load-bearing ribs form a pointed arch in bronze, a fault
     // line in basalt and a shelf of pale ice on the glacier.
     if (!bell) {
-      ledge(chest, [s * 0.263, 0.43, 0.1], [0.14, 0.3, 0.15], -s * (bell ? 0.3 : 0.56), steel, trim)
+      ledge(chest, [s * 0.263, 0.43, 0.1], [0.14, 0.3, 0.15], -s * 0.56, steel, trim)
       ledge(chest, [s * 0.201, 0.17, 0.102], [0.095, 0.188, 0.115], s * 0.5)
       f.rod(chest, trim, [s * 0.114, 0.59, 0.219], [s * 0.294, 0.437, 0.23], 0.022, 0.013)
       if (rime)
