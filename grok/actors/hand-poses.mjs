@@ -54,22 +54,18 @@ export function setHandProp({ rod }, grip, role, key, side, ink, gold) {
   return true
 }
 
-// Pitch oppositely to the elbow bend. Yaw the broad faces out from the
-// body and let attack poses take control as the travel weight fades.
-export function carryProps([left, right], role, pilot, held, free, drive, step) {
+// Keep the prop clear of its own forearm throughout an action. Only the
+// extra counter-rotation for a run fades when the travelling pose ends.
+export function carryProps([left, right], role, pilot, held, drive, step) {
   if (held) {
     const wide = pilot === 'ironwright' || pilot === 'augur'
-    const pitch = role === 'ranger' ? 0.35 : pilot === 'augur' ? 0.645 : 0.51
-    const bank = role === 'ranger' ? 0.26 : wide ? 0.65 : 0.48
-    left.rotation.set(
-      pitch * free + (0.51 - 0.27 * step) * drive,
-      (wide ? -0.42 : -0.15) * free,
-      bank * free,
-    )
-  } else left.rotation.set(0, -0.84 * free, 0.15 * free)
+    const pitch = role === 'ranger' ? 0.5 : pilot === 'augur' ? 0.645 : 0.51
+    const bank = role === 'ranger' ? 0.46 : wide ? 0.65 : 0.48
+    left.rotation.set(pitch + (0.51 - 0.27 * step) * drive, wide ? -0.42 : -0.15, bank)
+  } else left.rotation.set(0, -0.84, 0.15)
   const swing = (0.47 + 0.19 * step) * drive
-  if (role === 'warden') right.rotation.set(0.1 * free + swing, 1.12 * free, 0)
-  if (role === 'ranger') right.rotation.set(0.18 * free + swing, 0, -0.44 * free)
+  if (role === 'warden') right.rotation.set(0.1 + swing, 1.12, 0)
+  if (role === 'ranger') right.rotation.set(0.18 + swing, 0, -0.44)
 }
 
 // The wrist keeps the same cross section as the open hand. Lower down,

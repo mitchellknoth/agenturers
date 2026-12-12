@@ -32,7 +32,7 @@ export function actStrike(style, time, timing, chest, head, arms, hands) {
     arms[1].rotation.x -= 0.56 * reach
     arms[1].rotation.y -= 0.35 * gather
     arms[0].rotation.y += 0.56 * gather + 0.77 * follow
-    arms[0].rotation.z += 0.47 * follow
+    arms[0].rotation.z += 0.21 * follow
     hands[0].rotation.x -= 0.68 * follow
     head.rotation.y -= 0.23 * gather
   } else {

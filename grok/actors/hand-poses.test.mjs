@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Line3, Matrix4, Raycaster, Vector3 } from 'three'
 import { createActor } from '../actors.mjs'
+import { timing } from './combat.mjs'
 import { pilots } from '../pilots.mjs'
 
 function closedGlove(wrist) {
@@ -84,7 +85,7 @@ test('equipped fingers follow 20 carried props independently of cloth, roster an
 
 // Conservative inner volumes catch a long prop swinging through its own
 // sleeve or torso. Sample vertices, not the overlapping bounding boxes.
-test('carried silhouettes clear the upper arm, core and head during travel and battle readiness', (t) => {
+test('carried silhouettes clear the upper arm, core and head through travel and combat', (t) => {
   t.mock.method(Math, 'random', () => 0.25)
   for (const { name, role } of pilots) {
     const actor = createActor(role, name)
@@ -106,8 +107,16 @@ test('carried silhouettes clear the upper arm, core and head during travel and b
       })
       const v = new Vector3(),
         near = new Vector3()
-      for (const [speed, battle] of [[0, false], [3.3, false], [16, false], [0, true]]) {
+      for (const [speed, battle, move] of [
+        [0, false],
+        [3.3, false],
+        [16, false],
+        [0, true],
+        ...['strike', 'mark', 'guard', 'rest', 'hit'].map((action) => [0, true, action]),
+      ]) {
         actor.update(3)
+        if (move) actor.play(move)
+        const phase = move ?? (battle ? 'ready' : speed)
         let nearestArm = Infinity,
           nearestCore = Infinity,
           nearestHead = Infinity
@@ -132,9 +141,35 @@ test('carried silhouettes clear the upper arm, core and head during travel and b
             }
           }
         }
-        assert.ok(nearestArm > 0.065 ** 2, name + ' upper arm at ' + speed)
-        assert.ok(nearestCore > 0.125 ** 2, name + ' core at ' + speed)
-        assert.ok(nearestHead > 0.16 ** 2, name + ' head at ' + speed)
+        assert.ok(nearestArm > 0.065 ** 2, name + ' upper arm at ' + phase)
+        assert.ok(nearestCore > 0.125 ** 2, name + ' core at ' + phase)
+        assert.ok(nearestHead > 0.16 ** 2, name + ' head at ' + phase)
+      }
+    } finally {
+      actor.dispose()
+    }
+  }
+})
+
+test('Mark leaves the forward hand and continues out through contact at normal and slow frame rates', () => {
+  const { windup, travel } = timing('brand')
+  for (const { name, role } of pilots) {
+    const actor = createActor(role, name)
+    try {
+      for (const hz of [30, 60]) {
+        actor.update(3)
+        actor.play('mark')
+        let forward = 0
+        for (let frame = 1; frame <= Math.ceil((windup + travel) * hz); frame++) {
+          actor.update(1 / hz, false, 0, true)
+          if (frame / hz < windup) continue
+          const hand = actor.root.getObjectByName('grip-1').getWorldPosition(new Vector3())
+          const shoulder = actor.root.getObjectByName('arm-1').getWorldPosition(new Vector3())
+          const z = hand.z - shoulder.z
+          assert.ok(z > 0.16, name + ' Mark behind shoulder at ' + frame + '/' + hz)
+          forward = Math.max(forward, z)
+        }
+        assert.ok(forward > 0.33, name + ' incomplete follow-through')
       }
     } finally {
       actor.dispose()
