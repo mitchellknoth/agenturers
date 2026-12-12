@@ -12,6 +12,17 @@ const paper = [
   0xf5aa8f, 0xbb6f51, 0xf8a682, 0xdd8f75, 0xf8af96, 0xe18c67, 0xb16a4f, 0xdb8363, 0xbf7253,
   0xf4a385, 0xfcab88, 0xf6a993, 0xe6906e,
 ]
+// Centers of the two white reflections in each face cell, in texture order.
+// The off-center pairs preserve the gaze of Thorn and Astrolabe.
+// prettier-ignore
+const glints = [
+  [.248, .356, .760, .354], [.247, .352, .767, .351], [.257, .362, .756, .359],
+  [.256, .370, .762, .369], [.249, .353, .757, .352], [.243, .335, .768, .335],
+  [.249, .336, .773, .335], [.276, .375, .801, .368], [.217, .351, .755, .363],
+  [.256, .370, .759, .370], [.257, .359, .753, .362], [.254, .377, .759, .378],
+  [.246, .349, .762, .348],
+]
+
 export function loadFacePaint(url, ready) {
   const paint = new T.TextureLoader().load(
     url,
@@ -110,6 +121,7 @@ const fragmentShader = /* glsl */ `
   uniform sampler2D fringe;
   uniform vec2 cell;
   uniform vec2 lash;
+  uniform vec4 glints;
   uniform vec3 skin;
   uniform vec3 ground;
   uniform float openLid;
@@ -130,14 +142,32 @@ const fragmentShader = /* glsl */ `
     float fade = (1.-smoothstep(.205 + .211*eyelash,.49,x))
       * smoothstep(.05,.151,uv.y) * (1.-smoothstep(.842,.975,uv.y))
       * smoothstep(.041,.104,local.z);
-    // Filter stippled cheek pigment while leaving lashes and lips crisp.
+    // The stipple softener belongs to the blush below each painted lower
+    // lid. The taller eyes extend into the cheek's head-space falloff.
     float cheekPaint = smoothstep(.05,.10,abs(local.x)) *
-      (1.-smoothstep(.018,.055,abs(local.y-.009)));
+      (1.-smoothstep(.018,.055,abs(local.y-.009))) *
+      smoothstep(lash.y+.019,lash.y+.083,uv.y);
     vec3 ink = texture2D(atlas,(cell + clamp(uv,.025,.975)) * .25,1.65*cheekPaint).rgb;
+    // At party distance a dark pen stroke shares a texel with many bright
+    // skin samples. Restore its weight without dropping mipmap filtering.
+    float contour = smoothstep(.06,.15,x)*(1.-smoothstep(lash.y+.01,lash.y+.06,uv.y));
+    float mouth = (1.-smoothstep(.1,.17,x))*(1.-smoothstep(.032,.085,abs(uv.y-.813)));
+    vec2 pixel = fwidth(paint);
+    float weightAtScale = smoothstep(.003,.021,pixel.y);
+    float coverage = 1.-smoothstep(.03,.98,max(ink.r/ground.r,ink.b*.93));
+    ink *= 1.-coverage*(.11+.46*weightAtScale)*max(contour,mouth);
     ink *= mix(vec3(1.),skin/ground,smoothstep(.04,.23,ink.r));
     vec3 albedo = mix(skin,ink,fade);
     vec2 blush = vec2((abs(local.x)-.101)/.056,(local.y-.017)/.030);
     albedo *= 1. - vec3(.0,.184,.119)*exp(-dot(blush,blush));
+    // Keep a small reflection on each pupil when the painting is filtered.
+    // Integrate over the pixel footprint and let the lid occlude it too.
+    vec2 center = uv.x < .5 ? glints.xy : glints.zw;
+    vec2 radius = vec2(.008,.010) + min(.38*pixel,vec2(.013));
+    vec2 point = (uv-center)/radius;
+    float scale = smoothstep(.003,.013,pixel.y) * (1.-smoothstep(.022,.057,max(pixel.x,pixel.y)));
+    float shine = smoothstep(.08,.38,openLid)*scale*exp(-dot(point,point));
+    if (hasPaint) albedo = mix(albedo,vec3(1.02,.99,.96),.70*shine*fade);
     // Occlude the iris with an arched upper lid. Keep the brow, eye paint,
     // freckles and cheek perfectly stationary through the full blink.
     float close = 1.-smoothstep(.08,1.,openLid);
@@ -176,14 +206,19 @@ const fragmentShader = /* glsl */ `
     band *= mix(vec3(1.),vec3(.84,.72,.73),smoothstep(.085,.19,local.y));
     float edge = max(dot(normalize(n),normalize(view)),0.);
     vec3 outgoing = albedo * band;
-    // A small triangular side plane on the nose picks up the opposite
-    // hue from the key. Keep the far outline clean through a turn.
+    // Extend the small painted nose into the facing side plane. The lower
+    // edge stays at the tip as the fill and key exchange sides.
     float flank = -sign(light.x)*local.x;
-    float tip = 1.-smoothstep(.008,.015,abs(local.y+.012+flank*.22));
-    float nose = smoothstep(.001,.009,flank)*(1.-smoothstep(.008,.018,flank));
-    outgoing *= 1.-vec3(.109,.266,.195)*nose*tip*fade*smoothstep(.13,.59,abs(light.x));
+    float base = -.021 + .35*flank;
+    float tip = smoothstep(base-.004,base,local.y)*(1.-smoothstep(.005,.018,local.y+flank*.85));
+    float nose = smoothstep(-.001,.005,flank)*(1.-smoothstep(.009,.022,flank));
+    outgoing *= 1.-vec3(.126,.285,.214)*nose*tip*fade*smoothstep(.06,.44,abs(light.x));
     outgoing += vec3(.074,.034,.022) * (1.-smoothstep(.0,.36,edge)) * smoothstep(.02,.82,shade);
     outgoing *= mix(vec3(.82,.73,.74),vec3(1.),smoothstep(.025,.36,edge));
+    // A fine warm line separates the chin from the neck. For a curved
+    // surface, the square of the facing cosine grows with screen distance.
+    float rim = 1.-smoothstep(.03,.98,edge/max(.001,1.65*fwidth(edge)));
+    outgoing *= 1. - vec3(.54,.72,.70)*rim*(1.-smoothstep(-.042,.038,local.y));
     gl_FragColor = vec4(outgoing*sceneTint,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -204,6 +239,7 @@ export function faceMaterial(alias, skin, eyelids) {
       hasPaint,
       fringe: { value: null },
       cell: { value: new T.Vector2(i % 4, Math.floor(i / 4)) },
+      glints: { value: new T.Vector4(...glints[i]) },
       lash: { value: new T.Vector2(...eyelids) },
       skin: { value: new T.Color(skin) },
       ground: { value: new T.Color(paper[i]) },

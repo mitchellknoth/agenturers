@@ -2,6 +2,16 @@
 
 Choose **Inspect** on the roster. **Face**, **Outfit** and **Full** frame the leader. **Party** brings in the current selection of one to four adventurers. Drag or use the arrow keys to turn them, press **Home** for the front and **Escape** to return. In a standalone browser the camera button saves a PNG of the scene without the interface or local bot labels. The inspector uses the same rigs as travel and combat.
 
+## Keeping eyes readable at party distance
+
+[Before and after](../proof/eye-light/compare.jpg) · [Blink](../proof/eye-light/blink.jpg) · [Turning in the same light](../proof/eye-light/orbit.mp4) · [Party](../proof/eye-light/party.jpg) · [Phone](../proof/eye-light/phone.jpg)
+
+The comparison pairs Release 22 with the revised eye paint on the same four WebGL models. The group and phone shots use the packaged game in Chrome. The [studio interview with Lasengle](https://cgworld.jp/special-feature/202611-lasengle.html) describes separate control over the light reflected in a character’s eye. Here each pair of highlights uses the original painting as its guide.
+
+- For a new face cell, measure each reflection separately, from the cell’s upper left. Enter both centers beside the paper colors in [face-paint.mjs](../actors/face-paint.mjs). Check the entire blink. At full closure the extra light must disappear.
+- Set the lower lid before softening the cheek. A single height across all faces blurred the lower lashes of the taller eyes.
+- Inspect a slow turn under the same light and then a full party. Keep the original texture filtering and vary the weight of the painted line with screen size. Check the nose in profile and the jaw against the neck.
+
 ## Fitting the costumes
 
 [Original and revised](../proof/fastenings/compareCostume.jpg) · [Full length](../proof/fastenings/compareFull.jpg) · [All thirteen](../proof/fastenings/pose.jpg) · [Party](../proof/fastenings/party.jpg) · [Turn](../proof/fastenings/party-turn.jpg) · [Phone](../proof/fastenings/party-390.jpg)

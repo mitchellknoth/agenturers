@@ -3,7 +3,15 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { createActor } from '../actors.mjs'
 import { pilots } from '../pilots.mjs'
-import { BufferGeometry, Float32BufferAttribute, Group, Mesh, ShaderMaterial } from 'three'
+import {
+  BufferGeometry,
+  Float32BufferAttribute,
+  Group,
+  Mesh,
+  Raycaster,
+  ShaderMaterial,
+  Vector3,
+} from 'three'
 import { bakeFringe } from './face-paint.mjs'
 
 test('an indexed crown and a batch of loose triangles cast the same shadow', () => {
@@ -133,6 +141,32 @@ test('all thirteen heads have distinct closed surfaces and both eyes lie between
     }
   }
   assert.equal(shapes.size, pilots.length)
+})
+
+test('the painted nose sits at the bridge tip and both reflections fall inside the lids', () => {
+  const ray = new Raycaster(new Vector3(0, -0.019, 1), new Vector3(0, 0, -1))
+  for (const { name, role } of pilots) {
+    const hero = createActor(role, name)
+    try {
+      const face = hero.root.getObjectByName('facePaint')
+      const { lash, glints } = face.material.uniforms
+      const { x, y, z, w } = glints.value
+      for (const [u, v] of [
+        [x, y],
+        [1 - z, w],
+      ]) {
+        assert.ok(u > 0.19 && u < 0.3, name)
+        assert.ok(v > lash.value.x + 0.015 && v < lash.value.y - 0.015, name)
+      }
+      // Trace in head space. In the atlas the little nose mark is two
+      // thirds of the way down each cell, well above the mouth.
+      const local = new Mesh(face.geometry, face.material)
+      const [{ uv }] = ray.intersectObject(local, false)
+      assert.ok(Math.abs(uv.x - 0.5) < 0.001 && Math.abs(uv.y - 2 / 3) < 0.021, name)
+    } finally {
+      hero.dispose()
+    }
+  }
 })
 
 test('the projected fringe is specific to each cut, shared per rig and released with it', () => {
