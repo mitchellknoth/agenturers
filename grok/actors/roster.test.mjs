@@ -176,16 +176,21 @@ test('leaving a roster gesture restores equipped field and encounter wrists', (t
   }
 })
 
-test('phone inspection contains the outer arm silhouettes as the roster breathes and turns', (t) => {
+test('outfit and party inspection contain the outer arms through breathing and turns', (t) => {
   t.mock.method(Math, 'random', () => 0)
-  const width = 390, height = 844
   for (const [role, name, side, seat] of [['warden', 'Ironwright', -1, 1], ['seer', 'Runekeeper', 1, 3]]) {
     const actor = createActor(role, name)
     try {
       for (const s of [-1, 1]) actor.root.getObjectByName('grip' + s).visible = false
-      for (const [detail, angle] of [['outfit', 30 * side], ['party', 0], ['party', 30 * side]]) {
-        const lens = detail === 'outfit' ? portraitLens(detail, width, height) : partyPortrait(4, width, height)
-        const offset = lens.offsets?.[seat]
+      for (const [detail, angle, width, height, count] of [
+        ['outfit', 30 * side, 390, 844, 4],
+        ['party', 0, 390, 844, 4],
+        ['party', 30 * side, 390, 844, 4],
+        ['party', 30 * side, 390, 844, 3],
+        ['party', 30 * side, 1440, 900, 4],
+      ]) {
+        const lens = detail === 'outfit' ? portraitLens(detail, width, height) : partyPortrait(count, width, height, angle * Math.PI / 180)
+        const offset = lens.offsets?.[Math.min(seat, count - 1)]
         actor.root.position.set(offset?.x ?? 0, 0.1, offset?.z ?? 0)
         actor.root.rotation.y = (offset?.yaw ?? 0) + angle * Math.PI / 180
         const camera = new PerspectiveCamera(fieldOfView, width / height, 0.08, 300)
@@ -209,7 +214,7 @@ test('phone inspection contains the outer arm silhouettes as the roster breathes
             }
           })
         }
-        assert.ok(margin >= 5, name + ' ' + detail + ' at ' + angle + ' degrees: ' + margin + 'px')
+        assert.ok(margin >= 5, name + ' ' + detail + ' at ' + angle + ' degrees, ' + width + 'px with ' + count + ' seats: ' + margin + 'px')
       }
     } finally {
       actor.dispose()
