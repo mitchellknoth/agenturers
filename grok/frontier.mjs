@@ -1,4 +1,5 @@
 import './world.css'
+import { runeResult } from './rune-text.mjs'
 import { newerWatch } from './replay.mjs'
 import { theater } from './theater.mjs'
 import { showSigils, sigilTitle } from './sigils.mjs'
@@ -300,6 +301,11 @@ $('company').onclick = () => {
           ? 'Choose companions in turn order. Remove one to free a slot. Party members fight using the captain’s HP and level.'
           : 'Visit a town to change your party. Select a town on the map to travel.',
   )
+  if (snapshot.lastPartyRune) {
+    const last = document.createElement('p')
+    last.textContent = 'Last rune used · Runekeeper · ' + runeResult(snapshot.lastPartyRune)
+    $('copy').append(last)
+  }
   if (pointBasis(snapshot, current())) option('Who opens? · ' + current().name, openTakePoint)
   const hall = snapshot.tactics?.huntHall
   if (!watch && hall && (hall.status === 'won' || town?.name === 'Dawnpost' || snapshot.battle?.target === hall.target))
@@ -730,7 +736,8 @@ function showForecast(enemy) {
     const amount = amounts[move]
     if (amount != null) {
       b.dataset.amount = amount
-      b.setAttribute('aria-label', move + ' · ' + amount + (amount === 'Raised' ? '' : ' HP'))
+      b.setAttribute('aria-label', move + ' · ' + amount + (amount === 'Raised' ? '' : ' HP') +
+        (move === 'mark' && f?.markCounterDamage != null ? ' · Counter if foe survives −' + f.markCounterDamage + ' HP' : ''))
     } else {
       delete b.dataset.amount
       b.removeAttribute('aria-label')
@@ -808,9 +815,9 @@ const historyView = theater(
 )
 function update(s) {
   if (watch) {
-    const { self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay } =
+    const { self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay, lastPartyRune } =
       s
-    live = { self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay }
+    live = { self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay, lastPartyRune }
     if (historyView.active) return
   }
 
@@ -872,6 +879,7 @@ function update(s) {
     party: s.party,
     town: s.town,
     battle: s.battle,
+    lastPartyRune: s.lastPartyRune,
   }
   const fresh = before ? events.filter((e) => Number(e.id) > lastEvent) : []
   lastEvent = Math.max(lastEvent, ...events.map((e) => Number(e.id)))
