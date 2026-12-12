@@ -1000,7 +1000,7 @@ test('delegated turns bind the grant, captain revision and current enemy life', 
   assert.deepEqual((await (await turn('mark', { ...target, rev: oldRev })).json()).self, win.self)
   assert.equal((await invoke('act', { ...target, action: 'mark', rev: oldRev }, captain.token)).status, 409)
   const guestLook = await (await invoke('look', {}, guest.token)).json()
-  assert.deepEqual(guestLook.self, guest.self)
+  assert.deepEqual(guestLook.self, { ...guest.self, xp: 25 })
   const watch = await (await invoke('watch', { id: captain.self.id, replay: true })).json()
   assert.equal(watch.replay.length, rev)
   assert.ok(!JSON.stringify(watch.replay).includes(guest.self.id))
@@ -1105,4 +1105,157 @@ test('an ally kill between ready and Rest invalidates the expedition without cha
   assert.equal((await command(1, 'strike', hit)).status, 200)
   assert.equal((await command(1, 'strike', { ...target })).status, 409)
   assert.equal((await command(2, 'rest', {})).status, 200)
+})
+
+for (const scenario of ['shared', 'direct', 'last millisecond', 'expired', 'ineligible captains']) {
+  test(`companion credit on a guardian life: ${scenario}`, async (t) => {
+    const { db, invoke, reopen } = clockWorld(t)
+    const join = async (name, role, party) => (await invoke('join', { name, role, party })).json()
+    const guest = await join('Glasswing', 'seer')
+    const bench = await join('Pathfinder', 'ranger')
+    const captains = await Promise.all(['First', 'Second'].map(n => join(n, 'warden', ['Glasswing', 'Pathfinder'])))
+    const ally = await join('Ally', 'warden')
+    const hunt = hunts[0]
+    const target = { target: hunt.id }
+    const act = async (hero, rev, action, args = {}) => {
+      const r = await invoke('act', { rev, action, ...args }, hero.token)
+      assert.equal(r.status, 200)
+    }
+    const delegate = async (c, action) => {
+      const r = await invoke('companion', { rev: 4, captain: c.self.id, action }, guest.token, guest.self.id)
+      assert.equal(r.status, 200)
+    }
+    const inspect = async hero => (await (await invoke('look', {}, hero.token)).json())
+    for (const c of captains) {
+      await act(c, 0, 'assign', { member: 'Glasswing', controller: guest.self.id })
+      t.mock.timers.tick(301)
+      await act(c, 1, 'assign', { member: 'Pathfinder', controller: bench.self.id })
+    }
+    db.prepare('UPDATE players SET x=?,z=?').run(hunt.x, hunt.z)
+    t.mock.timers.tick(301)
+    for (const c of captains) await act(c, 2, 'engage', target)
+    t.mock.timers.tick(301)
+    for (const c of captains) {
+      if (scenario === 'ineligible captains') await act(c, 3, 'guard')
+      else await act(c, 3, 'strike', target)
+    }
+    if (scenario === 'direct') await act(guest, 0, 'strike', target)
+    t.mock.timers.tick(301)
+    if (scenario === 'shared') {
+      // Fill the retention budget, including an old-life row for the AFK hero.
+      for (let i = 0; i < 96; i++) {
+        db.prepare('INSERT INTO companion_credit VALUES(?,?,?,?,?)').run(
+          hunt.id, i === 0 ? -1 : 0, captains[0].self.id, i === 0 ? bench.self.id : 'old-' + i, Date.now() - 1
+        )
+      }
+    }
+    await delegate(captains[0], 'rest')
+    await delegate(captains[1], 'guard')
+    if (scenario === 'shared')
+      assert.equal(db.prepare('SELECT COUNT(*) AS n FROM companion_credit').get().n, 96)
+    const before = (await inspect(guest)).self
+    const allies = (await inspect(guest)).hunts.find(h => h.id === hunt.id).contributors
+    assert.equal(allies, scenario === 'direct' ? 3 : scenario === 'ineligible captains' ? 0 : 2)
+    reopen()
+    const elapsed = scenario === 'expired' ? 60001 : scenario === 'last millisecond' ? 60000 : 301
+    t.mock.timers.tick(elapsed)
+    // An old successful retry cannot refresh credit. A captain can renew its own hit.
+    await delegate(captains[0], 'rest')
+    if (scenario !== 'ineligible captains') await act(captains[0], 5, 'mark', target)
+    db.prepare('UPDATE enemies SET hp=1 WHERE id=?').run(hunt.id)
+    await act(ally, 0, 'strike', target)
+    const credited = !['expired', 'ineligible captains'].includes(scenario)
+    const direct = scenario === 'direct'
+    const xp = (credited ? 25 * hunt.level : 0) + (direct ? hunt.bonusXp : 0)
+    const state = await inspect(guest)
+    assert.deepEqual(state.self, { ...before, xp, level: 1 + Math.floor(xp / 50), kills: direct ? 1 : 0 })
+    assert.equal(state.hunts.find(h => h.id === hunt.id).earned, direct)
+    assert.equal((await inspect(bench)).self.xp, 0)
+    reopen()
+    await act(ally, 0, 'strike', target)
+    assert.deepEqual((await inspect(guest)).self, state.self)
+    // A future life pays its own contributors. Neither earlier captain's guest carries over.
+    t.mock.timers.tick(20001)
+    db.prepare('UPDATE enemies SET hp=1,until=0 WHERE id=?').run(hunt.id)
+    const rev = scenario === 'ineligible captains' ? 5 : 6
+    await act(captains[0], rev, 'engage', target)
+    t.mock.timers.tick(301)
+    await act(captains[0], rev + 1, 'strike', target)
+    assert.equal((await inspect(guest)).self.xp, xp)
+  })
+}
+
+for (const directCount of [30, 31, 32]) {
+  test(`guest finisher competes only for places after ${directCount} direct recipients`, async t => {
+    const { db, invoke } = clockWorld(t)
+    const join = async (name, role, party) => (await invoke('join', { name, role, party })).json()
+    const c = await join('Marshal', 'warden', ['Glasswing'])
+    const g = await join('Glasswing', 'seer')
+    const target = 'e-0'
+    const act = async (rev, action, extra = {}) => {
+      t.mock.timers.tick(301)
+      assert.equal((await invoke('act', { rev, action, ...extra }, c.token)).status, 200)
+    }
+    await act(0, 'assign', { member: 'Glasswing', controller: g.self.id })
+    await act(1, 'engage', { target })
+    await act(2, 'guard')
+    t.mock.timers.tick(301)
+    const add = db.prepare('INSERT INTO players(id,xp,level,kills) VALUES(?,0,1,0)')
+    for (let i = 1; i < directCount; i++) {
+      const id = 'direct-' + i
+      add.run(id)
+      db.prepare('INSERT INTO hits VALUES(?,?,?)').run(target, id, Date.now())
+    }
+    for (const id of ['a-old', 'b-tied', 'c-tied']) {
+      add.run(id)
+      db.prepare('INSERT INTO companion_credit VALUES(?,?,?,?,?)').run(
+        target, 0, c.self.id, id, Date.now() - (id === 'a-old' ? 10 : 0))
+    }
+    db.exec("UPDATE enemies SET hp=1 WHERE id='e-0'")
+    const turn = () => invoke('companion', { rev: 3, action: 'strike', target, captain: c.self.id }, g.token, g.self.id)
+    if (directCount === 31) {
+      db.exec(`CREATE TRIGGER interrupt_payment BEFORE UPDATE OF xp ON players WHEN OLD.id='${g.self.id}'
+        BEGIN SELECT RAISE(ABORT, 'fixture interruption'); END;`)
+      await assert.rejects(turn, /fixture interruption/)
+      assert.equal(db.prepare('SELECT COUNT(*) AS n FROM players WHERE xp>0').get().n, 0)
+      assert.equal(db.prepare("SELECT hp FROM enemies WHERE id='e-0'").get().hp, 1)
+      db.exec('DROP TRIGGER interrupt_payment')
+    }
+    assert.equal((await turn()).status, 200)
+    const xp = id => db.prepare('SELECT xp FROM players WHERE id=?').get(id).xp
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM players WHERE xp=25').get().n, 32)
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM players WHERE kills=1').get().n, directCount)
+    assert.equal(xp(g.self.id), directCount < 32 ? 25 : 0)
+    assert.equal(xp('b-tied'), directCount === 30 ? 25 : 0)
+    assert.equal(xp('a-old'), 0)
+    assert.equal(xp('c-tied'), 0)
+  })
+}
+
+test('full-health Wellspring Rest and an already mitigated Guard create no assist', async t => {
+  const { db, invoke } = clockWorld(t)
+  const c = await (await invoke('join', { name: 'Marshal', role: 'warden', party: ['Glasswing'] })).json()
+  const g = await (await invoke('join', { name: 'Glasswing', role: 'seer' })).json()
+  db.exec("UPDATE players SET xp=100,level=3,sigil='stone'")
+  const act = async (rev, action, extra = {}) => {
+    t.mock.timers.tick(301)
+    assert.equal((await invoke('act', { rev, action, ...extra }, c.token)).status, 200)
+  }
+  await act(0, 'assign', { member: 'Glasswing', controller: g.self.id })
+  await act(1, 'train', { member: 'Glasswing', skill: 'wellspring' })
+  await act(2, 'engage', { target: 'e-0' })
+  await act(3, 'guard')
+  db.prepare('UPDATE players SET hp=maxHp WHERE id=?').run(c.self.id)
+  const turn = async (rev, action) => {
+    t.mock.timers.tick(301)
+    const r = await invoke('companion', { captain: c.self.id, rev, action }, g.token, g.self.id)
+    assert.equal(r.status, 200)
+    return r.json()
+  }
+  const rested = await turn(4, 'rest')
+  assert.equal(rested.battle.setup, 'wellspring')
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM companion_credit').get().n, 0)
+  await act(5, 'mark', { target: 'e-0' })
+  await turn(6, 'guard') // Level-one ordinary counter: Stone caps both forecasts at one.
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM companion_credit').get().n, 0)
 })

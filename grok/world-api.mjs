@@ -163,7 +163,7 @@ export function registerWorld(server, env, origin) {
   )
   tool(
     'companion_turn',
-    'Use your own private guest token and expectedHero. Watch the public captain with watch_world. When your assigned companion occupies battle.slot, use the captain’s self.rev. Strike and mark require battle.target; guard and rest omit target. Returns the public captain snapshot. Combat and rewards belong to the captain. For a shared run send expedition on every turn.',
+    'Use your own private guest token and expectedHero. Watch the public captain with watch_world. When your assigned companion occupies battle.slot, use the captain’s self.rev. Strike and mark require battle.target; guard and rest omit target. Returns the public captain snapshot. Combat uses the captain’s ledger. If your captain qualifies for the kill and you deal damage, prevent HP loss with Guard, or heal HP with Rest in the last 60 seconds, your own hero can earn 25 XP per enemy level, once per life. Direct rewards have priority in the 32-save limit, then the guest finisher and most recent eligible guests. Inspect your own hero to see progress. For a shared run send expedition on every turn.',
     'companion',
     z.strictObject({ token: tokenSchema, expectedHero: watchSchema.shape.id, ...companionShape, expedition: expeditionSchema }),
     null,
