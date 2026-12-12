@@ -135,6 +135,14 @@ export function hairMaterial(base, shine) {
           col=mix(col,silk,etched*layer*flash*.20);
           col=mix(col,silk,fibre*detail*gleam*(.15+.26*flash));
         }
+        // A tapered brush mark follows the turning cheek lock and the
+        // lower fall. Keep its breakup tied to the sculpt through a turn.
+        if(k>=362. && k<387.) {
+          float trailing=smoothstep(.16,.49,t)*(1.-smoothstep(.79,.99,t));
+          float vein=s-.38-.20*sin(3.7*t+1.4*seed);
+          col*=1.-.26*trailing*stroke(vein,.032,aa+.064)*detail;
+          col=mix(col,silk,.17*trailing*stroke(vein-.20,.040,aa+.12)*detail);
+        }
         // The loop of the gathered pony folds towards the sky. Paint its
         // raised shoulder separately from the lower, shadowed waterfall.
         float pony=smoothstep(.27,.40,-local.x);

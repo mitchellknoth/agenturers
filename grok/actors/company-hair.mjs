@@ -18,6 +18,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
   const lead = scout || smith || alias === 'marshal' || alias === 'runekeeper'
   if (lead) leadLocks(brush, head, loose, alias)
   const layered = ['runekeeper', 'glasswing', 'augur'].includes(alias)
+  const shaped = scout || ['runekeeper', 'glasswing', 'goldveil'].includes(alias)
   const mass =
     alias === 'runekeeper' ? 1.26 : alias === 'augur' ? 0.57 : long ? length * 1.32 : smith ? 0.126 : scout ? 0.19 : short ? 0.165 : 0.248
   // A single flowing mantle under the crown eliminates the gaps between
@@ -26,7 +27,9 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
   // broad outer sections separate, so turning never opens a bald V at the nape.
   const count = long ? 7 : 6
   function mantle(u, t, reach, bend) {
-    const a = 1.09 + u * (tau - 2.18)
+    const frontEdge = 1 - Math.sin(Math.PI * u)
+    const arch = shaped ? frontEdge ** 3 * (0.65 - 1.3 * u) * Math.sin(t * Math.PI * 0.64) : 0
+    const a = 1.09 + u * (tau - 2.18) + arch
     const sweep = Math.sin(t * 5.1 + a * 1.4) * t * (long ? 0.062 : 0.027)
     const spill = (long || alias === 'augur') ? T.MathUtils.smoothstep(t, 0.065, 0.68) : 0
     const radius = 0.149 + 0.052 * Math.sin(Math.PI * t * 0.77) + 0.005 * t
@@ -66,8 +69,8 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
   } else {
     grid(
       short ? head : loose,
-      24,
-      10,
+      shaped ? 36 : 24,
+      shaped ? 7 : 10,
       (u, t) => {
         const rear = Math.sin(Math.PI * u)
         // Pull the short undercoat up behind the side-locks. Its blunt
@@ -79,7 +82,10 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
         // Shorten the lining between locks so the shirt shows through the
         // open tips, while the nape stays continuous over the shoulders.
         const lining = layered ? reach * (0.77 + 0.10 * Math.cos(u * count * tau)) : reach
-        const p = mantle(u, t, lining, hand * 0.12 * (1 - t))
+        const edge = Math.abs(2 * u - 1)
+        const scallop = 0.5 - 0.5 * Math.cos(u * count * tau)
+        const cut = shaped ? lining * (0.79 - 0.46 * edge ** 3 + 0.13 * scallop) : lining
+        const p = mantle(u, t, cut, hand * 0.12 * (1 - t))
         return [0.93 * p[0], p[1], p[2] * 0.94]
       },
       3,
@@ -93,12 +99,18 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
         13,
         (u, t) => {
           const split = T.MathUtils.smoothstep(t, 0.33 + 0.13 * Math.sin(k), 1)
-          const taper = layered ? split * split : split
+          const edgeLock = shaped && (k === 0 || k === count - 1)
+          const taper = edgeLock
+            ? T.MathUtils.smoothstep(t, 0.17, 1)
+            : shaped ? split ** 1.2 : layered ? split * split : split
           const s = u + (0.34 + 0.23 * Math.sin(k * 2) - u) * taper
           const span = (k + s) / count
           const reach = mass * (0.45 + 0.63 * Math.sin(Math.PI * span) + 0.1 * Math.sin(k * 1.9))
           const wave = (0.21 + 0.12 * Math.sin(span * tau)) * Math.sin(t * 4.5 + span * 5.8) * t
-          const p = mantle(span, t, reach, hand * (0.12 * (1 - t) + wave))
+          // Sweep the lower sections toward the nape before their points
+          // separate again, leaving an uneven edge behind the ear.
+          const tipCurl = shaped ? 0.16 * Math.sin(1.8 * k + 0.4) * t ** 2.4 : 0
+          const p = mantle(span, t, reach, hand * (0.12 * (1 - t) + wave) + tipCurl)
           if (alias === 'glasswing' || alias === 'goldveil' || alias === 'runekeeper') {
             // Ease from the nape into loose S-shaped waves behind the
             // shoulders. Both the long lock and its edge retain the normal
@@ -123,7 +135,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
         },
         1,
         0.95,
-        52 + k,
+        (shaped ? 380 : 52) + k,
       )
     }
   }
@@ -156,10 +168,29 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
         [s * (lead ? 0.221 + 0.030 * f : 0.18 + 0.115 * f), -end * 0.72, forward + 0.024 * f],
         [s * (0.233 + 0.047 * f), -end * (dominant ? 1 : 0.78), forward + 0.03],
       ]
+      if (shaped && alias !== 'runekeeper') {
+        // Thin the inner jaw-line strand and curl the outer strand back
+        // towards the ear. Keep the moving tips below the lower eyelid.
+        if (scout && i) continue
+        framing[3][2] += 0.015
+        framing[4][0] += s * (i ? 0.018 : 0.004)
+        framing[5][2] -= 0.02
+        framing[6][0] -= s * 0.025
+        framing[6][2] -= 0.047
+        if (scout) {
+          // Keep one falling line behind the temple curl instead of two
+          // crossing ribbons which enclose a sharp hole at jaw height.
+          for (let j = 2; j < framing.length; j++) {
+            const t = (j - 1) / 5
+            framing[j][2] -= 0.045 * t
+            framing[j][0] = s * (0.204 + 0.024 * Math.sin(Math.PI * t) - 0.008 * t)
+          }
+        }
+      }
       ribbon(
         loose,
         alias === 'runekeeper' ? overCollar(framing) : framing,
-        (scout || alias === 'marshal' ? 0.042 : 0.052) - 0.029 * f,
+        shaped && alias !== 'runekeeper' ? 0.029 - 0.011 * f : (scout || alias === 'marshal' ? 0.042 : 0.052) - 0.029 * f,
         1 - 0.055 * i,
         // The shorter under-lock settles closer to the cheek. Both roots
         // stay attached above the ear while the longer sweep follows a turn.

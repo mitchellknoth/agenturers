@@ -185,19 +185,34 @@ export function templeFalls(brush, head, alias) {
   }[alias]
   if (!pair) return
   for (const [side, width, tip, turn] of pair) {
-    const path = [
-      [side * 0.102, 0.302, 0.071],
-      [side * 0.16, 0.246, 0.127],
-      [side * 0.198, 0.165, 0.118],
-      [side * (0.207 + turn * 0.28), 0.082, 0.096],
-      [side * (0.197 + turn * 0.4), 0.018, 0.096],
-      [side * (0.183 + turn), tip * 0.66, 0.112],
-      [side * (0.169 + turn * 0.78), tip, 0.131],
-    ]
-    brush.ribbon(head, path, width, 1.08)
-    const sister = path
-      .slice(2)
-      .map(([x, y, z], i) => [x + side * (0.003 + 0.003 * i), y + 0.004 * i, z + 0.004 * i])
-    brush.ribbon(head, sister, width * 0.29, 1.16)
+    // Turn a broad root on its edge as it falls; its visible width
+    // changes continuously between the cheek and profile cameras.
+    const scout = alias === 'pathfinder'
+    const leaf = (u, t, peel = 0) => {
+      const v = 1 - t, arch = Math.sin(pi * t)
+      const curl = Math.sin(t * pi * 1.7)
+      const breadth = width * (0.18 + 0.98 * Math.sin(pi * t ** 0.8) ** 0.7) * (1 - t ** 1.65)
+      const theta = 0.53 + 0.98 * t + 0.42 * curl
+      const cross = (2 * u - 1) * breadth
+      const ridge = breadth * 0.22 * Math.sin(pi * u)
+      return [
+        side * (0.132 + 0.079 * (1 - v*v) + turn * arch + 0.018 * curl +
+          cross * Math.cos(theta) + ridge * Math.sin(theta) + peel),
+        0.277 * v + (tip - (scout ? 0.037 : 0.021)) * t + 0.006 * arch * (u - 0.5),
+        0.089 + 0.049 * arch + (scout ? 0.043 : 0.027) * t*t +
+          0.035 * Math.sin(2*pi*t)*t - cross * Math.sin(theta) + ridge * Math.cos(theta),
+      ]
+    }
+    brush.grid(head, 3, 18, leaf, 1, 1.05, 362 + (side + 1))
+    // A smaller lock shares the arc to the ear before peeling away.
+    brush.grid(head, 2, 14, (u,t) => {
+      const s = 0.33 + 0.62*t
+      const split = t*t*(3 - 2*t)
+      const center = 0.63 + 0.19*t
+      const p = leaf(center + (u - 0.5) * 0.42 * Math.sin(pi*t), s, 0.016*split)
+      p[1] += 0.027 * split
+      p[2] -= 0.025 * split
+      return p
+    }, 1, 1.13, 367 + (side + 1))
   }
 }
