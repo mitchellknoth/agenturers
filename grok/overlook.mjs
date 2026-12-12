@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { backdrop } from './backdrop.mjs'
 import valley from './art/valley.webp'
 import { blossomDrift, meadow } from './meadow.mjs'
 
@@ -6,44 +7,9 @@ import { blossomDrift, meadow } from './meadow.mjs'
 // the far plane and let the physical terrace and people write real depth.
 export function overlook(stone, rand) {
   const group = new T.Group()
-  const frame = { value: new T.Vector2(1, 1) },
-    focus = { value: 0 },
-    time = { value: 0 }
-  const plate = new T.TextureLoader().load(valley)
-  plate.colorSpace = T.SRGBColorSpace
-  const distance = new T.Mesh(
-    new T.PlaneGeometry(2, 2),
-    new T.ShaderMaterial({
-      uniforms: { valley: { value: plate }, frame, focus },
-      depthWrite: false,
-      depthTest: false,
-      vertexShader: `
-      varying vec2 tex;
-      uniform vec2 frame;
-      void main(){
-        tex=(uv-.5)*frame+.5;
-        gl_Position=vec4(position.xy,1.,1.);
-      }`,
-      fragmentShader: `
-      varying vec2 tex;
-      uniform sampler2D valley;
-      uniform float focus;
-      void main(){
-        // A shallow, constant focus on the valley for close portraits.
-        // Four taps soften the transition between filtered mip levels.
-        vec2 offset=exp2(focus-.95)/vec2(textureSize(valley,0));
-        vec2 x=offset*vec2(-.45,.98), y=offset*vec2(.98,.45);
-        vec3 c=textureLod(valley,tex+x,focus).rgb+textureLod(valley,tex-x,focus).rgb+
-               textureLod(valley,tex+y,focus).rgb+textureLod(valley,tex-y,focus).rgb;
-        gl_FragColor=vec4(.24*c+vec3(.014,.011,.018),1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-    }),
-  )
-  distance.frustumCulled = false
-  distance.renderOrder = -5
-  group.add(distance)
+  const time = { value: 0 }
+  const view = backdrop(valley)
+  group.add(view.mesh)
 
   const path = new T.Mesh(
     new T.PlaneGeometry(11, 10),
@@ -78,14 +44,9 @@ export function overlook(stone, rand) {
       time.value = dt ? time.value + dt : 0
       petals.root.visible = detail !== 'face'
       if (petals.root.visible) petals.animate(time.value)
-      const { width, height } = plate.image ?? {}
-      distance.visible = !!(width && height)
-      if (!distance.visible) return false
-      const aspect = (camera.aspect * height) / width
-      frame.value.set(Math.min(1, aspect), Math.min(1, 1 / aspect))
-      focus.value =
+      const blur =
         detail === 'face' ? 3.35 : detail === 'outfit' ? 2.6 : detail === 'full' ? 1.92 : 1.23
-      return true
+      return view.frame(camera, blur)
     },
   }
 }

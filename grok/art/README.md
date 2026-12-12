@@ -135,6 +135,16 @@ Write the caption in [dialogue.mjs](../dialogue.mjs). Add one sound group per wo
 
 Direct the eyes and body with zero-based word indices. Try playing the line with the caption covered. The audience should see the thought before the hand moves. In the puppy reveal the speaker looks down, recoils and smiles. The listener follows the glance, then nods. Check the same take on a narrow phone where only the speaker fits. Run `node --test grok/dialogue.test.mjs grok/actors/expressions.test.mjs` to check timing, recovery, shared materials and face geometry.
 
+## Town stories
+
+[On Three](../proof/town-stories/yard.jpg) · [The Long Way](../proof/town-stories/detour.jpg) · [The First Verse](../proof/town-stories/verse.jpg) · [All three scenes](../proof/town-stories/towns.mp4)
+
+The [courts](courts.webp) are an original AI-generated environment painting, 1024 × 1536, packed as WebP. Each horizontal strip holds a distinct time of day. From top to bottom the paintings show the drill yard at dawn, the Survey Lodge at midday and the bell court at sunset. [Framing](../backdrop.mjs) leaves space around the sampling area so a blurred edge can’t pick up the next town. The valley behind Inspect still occupies its own full image.
+
+The [town stage](../town-stage.mjs) pairs a warm or cool rim with soft light across the face. It borrows each character’s geometry and gives the copy independent joints, clothing and expression weights. The live camera stays on the field. Leaving a conversation retires the two copies. The scene never equips a Bot or changes a formation.
+
+When writing [town dialogue](../town-stories.mjs), decide what the listener knows. At Wayfarer’s Rest the answer comes from Goldveil looking away. At Dawnpost, hold the silence before “They’re home.” Check the first beat after a pause, the last word, the listener and the narrow portrait framing. Give one line a close-up and preserve the screen direction across the cut. For the [final reaction on a phone](../proof/town-stories/reaction.jpg), place the listener a step behind the speaker. Keep both faces clear of the caption.
+
 ## Expressions in combat
 
 [Compare a Strike](../proof/face-motion/strike.jpg) · [Recovery](../proof/face-motion/rest.jpg) · [Closed lids](../proof/face-motion/lids.jpg) · [Level up](../proof/face-motion/level.jpg) · [Watch four performances](../proof/face-motion/reactions.mp4)
