@@ -312,3 +312,42 @@ test('Runekeeper’s chest locks stay in front of the jacket through the Rest bo
     actor.dispose()
   }
 })
+
+test('Glasswing’s flowers and Goldveil’s clip remain seated and legible across a turn', () => {
+  const ray = new Raycaster()
+  const direction = new Vector3(), origin = new Vector3()
+  for (const { name, role } of pilots.filter(p => ['Glasswing', 'Goldveil'].includes(p.name))) {
+    const actor = createActor(role, name)
+    try {
+      const crown = actor.root.getObjectByName('hairCrown').clone(false)
+      const head = new Group()
+      head.name = 'head'
+      const pins = forge({ illustrated: true })
+      ornaments(pins, head, joint(head, 'tresses', 0, 0, -0.005), name.toLowerCase())
+      pins.finish()
+      head.updateMatrixWorld(true)
+      const metal = head.children.filter(child => child.isMesh)
+      for (const degrees of [-30, 0, 30, 60]) {
+        const yaw = degrees * Math.PI / 180
+        direction.set(-Math.sin(yaw), 0, -Math.cos(yaw))
+        let area = 0, visible = 0
+        for (let x = -40; x <= 158; x += 2) {
+          for (let y = 65; y <= 172; y += 2) {
+            origin.set(x * .002 * Math.cos(yaw), y * .002, -x * .002 * Math.sin(yaw))
+            ray.set(origin.addScaledVector(direction, -.6), direction)
+            const pin = ray.intersectObjects(metal, false)[0]
+            if (!pin || pin.point.z < 0) continue
+            area++
+            const hair = ray.intersectObject(crown, false)[0]
+            if (!hair || hair.distance > pin.distance) visible++
+          }
+        }
+        assert.ok(area >= 100 && visible / area > (degrees === -30 ? .67 : .75),
+          name + ' visible ornament samples at ' + degrees + ' degrees: ' + visible + '/' + area)
+      }
+      for (const mesh of metal) mesh.geometry.dispose()
+    } finally {
+      actor.dispose()
+    }
+  }
+})
