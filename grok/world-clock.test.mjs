@@ -870,7 +870,7 @@ for (const [elapsed, trained] of [[7999, true], [8000, true], [8000, false]]) {
     }
     db.prepare('UPDATE players SET x=?,z=?').run(hunt.x, hunt.z)
     db.prepare('UPDATE enemies SET hp=27 WHERE id=?').run(hunt.id)
-    db.prepare('INSERT INTO elite_counters VALUES(?,1)').run(hunt.id)
+    db.prepare('INSERT INTO elite_counters(enemy,phase) VALUES(?,1)').run(hunt.id)
     await cmd(rev++, 'engage', target)
     t.mock.timers.tick(301)
     const marked = await cmd(rev++, 'mark', target)
@@ -1314,7 +1314,7 @@ for (const skill of ['cover', 'challenge']) {
     db.exec("UPDATE players SET level=3,xp=100,sigil='stone'")
     await cmd('train', { member: 'Ironwright', skill })
     db.prepare('UPDATE players SET x=?,z=?').run(hunt.x, hunt.z)
-    db.prepare('INSERT INTO elite_counters VALUES(?,2)').run(hunt.id)
+    db.prepare('INSERT INTO elite_counters(enemy,phase) VALUES(?,2)').run(hunt.id)
     const engaged = await cmd('engage', target)
     const action = skill === 'cover' ? 'guard' : 'mark'
     assert.equal(foe(engaged).forecast.prepares[action], skill)
@@ -1538,7 +1538,7 @@ test('Crownfall rehearsal agrees with two committed combat turns across 576 capt
                 db.prepare('UPDATE players SET x=?,z=?').run(foe.x, foe.z)
                 db.prepare('UPDATE parties SET target=?,life=0,turn=2,ironwright=?').run(foe.id, skill)
                 db.prepare('UPDATE enemies SET hp=26,maxHp=80 WHERE id=?').run(foe.id)
-                db.prepare('INSERT INTO elite_counters VALUES(?,1)').run(foe.id)
+                db.prepare('INSERT INTO elite_counters(enemy,phase) VALUES(?,1)').run(foe.id)
                 const attack = skill === 'challenge'
                 let state = act(0, attack ? 'mark' : 'guard', attack)
                 if (state.battle) {
@@ -1647,7 +1647,7 @@ test('First Command caps the actual attack, Guard and Rest costs against both fo
   const setFoe = db.prepare('UPDATE enemies SET hp=?,maxHp=120,level=?,until=0 WHERE id=?')
   const setHero = db.prepare('UPDATE players SET hp=?,level=3,xp=100,sigil=?,guard=? WHERE id=?')
   const setParty = db.prepare('UPDATE parties SET marshal=?,target=?,turn=1,life=0,setup=?')
-  const setPhase = db.prepare('INSERT OR REPLACE INTO elite_counters VALUES(?,?)')
+  const setPhase = db.prepare('INSERT OR REPLACE INTO elite_counters(enemy,phase) VALUES(?,?)')
   let comparisons = 0
   for (const enemyLevel of [1, 3, 6])
     for (const sigil of ['stone', 'ember', 'bloom']) {
@@ -1824,7 +1824,7 @@ test('First Command practice follows the real seats and reactions through kill o
             foe.id,
             lesson === 'guard' ? 'regroup' : lesson
           )
-          db.prepare('INSERT INTO elite_counters VALUES(?,?)').run(foe.id, opening ? 0 : 2)
+          db.prepare('INSERT INTO elite_counters(enemy,phase) VALUES(?,?)').run(foe.id, opening ? 0 : 2)
           const hp = []
           for (let i = 0; i < (opening ? 2 : 3); i++) {
             t.mock.timers.tick(301)
@@ -1950,7 +1950,7 @@ test('Under the Bell settles only personal same-life contributions with ordinary
       ...(['mark','strike'].includes(action) && {target:'e-43'})}, guest.token, guest.self.id)
     assert.equal(response.status,200,await response.clone().text())
   }
-  const charge = () => db.prepare("INSERT OR REPLACE INTO elite_counters VALUES('e-43',2)").run()
+  const charge = () => db.prepare("INSERT OR REPLACE INTO elite_counters(enemy,phase) VALUES('e-43',2)").run()
   const soften = () => db.prepare("UPDATE enemies SET hp=1,until=0 WHERE id='e-43'").run()
   const pin = { action:'pin_bell', rev:0 }
   assert.equal((await invoke('act',pin,captain.token,captain.self.id)).status,409)
@@ -2065,7 +2065,7 @@ test('a displaced Bell hit cannot return with delegated credit and a new persona
   await act(leader,'assign',{member:'Ironwright',controller:guest.self.id})
   sql('UPDATE players SET x=55,z=56')
   await act(leader,'engage',{target:'e-43'})
-  sql("INSERT OR REPLACE INTO elite_counters VALUES('e-43',2)")
+  sql("INSERT OR REPLACE INTO elite_counters(enemy,phase) VALUES('e-43',2)")
   await act(leader,'guard')
   await act(leader,'strike',{target:'e-43'})
   for (let i=0;i<31;i++) sql("INSERT INTO hits VALUES('e-43',?,?)",'retained-'+i,Date.now()+1)
@@ -2085,7 +2085,7 @@ test('a displaced Bell hit cannot return with delegated credit and a new persona
   await act(leader,'engage',{target:'e-43'})
   const normal = await act(leader,'guard')
   assert.equal(normal.tactics.huntHall.guarded,false)
-  sql("INSERT OR REPLACE INTO elite_counters VALUES('e-43',2)")
+  sql("INSERT OR REPLACE INTO elite_counters(enemy,phase) VALUES('e-43',2)")
   await act(leader,'guard')
   sql("UPDATE enemies SET hp=1,until=0 WHERE id='e-43'")
   const finish = await act(leader,'strike',{target:'e-43'})
@@ -2178,7 +2178,7 @@ test('stored Dusk survives restart, charges once, and records only actual capped
   db.prepare('UPDATE enemies SET hp=27 WHERE id=?').run(target)
   const foe = db.prepare('SELECT x,z FROM enemies WHERE id=?').get(target)
   db.prepare('UPDATE players SET x=?,z=? WHERE id=?').run(foe.x,foe.z,captain)
-  db.prepare('INSERT OR REPLACE INTO elite_counters VALUES(?,2)').run(target)
+  db.prepare('INSERT OR REPLACE INTO elite_counters(enemy,phase) VALUES(?,2)').run(target)
   reopen()
   t.mock.timers.tick(301)
   const read = async (op, body, who) => {
@@ -2269,7 +2269,7 @@ test('Dusk handoff uses actual remaining Mark time and landed HP at the 26/27 La
     db.prepare('UPDATE players SET xp=200,level=5,hp=12,ready=0 WHERE id=?').run(id)
     db.prepare('UPDATE enemies SET hp=?,marked=0,until=0 WHERE id=?').run(startHp,target)
     db.prepare("UPDATE parties SET runekeeper='dusk',target=?,life=(SELECT life FROM enemies WHERE id=?),turn=2,setup=NULL WHERE player=?").run(target,target,id)
-    db.prepare('INSERT OR REPLACE INTO elite_counters VALUES(?,2)').run(target)
+    db.prepare('INSERT OR REPLACE INTO elite_counters(enemy,phase) VALUES(?,2)').run(target)
     const hit = await act('mark',rev++)
     assert.equal(hit.self.hp,3)
     assert.deepEqual(hit.lastPartyRune,{skill:'dusk',amount:3,foe:'Mire Lantern'})
@@ -2299,7 +2299,7 @@ test('outside hits and counters can erase an observed rune benefit before the Ma
     await play(keeper,'train',4*i,{member:'Runekeeper',skill})
     const {x,z} = db.prepare('SELECT x,z FROM enemies WHERE id=?').get(target)
     db.prepare('UPDATE players SET x=?,z=?').run(x,z)
-    if (i) db.prepare('INSERT OR REPLACE INTO elite_counters VALUES(?,2)').run(target)
+    if (i) db.prepare('INSERT OR REPLACE INTO elite_counters(enemy,phase) VALUES(?,2)').run(target)
     const state = await play(keeper,'engage',4*i+1,{target})
     const preview = state.enemies.find(e=>e.id===target).forecast
     if (i) assert.equal(preview.markCounterDamage,12)
@@ -2360,7 +2360,7 @@ test('one guest in two parties retains the latest real decision across old retri
     await command(cap,'act',{action:'train',rev:1,member:'Runekeeper',skill})
     const {x,z} = db.prepare('SELECT x,z FROM enemies WHERE id=?').get(target)
     db.prepare('UPDATE players SET x=?,z=? WHERE id=?').run(x,z,cap.self.id)
-    if (skill==='dusk') db.prepare('INSERT INTO elite_counters VALUES(?,2)').run(target)
+    if (skill==='dusk') db.prepare('INSERT INTO elite_counters(enemy,phase) VALUES(?,2)').run(target)
     await command(cap,'act',{action:'engage',rev:2,target,opener:'Runekeeper'})
     await command(cap,'companion',{action:'mark',rev:3,target},guest)
   }
@@ -2376,4 +2376,229 @@ test('one guest in two parties retains the latest real decision across old retri
   await command(a,'act',{action:'mark',rev:6,target:'e-1'})
   assert.equal((await look(a)).tactics.lastRune.skill,'dawn')
   assert.equal((await look(guest)).tactics.lastRune.skill,'dusk')
+})
+
+async function shieldRoom(t, target = 'e-40') {
+  const {db,invoke,reopen} = clockWorld(t)
+  const join = async name => (await invoke('join',{name,role:'warden',party:[]})).json()
+  const [caller,helper,other] = await Promise.all(['Caller','Helper','Third'].map(join))
+  const {x,z} = db.prepare('SELECT x,z FROM enemies WHERE id=?').get(target)
+  db.prepare('UPDATE players SET x=?,z=?').run(x,z)
+  async function play(h,body,status=200,pin=h.self.id) {
+    const r = await invoke('act',body,h.token,pin)
+    const data = await r.json()
+    assert.equal(r.status,status,data.error)
+    return data
+  }
+  const look = async h => (await invoke('look',{},h.token,h.self.id)).json()
+  const watch = async h => (await invoke('watch',{id:h.self.id,replay:true})).json()
+  const tick = (ms=301) => t.mock.timers.tick(ms)
+  for (const h of [caller,helper,other]) await play(h,{action:'engage',rev:0,target})
+  tick()
+  await play(caller,{action:'strike',rev:1,target})
+  tick()
+  const ask = {action:'mark',rev:2,target,guardCall:'ask'}
+  return {caller,helper,other,play,look,watch,tick,ask,db,target,reopen,invoke}
+}
+
+test('a Shield Call has one winner across concurrent Guards, resumes and altered retries', async t => {
+  const {caller,helper,other,play,look,watch,tick,ask,db,target,reopen,invoke} = await shieldRoom(t,'e-43')
+  db.exec("INSERT INTO bell_contract(player,status) SELECT id,'pinned' FROM players")
+  db.prepare("UPDATE parties SET setup='cover' WHERE player<>?").run(caller.self.id)
+  const preview = await look(caller)
+  assert.deepEqual(preview.tactics.shield.ask,['strike','mark'])
+  await play(caller,ask,400,null)
+  await play(caller,ask,409,helper.self.id)
+  const sent = await play(caller,ask)
+  assert.equal(sent.hunts.find(h=>h.id===target).guardCallMs,60000)
+  assert.equal(sent.tactics.shield,undefined)
+  reopen()
+  const answer = (await look(helper)).tactics.shield.answer
+  assert.equal(answer.setup,'cover')
+  const guard = {action:'guard',rev:1,guardCall:answer.key}
+  assert.equal((await watch(helper)).tactics.shield,undefined)
+  assert.ok(!JSON.stringify(await watch(caller)).includes(answer.key))
+  await play(caller,{...guard,rev:3},409)
+  await play(helper,{...guard,expedition:{startRev:1,startKills:0,battleTarget:target}},409)
+  const before = await look(caller)
+  // Transactions serialize in either order. Exactly one responder pays and consumes setup.
+  const race = await Promise.all([helper,other].map(h=>invoke('act', guard, h.token, h.self.id)))
+  assert.deepEqual(race.map(r=>r.status).sort(),[200,409])
+  const [winner,loser] = race[0].ok?[helper,other]:[other,helper]
+  const won = await look(winner), lost = await look(loser)
+  assert.equal(won.self.rev,2)
+  assert.equal(won.self.hp,winner.self.hp-answer.cost)
+  assert.equal(won.battle.setup,undefined)
+  assert.equal(won.hunts.find(h=>h.id===target).creditMs,0)
+  assert.equal(won.tactics.huntHall.guarded,true)
+  assert.equal(lost.self.rev,1)
+  assert.equal(lost.self.hp,loser.self.hp)
+  assert.equal(lost.battle.setup,'cover')
+  await play(loser,guard,409)
+  assert.deepEqual((await look(caller)).self,before.self)
+  assert.deepEqual((await look(caller)).battle,before.battle)
+  assert.equal((await look(caller)).tactics.huntHall.guarded,false)
+  reopen()
+  assert.deepEqual((await look(caller)).tactics.shield,{answered:true})
+  assert.equal((await watch(caller)).tactics.shield,undefined)
+  await play(winner,guard)
+  await play(winner,{...guard,guardCall:crypto.randomUUID()},409)
+  await play(winner,{action:'guard',rev:1},409)
+  await play(caller,ask)
+  const replay = (await watch(winner)).replay
+  assert.equal(replay.at(-1).shield,'answered')
+  assert.ok(!JSON.stringify(replay).includes(answer.key))
+  assert.equal((await watch(caller)).replay.at(-1).shield,'asked')
+  tick()
+  db.prepare('UPDATE enemies SET hp=1 WHERE id=?').run(target)
+  await play(loser,{action:'strike',rev:1,target})
+  assert.equal((await look(caller)).tactics.shield.answered,true)
+  assert.equal((await look(caller)).battle,null)
+  await play(caller,{action:'rest',rev:3})
+  assert.equal((await look(caller)).tactics.shield,undefined)
+})
+
+for (const boundary of [59999,60000]) test('Shield Call deadline at '+boundary+' ms', async t => {
+  const {caller,helper,play,look,tick,ask,target,reopen} = await shieldRoom(t)
+  await play(caller,ask)
+  const key = (await look(helper)).tactics.shield.answer.key
+  tick(boundary)
+  reopen()
+  const h = await look(helper)
+  assert.equal(h.hunts.find(e=>e.id===target).guardCallMs,boundary<60000?1:undefined)
+  await play(helper,{action:'guard',rev:1,guardCall:key},boundary<60000?200:409)
+  assert.equal((await look(helper)).self.rev,boundary<60000?2:1)
+})
+
+test('Shield eligibility uses capped damage and actual counter costs, and clears on caller departure', async t => {
+  const {caller,helper,play,look,tick,ask,db,target} = await shieldRoom(t)
+  db.prepare('UPDATE enemies SET hp=8 WHERE id=?').run(target)
+  assert.deepEqual((await look(caller)).tactics.shield.ask,['mark'])
+  await play(caller,{...ask,action:'strike'},409)
+  db.prepare('UPDATE players SET hp=1 WHERE id=?').run(caller.self.id)
+  assert.equal((await look(caller)).tactics.shield,undefined)
+  await play(caller,ask,409)
+  db.prepare('UPDATE players SET hp=80 WHERE id=?').run(caller.self.id)
+  await play(caller,ask)
+  const {key,cost} = (await look(helper)).tactics.shield.answer
+  db.prepare('UPDATE players SET hp=? WHERE id=?').run(cost,helper.self.id)
+  assert.equal((await look(helper)).tactics.shield,undefined)
+  await play(helper,{action:'guard',rev:1,guardCall:key},409)
+  db.prepare('UPDATE players SET hp=90 WHERE id=?').run(helper.self.id)
+  tick()
+  await play(caller,{action:'flee',rev:3})
+  assert.equal((await look(helper)).hunts.find(e=>e.id===target).guardCallMs,undefined)
+  await play(helper,{action:'guard',rev:1,guardCall:key},409)
+  // Ordinary Guard still resolves this charge after the caller has left.
+  assert.equal((await play(helper,{action:'guard',rev:1})).self.hp,90-cost)
+})
+
+test('linked seats cannot open or answer calls, while an unlinked slot in a linked party can', async t => {
+  const {caller,helper,play,look,ask,db,invoke,target,tick} = await shieldRoom(t)
+  const guest = await (await invoke('join',{name:'Ironwright',role:'warden'})).json()
+  for (const h of [caller,helper]) {
+    db.prepare('UPDATE parties SET companions=?,turn=2 WHERE player=?').run('["Ironwright"]', h.self.id)
+    db.prepare('INSERT INTO controllers VALUES(?,?,?,0)').run(h.self.id,'Ironwright',guest.self.id)
+  }
+  assert.equal((await look(caller)).tactics.shield,undefined)
+  await play(caller,ask,409)
+  db.prepare('UPDATE parties SET turn=3 WHERE player=?').run(caller.self.id)
+  await play(caller,ask)
+  assert.equal((await look(helper)).tactics.shield,undefined)
+  db.prepare('UPDATE parties SET turn=3 WHERE player=?').run(helper.self.id)
+  const key = (await look(helper)).tactics.shield.answer.key
+  db.prepare('UPDATE parties SET turn=2 WHERE player=?').run(helper.self.id)
+  await play(helper,{action:'guard',rev:1,guardCall:key},409)
+  const ready = await (await invoke('await',{captain:helper.self.id,startRev:1,startKills:0,waitMs:1},guest.token,guest.self.id)).json()
+  assert.equal(ready.status,'ready')
+  assert.ok(!JSON.stringify(ready).includes(key))
+  // A normal delegated Guard is still allowed; it spends the charge without acknowledgment.
+  tick()
+  const response = await invoke('companion',{captain:helper.self.id,rev:1,action:'guard'},guest.token,guest.self.id)
+  assert.equal(response.status,200)
+  assert.ok(!JSON.stringify(await response.json()).includes(key))
+  assert.equal((await look(caller)).tactics.shield,undefined)
+  assert.equal((await look(caller)).hunts.find(e=>e.id===target).guardCallMs,undefined)
+})
+
+test('a Shield answer adds no recipient to a full direct-credit ledger', async t => {
+  const {caller,helper,other,play,look,tick,ask,db,invoke,target} = await shieldRoom(t)
+  const paid = [caller.self.id,other.self.id]
+  tick(30000)
+  for(let i=0;i<30;i++) paid.push((await (await invoke('join',{name:'Hunter '+i,role:'seer'})).json()).self.id)
+  const hit = db.prepare('INSERT OR REPLACE INTO hits VALUES(?,?,?)')
+  for(const id of paid) hit.run(target,id,Date.now())
+  await play(caller,ask)
+  const key = (await look(helper)).tactics.shield.answer.key
+  await play(helper,{action:'guard',rev:1,guardCall:key})
+  tick()
+  db.prepare('UPDATE enemies SET hp=1 WHERE id=?').run(target)
+  await play(other,{action:'strike',rev:1,target})
+  const rewarded = db.prepare('SELECT id FROM players WHERE xp=140 AND kills=1').all().map(p=>p.id)
+  assert.deepEqual(rewarded.sort(),paid.sort())
+  assert.equal((await look(helper)).self.xp,0)
+})
+
+test('an unrelated finishing attack closes a Shield Call across respawn and a fresh charged cycle', async t => {
+  const {caller,helper,other,play,look,tick,ask,db,target,reopen} = await shieldRoom(t)
+  db.prepare('UPDATE enemies SET hp=10 WHERE id=?').run(target)
+  await play(caller,ask)
+  const old = (await look(helper)).tactics.shield.answer.key
+  const guard = {action:'guard',rev:1,guardCall:old}
+  const finish = await play(other,{action:'strike',rev:1,target})
+  assert.equal(finish.battle,null)
+  await play(helper,guard,409)
+  tick(20000)
+  reopen()
+  await play(helper,{action:'engage',rev:1,target})
+  await play(caller,{action:'engage',rev:3,target})
+  tick()
+  await play(caller,{action:'strike',rev:4,target})
+  tick()
+  await play(caller,{...ask,rev:5})
+  const fresh = (await look(helper)).tactics.shield.answer
+  assert.notEqual(fresh.key,old)
+  await play(helper,{...guard,rev:2},409)
+  assert.equal((await look(helper)).tactics.shield.answer.key,fresh.key)
+  assert.ok(!(await look(caller)).tactics.shield?.answered)
+  const result = await play(helper,{...guard,rev:2,guardCall:fresh.key})
+  assert.equal(result.self.hp,90-fresh.cost)
+})
+
+test('a claim with the wrong captain pin or wrong action cannot spend the open call', async t => {
+  const {caller,helper,other,play,look,ask,db,target} = await shieldRoom(t)
+  await play(caller,ask)
+  const {key} = (await look(helper)).tactics.shield.answer
+  const before = await look(helper)
+  await play(helper,{action:'guard',rev:1,guardCall:key},400,null)
+  await play(helper,{action:'guard',rev:1,guardCall:key},409,caller.self.id)
+  await play(helper,{action:'strike',rev:1,target,guardCall:key},409)
+  assert.deepEqual((await look(helper)).self,before.self)
+  db.prepare('UPDATE parties SET target=? WHERE player=?').run('e-39',other.self.id)
+  await play(other,{action:'guard',rev:1,guardCall:key},409)
+  assert.equal((await look(helper)).tactics.shield.answer.key,key)
+})
+
+test('two Shield answers racing an ordinary Strike never reserve or cancel the Strike', async t => {
+  const {caller,helper,other,play,look,watch,tick,ask,invoke,target} = await shieldRoom(t)
+  await play(caller,ask)
+  const {key,cost} = (await look(helper)).tactics.shield.answer
+  tick()
+  const guard = {action:'guard',rev:1,guardCall:key}
+  const submit = (h,body) => invoke('act',body,h.token,h.self.id)
+  const [first,strike,second] = await Promise.all([
+    submit(helper,guard), submit(caller,{action:'strike',rev:3,target}), submit(other,guard)
+  ])
+  assert.equal(strike.status,200)
+  assert.equal((await look(caller)).self.rev,4)
+  const guards = [first,second]
+  assert.ok(guards.filter(r=>r.ok).length<=1)
+  for(const [i,h] of [helper,other].entries()) {
+    const accepted = guards[i].ok
+    assert.equal(guards[i].status,accepted?200:409)
+    const state = await look(h)
+    assert.deepEqual([state.self.rev,state.self.hp],accepted?[2,90-cost]:[1,90])
+    assert.equal((await watch(h)).replay.filter(e=>e.shield==='answered').length,Number(accepted))
+  }
+  assert.ok(!(await look(caller)).tactics.shield?.answered)
 })

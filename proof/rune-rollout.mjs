@@ -133,7 +133,7 @@ try {
     const {x,z} = wounded.prepare('SELECT x,z FROM enemies WHERE id=?').get(lantern)
     wounded.prepare("UPDATE players SET x=?,z=?,hp=12,level=5,xp=200,sigil='stone' WHERE id=?").run(x,z,cap.self.id)
     wounded.prepare('UPDATE enemies SET hp=27 WHERE id=?').run(lantern)
-    wounded.prepare('INSERT OR REPLACE INTO elite_counters VALUES(?,2)').run(lantern)
+    wounded.prepare('INSERT OR REPLACE INTO elite_counters(enemy,phase) VALUES(?,2)').run(lantern)
   } finally { wounded.close() }
   await boot(2)
   await cool(cap)

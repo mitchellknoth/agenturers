@@ -312,6 +312,14 @@ $('company').onclick = () => {
           ? 'Choose companions in turn order. Remove one to free a slot. Party members fight using the captain’s HP and level.'
           : 'Visit a town to change your party. Select a town on the map to travel.',
   )
+  const shield = snapshot.tactics?.shield
+  if (!watch && !expedition && (shield?.ask || shield?.answer))
+    option(shield.answer ? 'Guard requested · Review' : 'Ask another party to Guard', openShield)
+  if (!watch && shield?.answered) {
+    const note = document.createElement('p')
+    note.textContent = 'Another party took the charge. Recheck the counter.'
+    $('copy').append(note)
+  }
   if (snapshot.lastPartyRune) {
     const last = document.createElement('p')
     last.textContent = 'Last rune used · Runekeeper · ' + runeResult(snapshot.lastPartyRune)
@@ -615,6 +623,7 @@ $('sigils').onclick = () => {
   controls()
 }
 function clearPanel() {
+  refreshShield = null
   pointDraft = null
   refreshAssignment = null
   refreshTraining = null
@@ -642,6 +651,49 @@ function range() {
   return snapshot.tactics?.reach ?? { warden: 10, seer: 14, ranger: 18 }[snapshot.self.role]
 }
 // Bind an opening decision to the observed party, its grants and this foe.
+let refreshShield
+function shieldBasis(s) {
+  const shield = s.tactics?.shield
+  if (watch || expedition || !s.battle || !(shield?.ask || shield?.answer)) return null
+  const foe = s.enemies.find(e => e.id === s.battle.target)
+  if (!foe?.forecast) return null
+  return JSON.stringify([s.self.id, s.self.rev, s.self.hp, s.battle, foe.hp, foe.forecast, shield])
+}
+function openShield() {
+  const state = snapshot, basis = shieldBasis(state)
+  if (!basis) return
+  const { ask, answer } = state.tactics.shield
+  const foe = state.enemies.find(e => e.id === state.battle.target)
+  const {rev, id} = state.self
+  dialog(answer ? 'Answer the Shield Call?' : 'Call for Guard?',
+    answer ? 'Take the charged counter from ' + foe.name + '. Guard earns no direct hit credit. Next seat · ' +
+      state.party[answer.nextSlot].name + (answer.setup ? '. Uses your pending ' + skillName(answer.setup) + ' setup.' : '.')
+      : 'Hit ' + foe.name + ' and ask another captain to take the next charged counter. Either party can still act.')
+  const status = document.createElement('p')
+  status.setAttribute('role', 'status')
+  $('copy').append(status)
+  const f = foe.forecast
+  const counter = f.attackCounterDamage ?? (state.tactics.guarding ? f.guardedDamage : f.incomingDamage)
+  const choices = (ask ?? ['guard']).map(action => {
+    const cost = action === 'mark' ? f.markCounterDamage ?? counter : counter
+    const label = answer ? 'Answer with Guard · −' + answer.cost + ' HP' :
+      skillName(action) + ' & call · ' + foe.forecast[action + 'Damage'] + ' damage · −' + cost + ' HP'
+    return option(label, () => {
+      if (!refreshShield || stale || shieldBasis(snapshot) !== basis || locked || performance.now() < ready) return
+      $('panel').close()
+      act(action, {rev, guardCall: answer?.key ?? 'ask', ...(!answer && {target: foe.id})}, id)
+    })
+  })
+  let stale = false
+  refreshShield = busy => {
+    stale ||= shieldBasis(snapshot) !== basis
+    for (const choice of choices) choice.setAttribute('aria-disabled', String(stale || busy))
+    const message = stale ? 'This exchange changed. Reopen Party to review the next choice.' :
+      busy ? 'Recovering…' : ''
+    if (message !== status.textContent) status.textContent = message
+  }
+  controls()
+}
 let pointDraft
 function pointBasis(s, foe) {
   if (watch || expedition || !s?.self.hp || s.self.level < 4 || !(s.party?.length > 1) ||
@@ -869,7 +921,7 @@ function update(s) {
   if (entering || leaving) {
     keys.clear()
     cancelTravel()
-    if ($('panel').open && !refreshExpedition) $('panel').close()
+    if ($('panel').open && !refreshExpedition && !refreshShield) $('panel').close()
   }
   if (
     (leaving || (s.battle && snapshot?.battle?.turn !== s.battle.turn)) &&
@@ -886,6 +938,7 @@ function update(s) {
   }
   const before = snapshot?.self
   const previousTown = snapshot?.town
+  const acknowledged = !watch && s.tactics?.shield?.answered && !snapshot?.tactics?.shield?.answered
   const previousHall = snapshot?.tactics?.huntHall?.status
   const priorTraining = snapshot?.tactics?.training
   const previousHunts = snapshot?.hunts
@@ -935,7 +988,9 @@ function update(s) {
     const actor = s.party[s.battle.slot]
     const turn = 'Turn ' + s.battle.turn + '  ·  '
     const actorName = display(actor)
-    const role = '  ·  ' + (actor.controlled ? 'Bot turn' : actor.role)
+    const shield = !watch && !expedition && s.tactics?.shield
+    const hint = shield?.answer ? ' · Party: Guard requested' : shield?.ask ? ' · Party: Call for Guard' : ''
+    const role = '  ·  ' + (actor.controlled ? 'Bot turn' : actor.role) + hint
     const text = turn + actorName + role
     const setup = {
       trace: 'Trace · Strike stays marked',
@@ -1102,6 +1157,7 @@ function update(s) {
     drawMap($('atlas'), true, snapshot, tracked)
     refreshHunts?.(snapshot)
   }
+  if (acknowledged) notice('Another party took the charge. Recheck the counter.')
   controls()
 }
 function controls() {
@@ -1109,6 +1165,7 @@ function controls() {
   for (const id of ['camp', 'flee', 'engage']) $(id).disabled = busy
   if ($('saveParty') && snapshot) $('saveParty').disabled = busy || !canEdit()
   if (snapshot && $('panel').open) {
+    refreshShield?.(busy)
     refreshAssignment?.(busy)
     if (pointDraft) {
       for (const button of pointDraft.buttons) button.disabled = busy || Boolean(pointDraft.checking)
