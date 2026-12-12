@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { Raycaster, Vector3 } from 'three'
 import { createActor } from '../actors.mjs'
 import { pilots } from '../pilots.mjs'
 
@@ -94,5 +95,108 @@ test('the front hem lifts with each driving knee and settles independently of th
   } finally {
     a.dispose()
     other.dispose()
+  }
+})
+
+test('the facing sits above the jacket with its print registered to the shirt', () => {
+  const actor = createActor('warden', 'Marshal')
+  try {
+    const jacket = actor.root.getObjectByName('jacket').clone()
+    jacket.updateMatrixWorld()
+    const pin = new Raycaster(new Vector3(0.1, 0.46, 1), new Vector3(0, 0, -1))
+    const [lapel, shirt] = pin.intersectObject(jacket).filter((hit) => hit.point.z > 0)
+    assert.ok(lapel && shirt)
+    assert.ok(lapel.uv.distanceTo(shirt.uv) < 0.003)
+    const ease = lapel.point.z - shirt.point.z
+    assert.ok(ease > 0.008 && ease < 0.03, 'fold follows the chest with clearance')
+  } finally {
+    actor.dispose()
+  }
+})
+
+test('the shoulder mask meets the sleeved side and the roll ends at the glove', () => {
+  for (const [i, { role, name }] of pilots.slice(0, 4).entries()) {
+    const actor = createActor(role, name)
+    try {
+      const bone = (id) => actor.root.getObjectByName(id)
+      const { position, opening } = bone('jacket').geometry.attributes
+      for (const side of [-1, 1]) {
+        const arm = bone('arm' + side)
+        const bare = i === 3 || (i === 2 && side === 1)
+        assert.equal(!!arm.getObjectByName('sleeve'), !bare, name)
+        let cut = 0
+        for (let n = 0; n < opening.count; n++) {
+          if (side * position.getX(n) > 0 && opening.getX(n) > 0.8) cut++
+        }
+        assert.equal(cut > 0, bare, name + ' shoulder')
+        const forearm = arm.getObjectByName('bracer').geometry.attributes
+        let exposed = 0
+        for (let n = 0; n < forearm.position.count; n++) {
+          if (forearm.opening.getX(n) > 0.8) {
+            assert.ok(forearm.position.getY(n) > -0.17, 'glove remains covered')
+            exposed++
+          }
+        }
+        assert.equal(exposed > 0, i < 2, name + ' rolled cuff')
+      }
+    } finally {
+      actor.dispose()
+    }
+  }
+})
+
+test('both sash tails share the skirt draw and move below the knee with the fabric', () => {
+  const actor = createActor('seer', 'Runekeeper')
+  try {
+    const skirt = actor.root.getObjectByName('panels')
+    const { position, uv } = skirt.geometry.attributes
+    const tails = [0, 0]
+    const rest = new Vector3(),
+      posed = new Vector3()
+    actor.update(0.08, true, 0.28)
+    actor.root.rotation.y = 0.82
+    actor.update(0.07, true, 0.3)
+    for (let i = 0; i < position.count; i++) {
+      if (position.getY(i) > -0.5) continue
+      rest.fromBufferAttribute(position, i)
+      skirt.getVertexPosition(i, posed)
+      if (rest.distanceTo(posed) > 0.03) tails[uv.getX(i) < 0.38 ? 0 : 1]++
+    }
+    assert.ok(tails.every((count) => count > 3))
+  } finally {
+    actor.dispose()
+  }
+})
+
+test('both short capes clear the jacket over the shoulder blades through the idle swing', () => {
+  for (const [name, yaw] of [
+    ['Marshal', 0.0924],
+    ['Ironwright', -0.1386],
+  ]) {
+    const actor = createActor('warden', name)
+    try {
+      const back = actor.root.getObjectByName('chest')
+      const mantle = back.getObjectByName('mantle')
+      // Sample the limits of the breathing pitch, both idle and in the roster.
+      for (const pitch of [-0.06, 0, 0.045, 0.1, 0.155]) {
+        for (const angle of [0, yaw]) {
+          mantle.rotation.set(pitch, angle, 0)
+          actor.root.updateMatrixWorld(true)
+          for (const x of [-0.02, 0.02]) {
+            const origin = back.localToWorld(new Vector3(x, 0.445, -0.6))
+            const ray = new Raycaster(
+              origin,
+              new Vector3(0, 0, 1).transformDirection(back.matrixWorld),
+            )
+            const firstSurface = (mesh) =>
+              ray.intersectObject(back.getObjectByName(mesh))[0].distance
+            const gap = firstSurface('jacket') - firstSurface('train')
+            assert.ok(gap > 0.001, name + ' rear clearance ' + gap)
+          }
+        }
+      }
+    } finally {
+      actor.dispose()
+    }
   }
 })

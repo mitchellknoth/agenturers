@@ -12,10 +12,14 @@ test('selection and field share each pilot mesh but keep grip visibility and joi
       const bone = (actor, id) => actor.root.getObjectByName(id)
       const fieldHead = bone(field, 'head')
       const initial = fieldHead.quaternion.clone()
-      const scale = fieldHead.scale.y
-      // The face extends 0.506 local units from chin to crown, excluding hair.
-      const height = fieldHead.getWorldPosition(new Vector3()).y + 0.345 * scale
-      const ratio = height / (0.506 * scale)
+      // Measure the sculpt in its neutral local frame. Hair and ornaments
+      // extend beyond the crown and each pilot has a different chin.
+      const face = bone(field, 'facePaint')
+      face.geometry.computeBoundingBox()
+      const bounds = face.geometry.boundingBox
+      const scale = face.getWorldScale(new Vector3()).y
+      const height = face.getWorldPosition(new Vector3()).y + bounds.max.y * scale
+      const ratio = height / ((bounds.max.y - bounds.min.y) * scale)
       assert.ok(ratio >= 6.5 && ratio < 8, name)
       for (const side of [-1, 1]) {
         const grip = 'grip' + side

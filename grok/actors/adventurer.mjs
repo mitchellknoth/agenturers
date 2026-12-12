@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { bakeFringe } from './face-paint.mjs'
 import { forge, joint } from './forge.mjs'
-import { greave, sleeve, waist } from './vestments.mjs'
+import { greave, sleeve, waist, trousers } from './vestments.mjs'
 import { livery } from './livery.mjs'
 import { portrait } from './portrait.mjs'
 
@@ -27,35 +27,37 @@ function legs(w, body, side, style) {
   const hip = joint(body, 'hip' + side, side * (slim ? 0.086 : 0.095), 0.99, 0)
   const knee = joint(hip, 'knee' + side, 0, -0.45, 0.015)
   const ankle = joint(knee, 'ankle' + side, 0, -0.438, 0)
-  const high = slim ? 0x453c50 : ink
-  section(w, hip, high, [
-    [0.066, 0.068, 0.081],
-    [0.005, 0.096, 0.106],
-    [-0.088, 0.095, 0.1],
-    [-0.21, 0.082, 0.086],
-    [-0.345, 0.057, 0.062],
-    [-0.437, 0.048, 0.052, 0.01],
-    [-0.477, 0.043, 0.038, 0.01],
-  ])
-  section(w, hip, dark, [
-    [-0.203, 0.088, 0.093],
-    [-0.239, 0.083, 0.089],
-    [-0.29, 0.073, 0.078],
-    [-0.45, 0.052, 0.052, 0.014],
-  ])
-  section(w, hip, gold, [
-    [-0.216, 0.088, 0.093],
-    [-0.221, 0.088, 0.093],
-  ])
-  section(w, knee, dark, [
-    [0.044, 0.045, 0.05],
-    [-0.01, 0.054, 0.059],
-    [-0.116, 0.063, 0.063, -0.014],
-    [-0.19, 0.061, 0.057, -0.02],
-    [-0.342, 0.039, 0.045, -0.012],
-    [-0.442, 0.039, 0.041, 0],
-  ])
-  greave(knee, side, style)
+  if (!slim) trousers(w, hip, knee, side, style)
+  else {
+    const high = 0x453c50
+    section(w, hip, high, [
+      [0.066, 0.068, 0.081],
+      [0.005, 0.096, 0.106],
+      [-0.088, 0.095, 0.1],
+      [-0.21, 0.082, 0.086],
+      [-0.299, 0.063, 0.069],
+      [-0.32, 0.045, 0.051],
+    ])
+    section(w, hip, dark, [
+      [-0.203, 0.088, 0.093],
+      [-0.239, 0.083, 0.089],
+      [-0.29, 0.073, 0.078],
+      [-0.45, 0.052, 0.052, 0.014],
+    ])
+    section(w, hip, gold, [
+      [-0.216, 0.088, 0.093],
+      [-0.221, 0.088, 0.093],
+    ])
+    section(w, knee, dark, [
+      [0.044, 0.045, 0.05],
+      [-0.01, 0.054, 0.059],
+      [-0.116, 0.063, 0.063, -0.014],
+      [-0.19, 0.061, 0.057, -0.02],
+      [-0.342, 0.039, 0.045, -0.012],
+      [-0.442, 0.039, 0.041, 0],
+    ])
+    greave(knee, side, style)
+  }
   const armored = !artist && !scout
   const smith = order === 1
   const leather = armored ? 0x302b30 : scout ? 0x393934 : 0x34303c
@@ -126,8 +128,8 @@ function legs(w, body, side, style) {
     // Low crossed laces set between the quarters, with no dangling ends.
     for (let i = 0; i < 4; i++) {
       const center = 0.45 + i * 0.069
-      binding(center, 0.012, 0.26, 0x73685f, 0.067)
-      binding(center + 0.008, 0.012, 0.26, 0x554b48, -0.066)
+      binding(center, 0.012, 0.26, 0x968d7f, 0.1)
+      binding(center + 0.008, 0.012, 0.26, 0x66574f, -0.1)
     }
   } else if (scout) {
     binding(0.52, 0.056, 0.52, 0x505044, 0.065 * side)
@@ -263,6 +265,17 @@ export function buildAdventurer(kind, design, alias, palette, equip) {
   )
   const style = { skin, slim, artist, scout, order, ink, gold, cloth, glow, accent }
   livery(w, chest, mantle, style)
+  if (!slim) {
+    // The yoke bridges the two independently posed trouser legs.
+    section(w, body, order === 1 || order === 5 ? 0x3b3743 : 0x332e38, [
+      [1.045, 0.163, 0.093],
+      [0.99, 0.182, 0.12],
+      [0.953, 0.141, 0.099],
+      [0.932, 0.085, 0.064],
+      [0.925, 0.037, 0.023],
+      [0.925, 0, 0],
+    ])
+  }
   const hands = []
   for (const side of [-1, 1]) {
     legs(w, body, side, style)
