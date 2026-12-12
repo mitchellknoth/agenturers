@@ -32,6 +32,35 @@ with sync_playwright() as pw:
         if out:
             page.screenshot(path=out/(name+'.jpg'), quality=92)
 
+    def check_encounter(page):
+        # A viewport resize must neither cover the forecast nor block a tap.
+        issues = page.evaluate("""() => {
+          const bounds = id => document.getElementById(id).getBoundingClientRect()
+          const hits = [], controls = ['status','focus','company','nav','action','flee','turn']
+          for (const id of controls) {
+            const box = bounds(id)
+            if (box.width <= 0 || box.height <= 0 || box.left < 0 ||
+                box.top < 0 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1)
+              hits.push(id + ' clipped')
+            for (const other of hitsOf(box,id)) hits.push(id + ' overlaps ' + other)
+          }
+          function hitsOf(box,id) {
+            return controls.filter(other=>{
+              if (other >= id) return false
+              const b = bounds(other)
+              return Math.min(box.bottom,b.bottom) - Math.max(box.top,b.top) > 1 &&
+                Math.min(box.right,b.right) - Math.max(box.left,b.left) > 1
+            })
+          }
+          for (const key of document.querySelectorAll('#action button,#company,#flee,#share,#exit')) {
+            const r = key.getBoundingClientRect()
+            if (!key.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2)))
+              hits.push(key.id || key.dataset.act)
+          }
+          return hits
+        }""")
+        assert not issues, issues
+
     def action(selector):
         with player.expect_response('**/world/act') as response:
             if selector.isdigit():
@@ -73,6 +102,7 @@ with sync_playwright() as pw:
     expect(find('#turn')).to_contain_text('Turn 1', timeout=15000)
     expect(find('#map')).to_be_hidden()
     capture('battle', wait=1450)
+    check_encounter(player)
     find('#company').tap()
     expect(find('#saveParty')).to_have_count(0)
     player.keyboard.press('Escape')
@@ -148,9 +178,17 @@ with sync_playwright() as pw:
     assert engagement.value.json()['battle']['target'] == 'e-39'
     expect(viewer.locator('#turn')).to_be_visible(timeout=15000)
     capture('mobile-battle',viewer)
+    check_encounter(viewer)
     expect(viewer.locator('#target')).to_contain_text('Ivory Castellan')
     viewer.set_viewport_size(dict(width=320,height=568))
     capture('compact',viewer)
+    check_encounter(viewer)
+    for w,h in [(560,320), (844,390), (1280,720)]:
+        viewer.set_viewport_size(dict(width=w,height=h))
+        capture('castellan-'+str(w),viewer)
+        check_encounter(viewer)
+        expect(viewer.locator('#turn')).to_contain_text('Turn 1')
+        expect(viewer.locator('#target')).to_contain_text('Ivory Castellan')
     assert not errors,errors
     print('Resume, spectator replay, local labels and touch with reduced motion passed')
     browser.close()
