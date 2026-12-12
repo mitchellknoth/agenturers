@@ -7,13 +7,13 @@ from playwright.sync_api import expect, sync_playwright
 
 card = Path(__file__).resolve().parents[1] / 'grok/dist/index.html'
 hero = dict(id='p-study', name='Marshal', role='warden', level=1, hp=72,
-            maxHp=90, x=0, z=0, xp=0, kills=0, rev=1)
+            maxHp=90, sigil='bloom', x=0, z=0, xp=0, kills=0, rev=1)
 forecast = dict(strikeDamage=128, markDamage=104, incomingDamage=24,
                 guardedDamage=6, restCounterDamage=24, moveName='Soul Rend', charged=True)
 foe = dict(id='e-45', name='Mire Lantern', kind='king', level=3, hp=180,
            maxHp=180, inRange=True, x=2, z=-1, forecast=forecast)
 scene = dict(self=hero, enemies=[foe], players=[], events=[], hunts=[],
-             party=[dict(name='Marshal', role='warden')], tactics=dict(restHp=12),
+             party=[dict(name='Marshal', role='warden')], tactics=dict(restHp=22),
              actions=['strike','mark','guard','rest'], battle=dict(target='e-45', turn=1, slot=0, setup='cover'))
 
 
@@ -27,6 +27,8 @@ def painted_text(cdp):
     for i, layout_index in enumerate(boxes['layoutIndex']):
         node = layout['nodeIndex'][layout_index]
         while node >= 0:
+            if strings[nodes['nodeName'][node]] == 'KBD':
+                break
             attrs = [strings[key] for key in nodes['attributes'][node]]
             if 'data-act' in attrs[::2]:
                 action = attrs[attrs.index('data-act') + 1]
@@ -44,7 +46,7 @@ def inspect(page, cdp):
     setup = page.locator('#turn .setup')
     expect(setup).to_contain_text('Cover')
     boxes = painted_text(cdp)
-    for action, amount in dict(strike='128', mark='104', guard='Block 18', rest='+12 / −24').items():
+    for action, amount in dict(strike='128', mark='104', guard='Block 18', rest='+22 / −24').items():
         button = page.locator(f'[data-act={action}]')
         expect(button).to_have_attribute('data-amount', amount)
         rect = button.bounding_box()
@@ -77,12 +79,14 @@ with sync_playwright() as pw:
     expect(page.locator('#turn .setup')).to_be_visible()
     page.evaluate('document.fonts.ready')
     cdp = page.context.new_cdp_session(page)
-    for width, height in [(568,320), (320,568), (390,844)]:
+    for width, height in [(680,320), (675,320), (676,320), (700,320), (701,320),
+                          (559,320), (560,320), (568,320), (680,549), (680,550),
+                          (320,568), (390,844)]:
         page.set_viewport_size(dict(width=width, height=height))
         for motion in ['reduce', 'no-preference']:
             page.emulate_media(reduced_motion=motion)
             inspect(page, cdp)
         if directory := os.getenv('FORECAST_PROOF'):
-            page.screenshot(path=Path(directory)/f'{width}.jpg', quality=92)
+            page.screenshot(path=Path(directory)/f'{width}x{height}.jpg', quality=92)
         print(f'{width}×{height}: four forecasts and Cover clear, both motion preferences.')
     browser.close()
