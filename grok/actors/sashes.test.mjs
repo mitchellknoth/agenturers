@@ -6,8 +6,8 @@ import { pilots } from '../pilots.mjs'
 
 test('sash tabs stay sewn at the waist and their hems move with the stride and turn', () => {
   for (const { name, role } of pilots) {
-    // These two retain the field satchel strap and the long iris wrap.
-    if (name === 'Pathfinder' || name === 'Runekeeper') continue
+    // The wardens wear thigh-mounted facings; the scout and seer have their own wraps.
+    if (['Marshal', 'Ironwright', 'Pathfinder', 'Runekeeper'].includes(name)) continue
     const actor = createActor(role, name)
     try {
       const skirt = actor.root.getObjectByName('panels')

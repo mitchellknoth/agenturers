@@ -197,10 +197,11 @@ export function fitSash(w, chest, tile, shell) {
     }
   }
 
-  if (tile === 0 || tile === 1) return workAndDressPanels(tile, band)
   // The free tab grows from the fastening. Sample a quiet piece of each
   // pilot's existing printed cloth. All layers acquire the skirt's four bends.
-  if (tile === 2 || tile === 3) return [] // Existing satchel webbing and long two-color wrap.
+  // The wardens' lower facings are fitted to the moving thigh. The scout
+  // and seer retain their existing satchel webbing and long wrap.
+  if (tile <= 3) return []
   const span = cut === 'slide' ? 0.8 : cut === 'wing' ? 1.03 : cut === 'crescent' ? 0.85 : 0.66
   const swatch = [0.92, 0.77, 0.13, 0.25, 0.79, 0.57, 0.28, 0.77, 0.21, 0.77, 0.19, 0.81, 0.8][tile]
   function tab(u, t) {
@@ -242,49 +243,4 @@ export function fitSash(w, chest, tile, shell) {
       return p
     }),
   ]
-}
-
-// A captain's bias-cut standard hangs from the closure. The smith wears
-// a short, square tool skirt with a folded pocket opening on the far hip.
-function workAndDressPanels(tile, band) {
-  const captain = tile === 0
-  function cut(u, t) {
-    const angle = captain
-      ? -0.62 + 1.16 * u + 0.29 * t - 0.20 * u * t
-      : -0.08 + 1.02 * u - 0.10 * t
-    const root = band(angle, 0.9)
-    const hem = captain
-      ? 0.215 + 0.14 * u + 0.025 * Math.sin(Math.PI * u)
-      : 0.212 + 0.034 * u - 0.035 * Math.max(0, 1 - 5 * u)
-    const flare = (captain ? 0.037 : 0.052) * Math.sin(1.65 * t)
-    const pleat = 0.008 * Math.sin(Math.PI * u) * Math.sin(Math.PI * t)
-    return [
-      root[0] + Math.sin(angle) * flare,
-      root[1] - hem * t,
-      root[2] + Math.cos(angle) * flare + pleat + (captain ? 0.021 : 0.054) * Math.sin(1.65 * t),
-      captain ? 0.81 + 0.145 * u + 0.035 * t : 0.08 + 0.39 * u,
-      0.55 + 0.34 * t,
-      1,
-    ]
-  }
-  const layers = [patch(9, 12, cut)]
-  if (captain) {
-    // A warm turned edge follows the longer corner down to the foot.
-    layers.push(patch(2, 12, (u, t) => {
-      const p = cut(0.89 + 0.055 * u, t)
-      p[2] += 0.002
-      p[3] = 0.80 + 0.035 * u
-      p[4] = 0.21
-      return p
-    }))
-  } else {
-    layers.push(patch(8, 3, (u, t) => {
-      const p = cut(0.12 + 0.8 * u, 0.32 + 0.10 * u + t * (0.10 + 0.15 * Math.sin(Math.PI * u)))
-      p[2] += 0.003 + 0.003 * t
-      p[3] = 0.72 + 0.25 * u
-      p[4] = 0.42 + 0.28 * t
-      return p
-    }))
-  }
-  return layers
 }
