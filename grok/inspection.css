@@ -476,3 +476,35 @@
     padding-inline: 6px;
   }
 }
+
+#questConnector summary {
+  cursor: pointer;
+  padding: .65rem 0;
+  color: var(--gold);
+}
+#questConnector input {
+  width: 100%;
+  min-height: 44px;
+}
+.quest-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .5rem;
+}
+@media (max-width: 600px), (max-height: 400px) {
+  #panel:has(#questConnector) {
+    padding: 14px 18px;
+    max-height: 94%;
+  }
+  #panel .quest-actions > * {
+    text-align: center;
+    font-size: 16px;
+    padding: 8px 4px;
+  }
+  #panel:has(#questConnector) h2 {
+    margin-bottom: .4rem;
+  }
+  #panel:has(#questConnector) p {
+    margin: .5rem 0;
+  }
+}

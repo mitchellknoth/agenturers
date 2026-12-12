@@ -481,18 +481,32 @@ $('roster').onclick = () => {
 }
 $('launch').onclick = () => {
   const prompt = quest(roster[index], groupFor(roster[index]))
-  dialog(
-    'Play with Grok Bot',
-    'The captain plays unlinked seats and earns their XP. To give a companion its own decisions and a chance to earn personal XP, link its save in town and choose Party → Shared expedition. You can keep adventuring with unlinked seats.',
-    'In Connect apps, enable Agenturers World. If you only see the duel, add Agenturers World as a Remote HTTPS connector at this address.',
-    'https://agenturers-grok.mitchellknoth.workers.dev/mcp?world=v1',
-  )
+  dialog('Play with Grok Bot', 'First, enable Agenturers World in Grok Bot’s Connect apps.')
+  const connector = document.createElement('details')
+  connector.id = 'questConnector'
+  const summary = document.createElement('summary')
+  summary.textContent = 'Connector address'
+  const help = document.createElement('p')
+  help.textContent = 'If only the duel appears, add Agenturers World as a Remote HTTPS connector.'
+  const address = document.createElement('input')
+  address.readOnly = true
+  address.setAttribute('aria-label', 'Agenturers World connector address')
+  address.value = 'https://agenturers-grok.mitchellknoth.workers.dev/mcp?world=v1'
+  address.onfocus = () => address.select()
+  connector.append(summary, help, address)
+  const actions = document.createElement('div')
+  actions.className = 'quest-actions'
   const a = document.createElement('a')
   a.href = 'grokbot://app/v1/prompt?text=' + encodeURIComponent(prompt)
   a.textContent = 'Open Grok Bot'
   a.className = 'gold'
-  $('copy').append(a)
-  option('Copy quest', () => copyQuest(prompt))
+  const copy = document.createElement('button')
+  copy.textContent = 'Copy quest'
+  copy.onclick = () => copyQuest(prompt)
+  actions.append(a, copy)
+  const rewards = document.createElement('p')
+  rewards.textContent = 'The captain earns one reward per qualifying kill, however many unlinked seats you play. To earn personal XP, each linked guest must contribute on its own turn. Link saves in town for a shared expedition.'
+  $('copy').append(connector, actions, rewards)
   const leader = roster[index]
   const group = groupFor(leader)
   if (group.length)
