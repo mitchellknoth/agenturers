@@ -157,7 +157,7 @@ function showCast() {
   cue.hidden = !playing
   if (!playing) return
   const counter = shown.action === 'counter'
-  const label = { guard: 'Guard', mark: 'Mark', rest: 'Rest', strike: 'Strike' }[shown.action]
+  const label = { guard: shown.signal ? skillName(shown.signal) : 'Guard', mark: 'Mark', rest: 'Rest', strike: 'Strike' }[shown.action]
   const move = counter ? 'Counter → ' : ' · ' + label
   if (cue.textContent === (counter ? move + actor.name : actor.name + move)) return
   const name = document.createElement('span')
