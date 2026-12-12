@@ -324,12 +324,12 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
         : [
             [-0.071, 0.251, -0.06],
             [-0.146, 0.294, -0.087],
-            [-0.218, 0.32, -0.097],
-            [-0.267, 0.286, -0.087],
-            [-0.333, 0.142, -0.139],
-            [-0.325, -0.094, -0.187],
-            [-0.354, -0.351, -0.152],
-            [-0.457, -0.572, -0.066],
+            [-0.223, 0.358, -0.097],
+            [-0.306, 0.36, -0.087],
+            [-0.395, 0.167, -0.142],
+            [-0.363, -0.086, -0.196],
+            [-0.394, -0.338, -0.159],
+            [-0.515, -0.526, -0.086],
           ]
     pony(brush, bun ? head : loose, knots, bun ? 0.117 : lowTail ? 0.077 : 0.094, bun, !lowTail)
   }
@@ -403,7 +403,7 @@ function pony(brush, joint, knots, width, bun, flyaways) {
     // Three unequal tips continue the flattened sweep. Their arc coordinates
     // match the body at the attachment so the strands follow it in a turn.
     for (let i = 0; i < 3; i++) {
-      const start = 0.34 + i * 0.065
+      const start = 0.19 + i * 0.087
       const arc = (t) => start + (1 - start) * t
       const flex = (t) => arc(t) - i * 0.055 * t * t
       brush.grid(
@@ -419,11 +419,11 @@ function pony(brush, joint, knots, width, bun, flyaways) {
             .getPoint(at)
             .addScaledVector(
               frame.side,
-              r * Math.cos(a) + (0.046 - 0.013 * i) * Math.sin(t * Math.PI) * (2 * u - 1),
+              r * Math.cos(a) + (0.060 - 0.013 * i) * Math.sin(t * Math.PI) * (2 * u - 1),
             )
-            .addScaledVector(frame.normal, r * 0.64 * Math.sin(a))
+            .addScaledVector(frame.normal, r * 0.64 * Math.sin(a) + (i === 2 ? 0.046 : 0.019) * Math.sin(t * Math.PI))
             .add(
-              new T.Vector3((i - 0.8) * 0.09 * Math.sin(Math.PI * t), (-0.088 + 0.077 * i) * t * t, (0.07 - 0.083 * i) * t * t),
+              new T.Vector3((i - 0.8) * 0.12 * Math.sin(Math.PI * t), (-0.088 + 0.077 * i) * t * t, (0.07 - 0.083 * i) * t * t),
             )
             .toArray()
         },

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Raycaster, Vector3 } from 'three'
+import { Group, Raycaster, Vector3 } from 'three'
+import { forge, joint } from './forge.mjs'
+import { ornaments } from './hair-accents.mjs'
 import { createActor } from '../actors.mjs'
 import { pilots } from '../pilots.mjs'
 
@@ -88,6 +90,33 @@ test('the four leads keep both irises visible from either three-quarter angle', 
     } finally {
       actor.dispose()
     }
+  }
+})
+
+test('the leads’ metal catches clear the iris sightlines through a half turn', () => {
+  const ray = new Raycaster()
+  const eye = new Vector3(), sight = new Vector3()
+  for (const { name } of pilots.slice(0, 4)) {
+    const head = new Group()
+    head.name = 'head'
+    const loose = joint(head, 'tresses', 0, 0, -0.005)
+    const metal = forge({ illustrated: true })
+    ornaments(metal, head, loose, name.toLowerCase())
+    metal.finish()
+    head.updateMatrixWorld(true)
+    for (const x of [-0.087, -0.066, 0.066, 0.087]) {
+      for (let angle = -90; angle <= 90; angle += 5) {
+        const yaw = angle * Math.PI / 180
+        ray.set(eye.set(x, 0.064, 0.158), sight.set(Math.sin(yaw), 0, Math.cos(yaw)))
+        assert.equal(ray.intersectObject(head, true).length, 0, name + ' at ' + angle)
+      }
+    }
+    head.traverse(mesh => {
+      if (mesh.isMesh) {
+        mesh.geometry.dispose()
+        mesh.material.dispose()
+      }
+    })
   }
 })
 
