@@ -12,6 +12,16 @@ The coat swatches use a common diamond motif. A mask lets the principal clasp ch
 
 The sleeves taper into the roll. Its lining, tab and button move with the forearm. The two hip pockets have different shapes, materials and closures. Check their folded sides in a turned view, the gloved fingertips at rest, and the bent elbow during a counter. The new geometry uses existing textures.
 
+## Following an exchange
+
+[Before](../proof/turn-camera/before.jpg) · [Wraith contact](../proof/turn-camera/impact.jpg) · [Castellan reply](../proof/turn-camera/reply.jpg) · [Rook wings](../proof/turn-camera/wings.jpg) · [Queued turns](../proof/turn-camera/queued.jpg)
+
+[Sandfall Interactive describes directing a skill](https://blog.playstation.com/?p=416535) by timing the camera, lens, actor and effects together. Our [camera track](../turn-track.mjs) takes timing from the same wind-up and travel intervals as each actor. A nearby answering blow carries the focus across the cut. An isolated turn settles on its own. Reduced motion keeps the opening view.
+
+The active hand and face need room above the command bar. The lens may crop the boots during a cast. The [framing calculation](../encounter.mjs) opens extra space on the right for a turning wing or shield. Damage rises from the world position of the hit as the lens moves. The party and opponent keep their positions on the observatory.
+
+The first four images use local snapshots in the packaged browser at `2c6ccaa` and `0542ef9`. The last shows four turns received together on a fresh loopback Worker at `0542ef9`. The HUD displays the latest accepted turn while the mint compass marks the actor on screen. To capture those frames, give [the turn check](../actors/verify-turns.py) an empty directory in `TURN_FRAMES` and set `WORLD_URL` to a fresh local world. Playback samples are 32 ms apart. The check still compares damage and contact order with the accepted events.
+
 ## The broken observatory
 
 [Road encounter](../proof/observatory/wraith.jpg) · [Ivory Castellan](../proof/observatory/castellan.jpg) · [Rook on phone](../proof/observatory/rook.jpg) · [Charged turn](../proof/observatory/charged.jpg) · [Fallback sky](../proof/observatory/fallback.jpg)
