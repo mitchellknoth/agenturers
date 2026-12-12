@@ -91,7 +91,15 @@ export function atBridge(party) {
       'wonder',
       'Oh! A pup. He’s licking my chin.',
       'O a mAm is lIti mai tsIn',
-      { down: [0, 3], to: 'grin', change: 2, jolt: 3, gesture: 3, hold: 0.59 },
+      {
+        down: [0, 3],
+        to: 'grin',
+        change: 2,
+        jolt: 3,
+        gesture: 3,
+        hold: 0.59,
+        response: 'delight',
+      },
     ),
   )
   const owner = fourth || second || lead

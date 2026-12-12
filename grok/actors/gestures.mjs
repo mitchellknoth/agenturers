@@ -32,7 +32,15 @@ export function gesture(bone, pilot, acting) {
   // The lowered forelock sweeps the returning sleeve between accents.
   if (pilot === 'runekeeper' && !listen) bone.arm1.rotation.z += side ? 0.24 - 0.12 * lift : 0.24
   // A downward glance otherwise takes this lock through the shoulder braid.
-  if (pilot === 'goldveil') bone.tresses.rotation.x -= 0.09
+  if (pilot === 'goldveil') {
+    bone.tresses.rotation.x -= side ? 0.09 : 0.19
+    // Lower the inside elbow below the answering hand in the two-shot.
+    if (side > 0) {
+      bone.arm1.rotation.set(-0.35, -0.35, 0.12)
+      bone.hand1.rotation.set(-0.4, -0.43, -0.08)
+      bone.wrist1.rotation.set(0.12, 0.15, -0.1)
+    }
+  }
   if (listen || !beat) return
 
   if (pilot === 'marshal') {
