@@ -129,8 +129,8 @@ function showCast() {
   const actor = playing || party[battle?.slot]
   paintCompany($('company'), party, playing ? shown.slot : battle?.slot)
   const face = $('fighter')
-  if (actor && face.dataset.pilot !== actor.name) {
-    face.dataset.pilot = actor.name
+  if (actor && face.dataset.performer !== actor.name) {
+    face.dataset.performer = actor.name
     face.replaceChildren(portrait(actor))
   }
   const cue = $('beat')

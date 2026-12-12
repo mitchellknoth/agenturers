@@ -39,7 +39,7 @@ with sync_playwright() as pw:
       const beat = document.querySelector('#beat');
       new MutationObserver(() => {
         const active = document.querySelector('#company .acting');
-        cues.push([beat.textContent, active?.title, document.querySelector('#fighter').dataset.pilot]);
+        cues.push([beat.textContent, active?.title, document.querySelector('#fighter').dataset.performer]);
       }).observe(beat, {childList:true});
       new MutationObserver(records => {
         for (const {addedNodes} of records) for (const node of addedNodes) {
@@ -88,7 +88,7 @@ with sync_playwright() as pw:
     expect(viewer.locator('#turn')).to_contain_text('Turn 5')
     next_pilot = state['party'][state['battle']['slot']]['name']
     expect(viewer.locator('#company .acting')).to_have_attribute('title', next_pilot)
-    expect(viewer.locator('#fighter')).to_have_attribute('data-pilot', next_pilot)
+    expect(viewer.locator('#fighter')).to_have_attribute('data-performer', next_pilot)
     print('Watched cues in order', [label[0] for label in cues])
     contacts = viewer.evaluate('contacts')
     assert [text for _, text in contacts] == expected, (contacts, expected)
