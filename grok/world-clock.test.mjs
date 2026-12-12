@@ -1405,3 +1405,27 @@ test('Cover observes ally phase changes, the Stone floor and effective guest Gua
   const trail = (await (await invoke('watch',{id:c.self.id,replay:true})).json()).replay
   assert.equal(trail.at(-1).applied,undefined)
 })
+
+test('replay credits both Quarry and a prepared attack only when each changed the result', async t => {
+  const { db, invoke } = clockWorld(t)
+  const { token, self } = await (await invoke('join', { name: 'Ironwright', role: 'warden', party: ['Pathfinder'] })).json()
+  let rev = 0
+  const act = async (action, extra) => {
+    t.mock.timers.tick(301)
+    const r = await invoke('act', { rev: rev++, action, ...extra }, token)
+    assert.equal(r.status, 200)
+    return r.json()
+  }
+  db.exec("UPDATE players SET xp=100,level=3; UPDATE enemies SET hp=60,maxHp=120 WHERE id='e-0'")
+  const target = { target: 'e-0' }
+  await act('train', { member: 'Pathfinder', skill: 'quarry' })
+  await act('train', { member: 'Ironwright', skill: 'challenge' })
+  await act('engage', target)
+  await act('mark', target)
+  const hit = await act('strike', target)
+  const enemy = hit.enemies.find(e => e.id === target.target)
+  assert.equal(enemy.hp, 60 - 5 - (11 + 8 + 6 + 4))
+  const { replay } = await (await invoke('watch', { id: self.id, replay: true })).json()
+  assert.equal(replay.at(-1).applied, 'challenge')
+  assert.equal(replay.at(-1).passive, 'quarry')
+})
