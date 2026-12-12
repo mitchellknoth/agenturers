@@ -2,6 +2,7 @@ import * as T from 'three'
 import { bakeFringe } from './face-paint.mjs'
 import { forge, joint } from './forge.mjs'
 import { greave, sleeve, waist, trousers } from './vestments.mjs'
+import { pilotLegwear, pilotShoe } from './legwear.mjs'
 import { livery } from './livery.mjs'
 import { curl, palmShape, setHandProp } from './hand-poses.mjs'
 import { portrait } from './portrait.mjs'
@@ -29,7 +30,9 @@ function legs(w, body, side, style) {
   const hip = joint(body, 'hip' + side, side * (slim ? 0.086 : 0.095), 0.99, 0)
   const knee = joint(hip, 'knee' + side, 0, -0.45, 0.015)
   const ankle = joint(knee, 'ankle' + side, 0, -0.438, 0)
-  if (!slim) trousers(w, hip, knee, side, style)
+  let bootLeather
+  if (order >= 0) bootLeather = pilotLegwear(w, hip, knee, side, style)
+  else if (!slim) trousers(w, hip, knee, side, style)
   else {
     const high = 0x453c50
     section(w, hip, high, [
@@ -62,7 +65,7 @@ function legs(w, body, side, style) {
   }
   const armored = !artist && !scout
   const smith = order === 1
-  const leather = armored ? 0x302b30 : scout ? 0x393934 : 0x34303c
+  const leather = bootLeather ?? (armored ? 0x302b30 : scout ? 0x393934 : 0x34303c)
   const metal = scout ? 0x837f66 : 0x797374
   // Transverse sections of a shoe last. The waist narrows behind the ball,
   // and the toe slopes toward the little-toe side of each foot.
@@ -96,7 +99,8 @@ function legs(w, body, side, style) {
     // Flat heel and tread contact; a slim welt catches light at the edge.
     const base = sole && bottom === -0.115 ? bottom : low
     const rise = sole ? T.MathUtils.smoothstep(cos, -0.28, 0.25) : Math.max(0, cos) ** 0.71
-    return [x * (sole ? 1.035 : 1), base + rise * (h - base), z]
+    return pilotShoe(order, [x * (sole ? 1.035 : 1), base + rise * (h - base), z],
+      T.MathUtils.smoothstep(z, 0.14, 0.20), sole)
   }
   w.shell(ankle, (u, v) => {
     if (v < 0.27) return 0x28272f
