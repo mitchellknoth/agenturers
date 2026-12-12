@@ -9,11 +9,17 @@ import { pilots } from '../pilots.mjs'
 // The arm position only depends on pilot and seat. Project each rig once
 // per seat, then test every legal pair of neighbors without assembling
 // thousands of redundant lineups. Include independent breathing phases.
-test('each four-person lineup leaves a break between sleeves in the front photo', (t) => {
+for (const count of [2, 3, 4]) {
+  test(`each ${count}-person lineup leaves a break between sleeves in the front photo`, (t) => {
+    checkSleeves(t, count)
+  })
+}
+
+function checkSleeves(t, count) {
   t.mock.method(Math, 'random', () => 0)
   const width = 320,
     height = 568
-  const { distance, center, zoom, offsets } = partyPortrait(4, width, height)
+  const { distance, center, zoom, offsets } = partyPortrait(count, width, height)
   const camera = new PerspectiveCamera(fieldOfView, width / height, 0.08, 300)
   camera.position.set(0, center, distance)
   camera.zoom = zoom
@@ -41,7 +47,7 @@ test('each four-person lineup leaves a break between sleeves in the front photo'
         root.rotation.y = yaw
         for (let frame = 0; frame < 8; frame++) {
           actor.update(frame ? 1.104 : 0)
-          actor.poseForRoster(seat, 4)
+          actor.poseForRoster(seat, count)
           root.updateMatrixWorld(true)
           for (const mesh of parts) {
             m.multiplyMatrices(clip, mesh.matrixWorld)
@@ -75,4 +81,4 @@ test('each four-person lineup leaves a break between sleeves in the front photo'
         assert.ok(gap >= 1 && Number.isFinite(gap), a.name + ' / ' + b.name + ' sleeve gap ' + gap)
       }
   }
-})
+}

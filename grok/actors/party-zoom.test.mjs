@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Box3 } from 'three'
 import { createActor } from '../actors.mjs'
-import { closePartyPortrait } from '../lenses.mjs'
+import { closePartyPortrait, partyPortrait } from '../lenses.mjs'
 import { pilots } from '../pilots.mjs'
 import { crosses, deformed } from './clearance-probe.mjs'
 
@@ -38,7 +38,7 @@ function assertClear(a, b, context) {
   }
 }
 
-test('Party zoom keeps sleeves, bracers and hands apart through a full turn', (t) => {
+test('Party and Party zoom keep sleeves, bracers and hands apart through a full turn', (t) => {
   t.mock.method(Math, 'random', () => 0.25)
   const rigs = pilots.map(({ name, role }) => {
     const actor = createActor(role, name)
@@ -53,13 +53,18 @@ test('Party zoom keeps sleeves, bracers and hands apart through a full turn', (t
     return { name, actor, parts }
   })
   try {
-    for (const [w, h] of [[320, 568], [568, 320]]) {
+    for (const [lens, w, h] of [
+      [partyPortrait, 320, 568],
+      [partyPortrait, 1280, 720],
+      [closePartyPortrait, 320, 568],
+      [closePartyPortrait, 568, 320],
+    ]) {
       for (const count of [4, 3, 2]) {
         for (let degrees = 0; degrees < 360; degrees += 15) {
           const turn = (degrees * Math.PI) / 180
-          const { offsets } = closePartyPortrait(count, w, h, turn)
+          const { offsets } = lens(count, w, h, turn)
           const poses = offsets.flatMap((_, i) => rigs.map((rig) => seatArms(rig, i, offsets, turn)))
-          const context = `of ${count}, ${degrees}° at ${w}×${h}`
+          const context = `${lens.name} of ${count}, ${degrees}° at ${w}×${h}`
           for (const a of poses) for (const b of poses) assertClear(a, b, context)
         }
       }
