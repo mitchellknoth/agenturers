@@ -68,7 +68,7 @@ export function encounter(self, entry) {
     summary = (revive ? 'Revive' : 'Rest') + ' · +' + (after.hp - before.hp) + ' HP'
   } else if (action === 'attune') {
     summary = 'Attune · ' + after.sigil[0].toUpperCase() + after.sigil.slice(1)
-  } else if (action === 'engage') summary = 'Engage · ' + battle.target
+  } else if (action === 'engage') summary = 'Engage · ' + battle.target + (entry.opener ? ' · ' + entry.opener + ' opens' : '')
   else if (action === 'flee') summary = 'Flee · Returned to town'
   else if (action === 'assign') summary = 'Bot assignment updated in town'
   else if (action === 'train') summary = 'Training completed in town'

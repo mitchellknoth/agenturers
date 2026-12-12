@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Matrix4, Object3D, PerspectiveCamera, Vector3 } from 'three'
 import { createActor } from './actors.mjs'
 import { elevation } from './terrain-surface.mjs'
-import { company, stagePosition, encounterCamera, turnSlots } from './encounter.mjs'
+import { company, stagePosition, encounterCamera, motionSeat, turnSlots } from './encounter.mjs'
 
 const hero = { id: 'p-a', name: 'Marshal', role: 'warden', x: 2, z: -4, hp: 56, level: 2 }
 const party = [
@@ -198,4 +198,14 @@ test("both of the Rook Sovereign's moving wings clear the party portraits", (t) 
         )
       }
     }
+})
+
+test('accepted seats survive a missed one-hit battle, a delayed counter and a changed lineup', () => {
+  const cast = company({ self: hero, party })
+  const hit = { actor: hero.id, target: 'e-0', companion: 'Glasswing' }
+  assert.equal(motionSeat(hit, cast, undefined), 2)
+  assert.equal(motionSeat({ ...hit, actor: 'e-0', target: hero.id }, cast, 1), 2)
+  assert.equal(motionSeat(hit, cast.slice(0, 2), 1), null)
+  assert.equal(motionSeat({ actor: hero.id, captainTurn: true }, cast, 2), 0)
+  assert.equal(motionSeat({ actor: 'other', target: 'e-0', companion: 'Glasswing' }, cast, undefined), undefined)
 })

@@ -24,7 +24,7 @@ export function publicParty(hero, row) {
     ...JSON.parse(row.companions).map((name) => companions.get(name)),
   ]
   const battle = row.target
-    ? { target: row.target, turn: row.turn, slot: (row.turn - 1) % party.length, ...(row.setup && { setup: row.setup }) }
+    ? { target: row.target, turn: row.turn, slot: ((row.openingSlot ?? 0) + row.turn - 1) % party.length, ...(row.setup && { setup: row.setup }) }
     : null
   // A custom leader can block the canonical companion without being that pilot.
   const training = {}
