@@ -56,7 +56,8 @@ export function weatherFloor(material, atlas, towns) {
       float radius=length(local);
       float yard=1.-smoothstep(7.4,11.7,radius+1.8*(patchy-.5));
       float apron=1.-smoothstep(10.5,16.,radius+2.6*(patchy-.5));
-      float soil=(1.-yard)*(1.-clearing(vec2(0.,-45.),22.));
+      float keep=clearing(vec2(0.,-45.),22.);
+      float soil=(1.-yard)*(1.-keep);
       float frost=clearing(vec2(-68.),42.);
       float ember=clearing(vec2(55.,56.),32.)*(1.-apron);
       float fen=clearing(vec2(-54.,1.),36.);
@@ -93,7 +94,8 @@ export function weatherFloor(material, atlas, towns) {
       vec2 stoneUV=abs(fract(q/vec2(6.6,8.4)+.5)*2.-1.);
       vec3 cobbles=texture2D(avenues,vec2(.756,.01)+stoneUV*vec2(.238,.48)).rgb;
       vec3 tint = district>1.5?vec3(.615,.482,.422):vec3(.413,.515,.591);
-      vec3 plaza=district<.5 ? diffuseColor.rgb*1.25 : cobbles*tint;
+      vec3 slate=diffuseColor.rgb*1.25;
+      vec3 plaza=district<.5 ? slate : cobbles*tint;
       // Follow the six-unit service boundary. Feather the narrow outer
       // inlay in screen space so it dissolves cleanly in a long shot.
       float aa=max(.009,fwidth(radius));
@@ -102,7 +104,10 @@ export function weatherFloor(material, atlas, towns) {
       plaza*=1.-.31*border;
       plaza=mix(plaza,vec3(.505,.303,.119)*(.69+.52*grit),band*.81*detail);
       earth=mix(earth,cobbles*tint,.49*apron);
-      diffuseColor.rgb=pavingLight*mix(plaza,earth*(.83+grit*.45)*(.74+patchy*.51),soil);
+      // The Keep straddles the boundary between two nearest towns.
+      // Its slate must remain continuous as the nearest square changes.
+      vec3 wild=mix(earth*(.83+grit*.45)*(.74+patchy*.51),slate,keep);
+      diffuseColor.rgb=pavingLight*mix(wild,plaza,yard);
     `,
         )
         .replace(

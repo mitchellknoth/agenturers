@@ -358,7 +358,7 @@ function eaves(kit, style, w, d, y, rise, culmen, lift) {
         )
       }
       const hem = (t, h) => roof(t, 0, h)
-      face(paint, style.rail, [hem(a, -0.136), hem(b, -0.136), hem(b, 0), hem(a, 0)])
+      face(paint, style.rail, [hem(a, -0.136), hem(b, -0.136), hem(b, -0.021), hem(a, -0.021)])
       face(paint, style.trim, [hem(a, -0.021), hem(b, -0.021), hem(b, 0.012), hem(a, 0.012)])
       face(oak, 0x675968, [
         hem(a, -0.136),

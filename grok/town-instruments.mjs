@@ -221,15 +221,20 @@ function needle(w) {
 
 function belfry(w, foot) {
   const { box, rod, put, flag } = w
+  // Hang the bell within reach on the level terrace. The yoke sits
+  // below the braces and leaves the lip clear from the incoming road.
+  const lip = 1.1
   for (const x of [-1.46, 1.46]) {
     foot(x, 0)
-    box(oak, x, 2.65, 0, 0.32, 5.4, 0.45)
-    for (const y of [0.54, 3.48, 4.98]) box(brass, x, y, 0, 0.36, 0.115, 0.49)
-    rod(iron, [x, 3.67, 0], [x * 0.48, 5.01, 0], 0.105)
+    box(oak, x, 1.91, 0, 0.32, 3.92, 0.45)
+    for (const y of [0.54, 2.21, 3.5]) box(brass, x, y, 0, 0.36, 0.115, 0.49)
+    rod(iron, [x, 2.41, 0], [x * 0.48, 3.53, 0], 0.105)
   }
-  box(iron, 0, 5.13, 0, 4.17, 0.35, 0.55)
-  box(brass, 0, 5.34, 0, 4.33, 0.09, 0.62)
-  rod(oak, [0, 4.51, 0], [0, 5.1, 0], 0.14)
+  box(iron, 0, 3.65, 0, 4.17, 0.35, 0.55)
+  box(brass, 0, 3.86, 0, 4.33, 0.09, 0.62)
+  for (const side of [-1, 1]) rod(iron, [side * 0.36, lip + 1.38, 0], [side * 0.51, 3.6, 0], 0.049)
+  box(oak, 0, lip + 1.36, 0, 1.08, 0.21, 0.31)
+  rod(brass, [0, lip + 1.19, 0], [0, lip + 1.53, 0], 0.13)
   const profile = [
     [0.02, 0],
     [0.69, 0],
@@ -249,26 +254,34 @@ function belfry(w, foot) {
     ),
     0xb78852,
     0,
-    3.35,
+    lip,
     0,
   )
   for (const [y, r] of [
-    [3.46, 0.845],
-    [3.67, 0.69],
-    [4.34, 0.51],
+    [lip + 0.11, 0.845],
+    [lip + 0.32, 0.69],
+    [lip + 0.99, 0.51],
   ]) {
     put(new T.TorusGeometry(r, 0.035, 4, 24), edge, 0, y, 0, Math.PI / 2)
   }
-  rod(iron, [0, 3.02, 0], [0, 3.37, 0], 0.09)
-  put(new T.SphereGeometry(0.176, 12, 8), brass, 0, 3.02, 0)
+  rod(iron, [0, lip - 0.33, 0], [0, lip + 0.02, 0], 0.09)
+  put(new T.SphereGeometry(0.176, 12, 8), brass, 0, lip - 0.33, 0)
   // Cast lozenges break the skirt where the lip flares into the mouth.
   for (let j = 0; j < 12; j++) {
     const a = (j * Math.PI) / 6
-    put(new T.OctahedronGeometry(0.087), brass, 0.64 * Math.sin(a), 3.75, 0.64 * Math.cos(a), 0, a)
+    put(
+      new T.OctahedronGeometry(0.087),
+      brass,
+      0.64 * Math.sin(a),
+      lip + 0.4,
+      0.64 * Math.cos(a),
+      0,
+      a,
+    )
   }
   for (const x of [-2.04, 1.58]) {
-    flag(russet, x, 4.95, 0.47, 2.28, 0.15)
-    flag(brass, x + 0.08, 4.87, 0.115, 1.62, 0.19)
+    flag(russet, x, 3.47, 0.47, 2.28, 0.15)
+    flag(brass, x + 0.08, 3.39, 0.115, 1.62, 0.19)
   }
 }
 

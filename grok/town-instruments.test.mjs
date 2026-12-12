@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Color, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { aimYaw, fieldOfView } from './framing.mjs'
+import { roadLens } from './lenses.mjs'
 import { towns } from './settlements.mjs'
 import { elevation } from './terrain-surface.mjs'
 import { townInstruments } from './town-instruments.mjs'
@@ -97,5 +99,42 @@ test('the training frame and the full rotating survey vane clear the existing ro
       }
     }
     assert.ok(start - end > 0.02, 'insufficient clearance at ' + home.name)
+  }
+})
+
+test('the cast bell clears the compact HUD at the end of the Cinderwatch road', () => {
+  const { fixtures } = townInstruments(new Scene(), towns, elevation)
+  const root = fixtures[2].root
+  const positions = root.children[0].geometry.attributes.position
+  const rim = []
+  // Only the bronze casting and its ornaments extend this far in
+  // front of or behind the timber posts. Include the full upper ring.
+  for (let i = 0; i < positions.count; i++) {
+    const p = new Vector3().fromBufferAttribute(positions, i)
+    if (Math.abs(p.z) > 0.42) rim.push(root.localToWorld(p))
+  }
+  assert.ok(rim.length > 100)
+  const dst = towns[2]
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+  ]) {
+    const aspect = width / height
+    const camera = new PerspectiveCamera(fieldOfView, aspect, 0.08, 300)
+    const pitch = 0.15
+    const yaw = aimYaw(towns[0], dst, aspect)
+    const { pan, lift, distance } = roadLens(width, height, 168, 1)
+    const forward = new Vector3(Math.sin(yaw), 0, Math.cos(yaw))
+    const right = new Vector3(forward.z, 0, -forward.x)
+    const center = new Vector3(dst.x, elevation(dst.x, dst.z) + 1.07, dst.z)
+    center.addScaledVector(right, pan).addScaledVector(forward, -lift * Math.sin(pitch))
+    center.y += lift * Math.cos(pitch)
+    camera.position.copy(center).addScaledVector(forward, distance * Math.cos(pitch))
+    camera.position.y += distance * Math.sin(pitch)
+    camera.lookAt(center)
+    camera.updateMatrixWorld(true)
+    const rows = rim.map((p) => height * (1 - p.clone().project(camera).y) * 0.5)
+    assert.ok(Math.min(...rows) > 150, width + 'px top of bell ' + Math.min(...rows))
+    assert.ok(Math.max(...rows) < height - 168, 'bell below the command bar')
   }
 })
