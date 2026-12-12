@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtemp, readdir, rm, mkdir, symlink, copyFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
 import { unstable_dev } from 'wrangler'
@@ -62,6 +63,7 @@ try {
     await mkdir(join(path,'grok/dist'))
     await copyFile('grok/dist/index.html',join(path,'grok/dist/index.html'))
   }
+  const {counterWarning: oldWarning} = await import(pathToFileURL(join(dir,'0','grok/forecast.mjs')))
   await boot(0)
   const cap = await tool('enter_world',{name:'Marshal',role:'warden',party:['Runekeeper']})
   const guest = await tool('enter_world',{name:'Runekeeper',role:'seer',party:[]})
@@ -89,6 +91,7 @@ try {
   assert.equal(enemy.hp,18)
   assert.equal(enemy.forecast.markDamage,enemy.hp)
   assert.ok(enemy.forecast.strikeDamage < enemy.hp)
+  assert.match(oldWarning(enemy,seen.self.hp,seen.tactics.guarding).text,/Mark finishes/)
   assert.equal(seen.tactics.training,undefined)
   await boot(1)
   await owner(train) // exact accepted retry still works below the initiation gate
@@ -133,6 +136,8 @@ try {
   const risk = s => s.enemies.find(e=>e.id===s.battle.target).forecast
   const f = risk(beforeRollback)
   assert.deepEqual([f.incomingDamage,f.markCounterDamage,f.guardedDamage],[12,9,3])
+  const lanternView = beforeRollback.enemies.find(e=>e.id===beforeRollback.battle.target)
+  assert.match(oldWarning(lanternView,12,false).text,/−12 HP · Lethal/)
   await boot(1)
   await owner(dusk)
   assert.deepEqual(risk(await guestReady()),f)
