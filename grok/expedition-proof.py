@@ -99,6 +99,16 @@ with sync_playwright() as pw:
     # occur. On return the current HP alone would appear to allow stale drafts.
     sample = api.post("/world/watch",data=dict(id=hero,replay=True))
     page.route("**/world/watch",lambda route: route.fulfill(response=sample))
+    owner = browser.new_page(viewport=dict(width=390,height=844),reduced_motion="reduce")
+    owner.on("pageerror",lambda e: errors.append(str(e)))
+    owner.goto(base)
+    owner.evaluate("token=>localStorage.setItem('frontier:Marshal',token)",leader["token"])
+    owner.locator("#join").click()
+    owner.locator("#company").click()
+    owner.get_by_role("button",name="Shared expedition").click()
+    expect(owner.locator("#dispatch button")).to_have_count(2)
+    saved = api.post("/world/look",data={},headers={"authorization":"Bearer "+leader["token"]})
+    owner.route("**/world/look",lambda route: route.fulfill(response=saved))
     for _ in range(3):
         act("move",x=0,z=-45)
     act("engage",target="e-39")
@@ -110,6 +120,11 @@ with sync_playwright() as pw:
     act("rest")
     assert state["self"]["hp"] > 0
     page.unroute("**/world/watch")
+    with owner.expect_request("**/world/watch",timeout=12000) as history:
+        owner.unroute("**/world/look")
+    assert "authorization" not in history.value.headers
+    expect(owner.locator("#expeditionProgress")).to_contain_text("Party defeated",timeout=12000)
+    expect(owner.locator("#dispatch button:enabled")).to_have_count(0)
     expect(find("#dispatch button:enabled")).to_have_count(0,timeout=12000)
     expect(find("#expeditionProgress")).to_contain_text("Party defeated")
     assert not errors,errors

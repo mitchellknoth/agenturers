@@ -754,7 +754,7 @@ function controls() {
 }
 async function request(path, body = {}) {
   const headers = { 'content-type': 'application/json' }
-  if (token) headers.authorization = 'Bearer ' + token
+  if (token && path !== 'watch') headers.authorization = 'Bearer ' + token
   const result = await fetch('/world/' + path, {
     method: 'POST',
     headers,
@@ -831,6 +831,13 @@ async function refresh() {
   }
   const data = watch ? await request('watch', observation) : await request('look')
   if (g !== generation) return
+  // A second tab may have played several captain turns since our last look.
+  // Check only skipped revisions and keep the private owner snapshot.
+  if (!watch && expedition && snapshot && data.self.rev > snapshot.self.rev + 1) {
+    const history = await request('watch', { id: data.self.id, replay: true })
+    if (g !== generation) return
+    data.replay = history.replay.filter((e) => e.after.rev <= data.self.rev)
+  }
   if (watch ? acceptWatch(data, id) : !snapshot || data.self.rev >= snapshot.self.rev) update(data)
 }
 function poll() {
