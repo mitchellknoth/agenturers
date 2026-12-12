@@ -3,71 +3,106 @@ import { technique, timing } from './actors/combat.mjs'
 // Reconstruct just the recorded hero and their opponent. The live room may
 // already contain a different life of the same enemy or a new set of allies.
 export function encounter(self, entry) {
-  const { action, before, after, foe, damage, counter } = entry
-  const { id, name, role, maxHp } = self
+  const { action, before, after, response, member, battle } = entry
+  const { name, role } = member ?? self
+  // The stage caches models by id. A companion needs its own replay-local
+  // actor while sharing the recorded party's health, XP and position.
+  const id = member && name !== self.name ? self.id + '/' + name : self.id
+  const foe = entry.foe ?? response?.foe
+  const damage = entry.damage ?? 0
+  const counter = entry.counter ?? response?.damage ?? 0
   const revive = action === 'rest' && !before.hp
+  const cut = revive || action === 'flee'
   const snapshot = (state, opponent) => ({
-    self: { id, name, role, maxHp, ...state },
+    self: { id, name, role, maxHp: self.maxHp, ...state },
     tactics: { guarding: state.guarding },
     players: [],
     enemies: opponent ? [opponent] : [],
     hunts: [],
   })
-  const events = [{ actor: id, target: foe?.id ?? id, action, amount: damage ?? 0 }]
+  const events = []
+  if (entry.foe || ['move', 'guard', 'rest', 'attune'].includes(action)) {
+    events.push({ actor: id, target: entry.foe?.id ?? id, action, amount: entry.heal ?? damage })
+  }
   if (counter) events.push({ actor: foe.id, target: id, action: 'strike', amount: counter })
   const opponent = foe && { ...foe, hp: foe.hp - damage }
   const travel = Math.hypot(after.x - before.x, after.z - before.z)
   const xp = after.xp - before.xp
-  let summary, outgoing
+  let summary, outgoing, opening
   let duration = 1.6
   let impact = 0
+  let start = cut ? after : before
   if (foe) {
-    const profile = timing(technique(role, action))
+    const profile = response
+      ? timing(technique(foe.kind, 'strike'))
+      : timing(technique(role, action))
     impact = profile.windup + profile.travel
-    duration = impact + (counter ? 1.65 : 1.45)
-    summary = (action === 'strike' ? 'Strike' : 'Mark') + ' · ' + damage + ' damage'
-    outgoing = summary
+    duration = impact + (entry.counter ? 1.65 : 1.45)
+    const prefix = member ? 'Turn ' + entry.turn + ' · ' + name + ' · ' : ''
+    if (response) {
+      opening = prefix + (action === 'guard' ? 'Guard raised' : 'Rest · +' + entry.heal + ' HP')
+      // The defensive action resolves before the enemy's contact callback.
+      start = {
+        ...before,
+        hp: before.hp + (entry.heal ?? 0),
+        guarding: action === 'guard' || before.guarding,
+      }
+      outgoing = opening
+    } else {
+      opening = prefix + (action === 'strike' ? 'Strike' : 'Mark')
+      outgoing = opening + ' · ' + damage + ' damage'
+    }
+    summary = outgoing
     if (counter) summary += ' · −' + counter + ' HP'
     if (!after.hp) summary += ' · Fallen'
     if (xp) summary += ' · +' + xp + ' XP'
     if (after.level > before.level) summary += ' · Level ' + after.level
   } else if (action === 'move') {
     summary = 'Travel · ' + Math.round(travel) + ' m'
+    if (battle) summary += ' · Encounter ' + battle.target
     duration = Math.max(0.8, travel / (travel >= 4 ? 16 : 3.25) + 0.22)
   } else if (action === 'rest') {
     summary = (revive ? 'Revive' : 'Rest') + ' · +' + (after.hp - before.hp) + ' HP'
   } else if (action === 'attune') {
     summary = 'Attune · ' + after.sigil[0].toUpperCase() + after.sigil.slice(1)
-  } else summary = 'Guard raised'
+  } else if (action === 'engage') summary = 'Engage · ' + battle.target
+  else if (action === 'flee') summary = 'Flee · Returned to town'
+  else if (action === 'party') summary = 'Party updated in town'
+  else summary = 'Guard raised'
   return {
-    // Revival is a cut to spawn, never a run across the entire map.
-    start: snapshot(revive ? after : before, foe),
+    start: snapshot(start, foe),
     end: snapshot(after, opponent),
     look: foe || (action === 'move' && travel > 0.1 ? after : null),
     events,
     summary,
+    opening,
     outgoing,
     duration,
     impact,
-    revive,
+    // The theater uses this flag to cut directly to a destination.
+    revive: cut,
   }
 }
 
-// A guard or rest doesn't sample the enemy again. Hold its last known pose
-// until the next contact, and clear it on defeat, departure or revival.
+// Only legacy guard and rest can hold an old opponent pose. Every party turn
+// samples its own enemy, and an ally may finish that enemy between turns.
 export function sequence(self, entries) {
   let facing
   return entries.map((entry) => {
     const shot = encounter(self, entry)
-    if (shot.revive || entry.action === 'move') facing = null
-    if (entry.foe) {
+    if (entry.foe && !entry.member && shot.end.self.hp) {
       const opponent = shot.end.enemies[0]
       facing = opponent.hp ? opponent : null
-    } else if (facing) {
+    } else if (
+      !entry.response &&
+      !shot.revive &&
+      facing &&
+      ['guard', 'rest'].includes(entry.action)
+    ) {
       shot.start.enemies.push(facing)
       shot.end.enemies.push(facing)
       shot.look = facing
-    }
+    } else facing = null
     return shot
   })
 }
