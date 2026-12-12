@@ -92,7 +92,20 @@ function option(text, fn) {
   $('copy').append(b)
   return b
 }
-$('close').onclick = () => $('panel').close()
+// Only explicit dismissal restores a missing HUD launcher. Commits and view
+// changes close the panel independently and keep their own focus behavior.
+function dismissPanel() {
+  $('panel').close()
+  if (shieldLauncher && !shieldLauncher.button.getClientRects().length &&
+      shieldLauncher.generation === generation && !watch && snapshot?.self.id === shieldLauncher.hero &&
+      $('company').getClientRects().length) $('company').focus()
+}
+$('close').onclick = dismissPanel
+$('panel').addEventListener('cancel', event => {
+  if (!shieldLauncher) return
+  event.preventDefault()
+  dismissPanel()
+})
 $('help').onclick = () =>
   dialog(
     'The Ashen Marches',
@@ -623,6 +636,7 @@ $('sigils').onclick = () => {
   controls()
 }
 function clearPanel() {
+  shieldLauncher = null
   refreshShield = null
   pointDraft = null
   refreshAssignment = null
@@ -651,7 +665,7 @@ function range() {
   return snapshot.tactics?.reach ?? { warden: 10, seer: 14, ranger: 18 }[snapshot.self.role]
 }
 // Bind an opening decision to the observed party, its grants and this foe.
-let refreshShield
+let refreshShield, shieldLauncher
 function shieldBasis(s) {
   const shield = s.tactics?.shield
   if (watch || expedition || !s.battle || !(shield?.ask || shield?.answer)) return null
@@ -659,7 +673,7 @@ function shieldBasis(s) {
   if (!foe?.forecast) return null
   return JSON.stringify([s.self.id, s.self.rev, s.self.hp, s.battle, foe.hp, foe.forecast, shield])
 }
-function openShield() {
+function openShield(event) {
   const state = snapshot, basis = shieldBasis(state)
   if (!basis) return
   const { ask, answer } = state.tactics.shield
@@ -669,6 +683,8 @@ function openShield() {
     answer ? 'Take the charged counter from ' + foe.name + '. Guard earns no direct hit credit. Next seat · ' +
       state.party[answer.nextSlot].name + (answer.setup ? '. Uses your pending ' + skillName(answer.setup) + ' setup.' : '.')
       : 'Hit ' + foe.name + ' and ask another captain to take the next charged counter. Either party can still act.')
+  if (event?.currentTarget?.classList.contains('shield-hint'))
+    shieldLauncher = { button: event.currentTarget, generation, hero: id }
   const status = document.createElement('p')
   status.setAttribute('role', 'status')
   $('copy').append(status)

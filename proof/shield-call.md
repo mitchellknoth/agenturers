@@ -23,6 +23,6 @@ The Vanguard regression exercises three intervening strikes at caller revision 7
 
 The keyboard rehearsal checks the acting pilot fits on the turn line and the Shield Call hint fits beneath it. [320 px caller HUD](../grok/proof/shield-call/hud-320.jpg) · [390 px responder HUD](../grok/proof/shield-call/answer-hud-390.jpg)
 
-In a live captain battle, **Review Shield Call** or **Review Guard request** opens the same priced dialog as Party. Clicking, tapping, or pressing Space or Enter opens review with focus on Close. Only a separate confirmation can send the quoted command. Spectator and replay views omit the shortcut.
+In a live captain battle, **Review Shield Call** or **Review Guard request** opens the same priced dialog as Party. Clicking, tapping, or pressing Space or Enter opens review with focus on Close. Only a separate confirmation can send the quoted command. Dismissing review returns focus to the HUD launcher while it exists. If it has disappeared during the exchange, focus returns to Party for the same captain. Spectator and replay views omit the shortcut.
 
 The local browser proof opens and dismisses the caller review, confirms the original quote through Party, and taps the responder shortcut at 320×568, 390×844 and 568×320. It checks the actions and Flee are reachable and that a competing answer invalidates the open review.

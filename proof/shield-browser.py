@@ -144,6 +144,11 @@ with sync_playwright() as pw:
         expect(button).to_be_focused()
         expect(page.locator('#copy')).to_contain_text('exchange changed')
         page.keyboard.press('Enter')
+        page.keyboard.press('Escape')
+        expect(page.locator('#panel')).not_to_be_visible()
+        expect(page.locator('#company')).to_be_focused(timeout=1500)
+        page.keyboard.press('Enter')
+        expect(page.locator('#panel')).to_be_visible()
     assert not writes, 'Expired choice attempted to spend a turn'
     browser.close()
     print('320×568, 390×844 and 568×320: focused Guard stayed in view and disabled after competing answer; zero stale writes.')
