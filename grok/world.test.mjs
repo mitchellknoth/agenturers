@@ -226,7 +226,7 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   assert.equal(partner.tactics.guarding, true)
   partner = await act(ally.token, partner, 'mark', target)
   assert.equal(partner.tactics.guarding, false)
-  assert.ok(partner.enemies.find((e) => e.id === hunt.id).markedMs > 0)
+  assert.equal(partner.enemies.find((e) => e.id === hunt.id).markedMs, 8000)
   const scout = await (await post('join', { name: 'Scout', role: 'seer' })).json()
   const away = await act(scout.token, scout, 'move', { x: 0, z: 12, brief: true })
   assert.ok(!away.enemies.some((e) => e.id === hunt.id))
@@ -240,13 +240,20 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   assert.ok(partner.hunts[0].creditMs > 0)
   const rested = await act(ally.token, partner, 'rest')
   assert.equal(rested.self.hp, rested.self.maxHp)
+  // The action and its snapshot share a server timestamp. Only a living target
+  // can prove expiry between requests, since a kill also clears Mark.
+  function forecastAt(before, after) {
+    const expired = before.markedMs > 0 && after.markedMs === 0 && after.respawnMs === 0
+    if (!expired) return before.forecast
+    const { unmarkedStrikeDamage, unmarkedMarkDamage, ...rest } = before.forecast
+    return { ...rest, strikeDamage: unmarkedStrikeDamage, markDamage: unmarkedMarkDamage }
+  }
   // Decide from the same public forecast a Grok client receives.
   hero = await look(token)
+  const sdkFoe = hero.enemies.find((e) => e.id === hunt.id)
   const browserLook = await (await post('look', {}, token)).json()
-  assert.deepEqual(
-    browserLook.enemies.find((e) => e.id === hunt.id).forecast,
-    hero.enemies.find((e) => e.id === hunt.id).forecast
-  )
+  const browserFoe = browserLook.enemies.find((e) => e.id === hunt.id)
+  assert.deepEqual(browserFoe.forecast, forecastAt(sdkFoe, browserFoe))
   let lastRev
   let guardedHeavy = false
   for (let n = 0; n < 16 && !hero.hunts[0].earned; n++) {
@@ -262,7 +269,7 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
     lastRev = hero.self.rev
     hero = await act(token, hero, 'strike', target)
     const remaining = hero.enemies.find((e) => e.id === hunt.id)
-    assert.equal(remaining.hp, foe.hp - f.strikeDamage)
+    assert.equal(remaining.hp, foe.hp - forecastAt(foe, remaining).strikeDamage)
     assert.equal(
       before - hero.self.hp,
       remaining.hp ? (guard ? f.guardedDamage : f.incomingDamage) : 0
