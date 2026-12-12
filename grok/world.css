@@ -669,6 +669,15 @@ kbd {
   color: #fff2df;
   background: #602322;
 }
+#ledger:has(span) {
+  border-color: #78d1d8;
+  line-height: 1.1;
+  padding-block: 4px;
+}
+#ledger span {
+  color: #90eef6;
+  font-size: 14px;
+}
 #panel:has(#charts) {
   width: min(96vw, 970px);
   max-height: 94dvh;
@@ -705,18 +714,20 @@ kbd {
 }
 #hunts .hunt {
   display: grid;
-  flex: 1;
   grid-template-columns: 1fr auto;
   justify-items: start;
   align-items: center;
   text-align: left;
-  gap: 1px 5px;
+  gap: 0 5px;
+  align-content: center;
   margin: 0;
   border: 0;
   border-top: 1px solid #b8915b52;
-  padding: 5px 10px;
+  padding: 4px 10px;
   font-size: 17px;
-  min-height: 47px;
+  line-height: 1.05;
+  min-height: 59px;
+  flex: 1 0 59px;
 }
 #hunts button.hunt {
   background: transparent;
@@ -724,18 +735,44 @@ kbd {
 #hunts button.hunt:hover {
   background: #95713b38;
 }
-.hunt span {
+.hunt > span {
   grid-row: 2;
   color: #bdd0d9;
   font-size: 14px;
 }
 .hunt em {
-  grid-area: 1/2/3/3;
+  grid-area: 1/2;
+  justify-self: end;
   color: var(--gold);
-  font: 14px Cinzel;
+  font: 14px/1.05 Cinzel;
 }
 .hunt.earned em {
   color: #9eebd7;
+}
+.hunt .vitality {
+  grid-column: 2;
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+}
+#hunts .hunt.rally {
+  background:
+    linear-gradient(#76dee6 0 0) bottom left / var(--remaining) 2px no-repeat,
+    linear-gradient(90deg, #194450b5, #14333d44);
+  border-color: #43747c;
+}
+#hunts button.hunt.rally:hover {
+  background-color: #21505e;
+}
+.hunt .report {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  color: #90eef6;
+  font-size: 15px;
+}
+.hunt .report b {
+  color: #ffa886;
 }
 @media (max-width: 900px) {
   #itinerary {
@@ -743,7 +780,7 @@ kbd {
   }
   #itinerary button {
     padding: 0 10px;
-    min-height: 38px;
+    min-height: 44px;
     font-size: 14px;
   }
 }

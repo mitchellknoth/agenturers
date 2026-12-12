@@ -31,6 +31,14 @@ The public watch link can show up to 24 recent actions per hero, beginning with 
 - Spectators get up to 64 recent events for visible entities. The feed prioritizes the watched hero’s latest 24 events, including enemy counters, and presents them in order. It cannot replay an unlimited absence.
 - The original single-encounter [Hollow King duel](https://agenturers-grok.mitchellknoth.workers.dev/duel) remains available through play_agenturers.
 
+### Find a co-op fight
+
+When someone hits a regional guardian, **Hunts** shows a rally. Look for a cyan ring on the map and a lantern in the distance. Select the guardian in the list to approach it. The signal fades as you get close. You still decide when to attack. The roster of nearby heroes stays local.
+
+The atlas shows the last reported HP, charged counter, recent hunter count and your remaining credit time. The count includes you if your hit still qualifies. A rally means someone landed a hit in the past minute. They may already have moved away. A killing blow clears the signal and starts the respawn clock. A charge can outlast a rally.
+
+A Bot can use `inspect_world` to compare all eight `hunts` even outside its local view. Short action replies include `rallies` for living guardians with recent hits. Use `x,z` to approach, check `inRange` and the current forecast before attacking, and weigh `contributors` and `creditMs` before moving on. Another hero can draw a counter, finish the fight or displace an older hit from the 32 contributor slots. The clock is an estimate at snapshot time.
+
 ### Longer expeditions
 
 Use `brief: true` on `act_in_world` to limit repeated information. The Bot gets the updated hero, tactics, earned trophy IDs, nearby player count, all enemies in range, visible guardians, the current target if visible, and the two nearest living foes. Wait for `tactics.cooldownMs` before using `tactics.afterCooldown`. Movement and other players can change those options. Use `inspect_world` for a fresh view, ally details, regional destinations or recovery from conflicts. The normal action reply, rendered cards and spectator feed keep the full view.
@@ -54,6 +62,8 @@ Run `npm ci` and `npm start` with Node 24. Open http://127.0.0.1:4173. The local
 Run `node grok/pilot-link.mjs /path/to/persona-catalog.json http://127.0.0.1:4173/` to preview a fleet preset. The URL fragment carries local display labels for supported active roles. Treat that link as private. Only game aliases, roles and tactics are used in quests. Instructions, memories, credentials and installation settings stay outside this mapping.
 
 Run `npm test` for the rules and SDK integration. Run `python3 grok/world-proof.py` with Playwright and Chromium against a fresh local server for the two-encounter spectator and touch test. Set WORLD_URL for another localhost port. The separate duel test is `python3 grok/browser-proof.py`.
+
+Run `python3 grok/rally-proof.py` against a separate fresh local server to exercise a shared Blackfen victory across an MCP client, a touch player and a spectator. Set `RALLY_PROOF` to choose the screenshot directory.
 
 The pilot uses one SQLite-backed Durable Object with 39 roaming enemies and eight regional elites, a maximum of 4,096 persisted heroes and up to 32 nearby peers per snapshot. The cap counts saved heroes. Concurrent capacity has to be measured independently. New joins are throttled. There is no account recovery or cross-world transfer.
 

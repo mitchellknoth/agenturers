@@ -18,6 +18,8 @@ const symbols = {
 const parchment = document.createElement('canvas')
 parchment.width = parchment.height = 900
 const span = 218
+const signal = '#85f1fa'
+export const rallying = (hunt) => hunt?.hp > 0 && hunt.contributors > 0
 const chart = (v) => (v / span + 0.5) * parchment.width
 
 function engrave() {
@@ -184,11 +186,27 @@ export function drawMap(el, big, state, tracked) {
   for (const [name, a, b] of landmarks) {
     const hunt = state.hunts.find((h) => h.region === name)
     const lit = hunt?.earned
+    const active = rallying(hunt)
     const u = x(a),
       v = z(b),
-      color = lit ? '#87e8cd' : hunt ? '#f1c778' : '#eee3c8'
+      color = active ? signal : lit ? '#87e8cd' : hunt ? '#f1c778' : '#eee3c8'
     g.save()
     g.translate(u, v)
+    if (active) {
+      // Leave room for both the landmark and the travel ring.
+      const r = big ? 34 : 21
+      g.strokeStyle = signal
+      g.lineWidth = big ? 4 : 3
+      g.shadowColor = '#18edff'
+      g.shadowBlur = 10
+      for (let i = 0; i < 4; i++) {
+        g.beginPath()
+        g.arc(0, 0, r, -0.52, 0.52)
+        g.stroke()
+        g.rotate(Math.PI / 2)
+      }
+      g.shadowBlur = 0
+    }
     if (hunt && tracked?.id === hunt.id) {
       g.strokeStyle = '#ffedb4'
       g.lineWidth = 3
@@ -228,27 +246,57 @@ export function drawMap(el, big, state, tracked) {
 export function huntList(root, state, watch, start) {
   const list = document.createElement('div')
   list.id = 'hunts'
-  const count = state.hunts.filter((h) => h.earned).length
   const heading = document.createElement('h3')
-  heading.textContent = 'Regional hunts · ' + count + ' / ' + state.hunts.length
   list.append(heading)
+  const rows = new Map()
   for (const hunt of state.hunts) {
     const item = document.createElement(watch ? 'div' : 'button')
     item.className = 'hunt'
     const name = document.createElement('strong')
     const region = document.createElement('span')
     const award = document.createElement('em')
+    const health = document.createElement('span')
+    health.className = 'vitality'
+    const report = document.createElement('div')
+    report.className = 'report'
+    const party = document.createElement('span')
+    const danger = document.createElement('b')
+    danger.textContent = 'Charged'
+    report.append(party, danger)
     name.textContent = hunt.name
     region.textContent = hunt.region + ' · Lv ' + hunt.level
-    award.textContent = hunt.earned ? '✓ Trophy' : '+' + hunt.bonusXp + ' XP'
-    item.classList.toggle('earned', hunt.earned)
     if (!watch) {
-      item.disabled = !state.self.hp
       item.onclick = () => start(hunt)
       item.title = 'Travel to ' + hunt.region
     }
-    item.append(name, region, award)
+    item.append(name, region, award, health, report)
     list.append(item)
+    rows.set(hunt.id, { item, award, health, report, party, danger })
   }
   root.append(list)
+
+  // Update in place. A poll must not steal focus or replace a pressed button.
+  function refresh({ self, hunts }) {
+    const count = hunts.filter((h) => h.earned).length
+    heading.textContent = 'Regional hunts · ' + count + ' / ' + hunts.length
+    for (const h of hunts) {
+      const { item, award, health, report, party, danger } = rows.get(h.id)
+      if (!watch) item.disabled = !self.hp
+      item.classList.toggle('earned', h.earned)
+      award.textContent = h.earned ? '✓ Trophy' : '+' + h.bonusXp + ' XP'
+      const active = rallying(h)
+      item.classList.toggle('rally', active)
+      health.textContent = h.respawnMs
+        ? 'Returns in ' + Math.ceil(h.respawnMs / 1000) + 's'
+        : h.maxHp ? h.hp + ' / ' + h.maxHp + ' HP' : ''
+      danger.hidden = !h.charged
+      report.hidden = !active && !h.charged
+      const group = h.contributors + (h.contributors === 1 ? ' hunter' : ' hunters')
+      const credit = h.creditMs > 0 ? ' · Credit ' + Math.ceil(h.creditMs / 1000) + 's' : ''
+      party.textContent = active ? group + credit : ''
+      item.style.setProperty('--remaining', h.maxHp ? (100 * h.hp) / h.maxHp + '%' : '0%')
+    }
+  }
+  refresh(state)
+  return refresh
 }
