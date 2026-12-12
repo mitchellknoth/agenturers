@@ -1085,3 +1085,79 @@ test('Hunt Hall uses existing pinned SDK and browser actions with private persis
   assert.ok((await call('act_in_world',{...auth,rev:again.self.rev,action:'mount_pennant'})).isError)
   assert.equal(again.self.xp,0)
 })
+
+test('Take Point upgrades a saved battle and wakes the assigned opener for a durable SDK turn', async t => {
+  const worker = await testWorld(t)
+  let client
+  async function connect() {
+    client = new Client({ name: 'take-point-test', version: '1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', worker.origin)))
+  }
+  t.after(() => client?.close())
+  await connect()
+  const call = (name, args) => client.callTool({ name, arguments: args })
+  async function play(name, args) {
+    const result = await call(name, args)
+    assert.ok(!result.isError, result.content[0]?.text)
+    return result.structuredContent
+  }
+  const captain = await play('enter_world', { name: 'Marshal', role: 'warden', party: ['Runekeeper', 'Pathfinder'] })
+  const guest = await play('enter_world', { name: 'Pathfinder', role: 'ranger' })
+  const auth = { token: captain.token, expectedHero: captain.self.id }
+  const guestAuth = { token: guest.token, expectedHero: guest.self.id }
+  const act = fields => play('act_in_world', { ...auth, ...fields })
+  const assigned = await act({ action: 'assign', member: 'Pathfinder', controller: guest.self.id, rev: 0 })
+  await waitForCooldown(assigned)
+  const target = 'e-0'
+  const plain = { action: 'engage', rev: 1, target }
+  const oldBattle = await act(plain)
+  async function restart(seed) {
+    await client.close()
+    await worker.stop()
+    if (seed) {
+      const saved = (await readdir(worker.stateDirectory, { recursive: true })).find(f => f.endsWith('.sqlite') && f.includes('WorldRoom'))
+      const db = new DatabaseSync(join(worker.stateDirectory, saved))
+      try { seed(db) } finally { db.close() }
+    }
+    await worker.restart()
+    await connect()
+  }
+  await restart(db => {
+    db.exec('ALTER TABLE parties DROP COLUMN openingSlot; ALTER TABLE events DROP COLUMN companion')
+    db.prepare("UPDATE players SET xp=150,level=4,sigil='ember' WHERE id=?").run(captain.self.id)
+  })
+  const upgraded = await act(plain)
+  assert.deepEqual(upgraded.battle, oldBattle.battle)
+  await waitForCooldown(upgraded)
+  const field = await act({ action: 'flee', rev: 2 })
+  await waitForCooldown(field)
+  const baseline = { captain: captain.self.id, startRev: 3, startKills: 0 }
+  const waiting = play('await_party_turn', { ...guestAuth, ...baseline })
+  const engage = { action: 'engage', target, opener: 'Pathfinder', rev: 3 }
+  const chosen = await act(engage)
+  assert.deepEqual(chosen.battle, { target, turn: 1, slot: 2 })
+  assert.equal(chosen.party[2].controlled, true)
+  const ready = await waiting
+  assert.equal(ready.status, 'ready')
+  assert.equal(ready.tactics.controllers, undefined)
+  await restart()
+  assert.deepEqual((await act(engage)).battle, chosen.battle)
+  for (const other of [plain, { ...engage, opener: 'Runekeeper' }]) {
+    assert.equal((await call('act_in_world', { ...auth, ...other, rev: 3 })).isError, true)
+  }
+  const played = await play('companion_turn', {
+    ...guestAuth, captain: captain.self.id, rev: 4, action: 'strike', target, expedition: ready.expedition
+  })
+  assert.deepEqual(played.battle, { target, turn: 2, slot: 0 })
+  await waitForCooldown(played)
+  const win = await act({ action: 'strike', target, rev: 5 })
+  assert.equal(win.self.xp, 175)
+  assert.equal((await play('inspect_world', guestAuth)).self.xp, 25)
+  const trail = await play('watch_world', { id: captain.self.id, replay: true })
+  const [start, hit, finish] = trail.replay.slice(-3)
+  assert.deepEqual(start.battle, chosen.battle)
+  assert.equal(start.opener, 'Pathfinder')
+  assert.equal(hit.member.name, 'Pathfinder')
+  assert.equal(finish.member.name, 'Marshal')
+  assert.deepEqual(trail.events.filter(e => e.companion).map(e => e.companion), ['Pathfinder','Pathfinder'])
+})
