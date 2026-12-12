@@ -445,7 +445,7 @@ export function landscape(scene, dial) {
     beginView: sight.beginView,
     reveal: sight.reveal,
     aimArena: arena.aim,
-    update(camera, dt, preview, player, battle, inspecting) {
+    update(camera, dt, preview, player, battle, inspecting, terraceRise) {
       scene.fog.density = battle ? 0.013 : 0.024
       const red = Math.min(1, Math.max(0, (player.x - 8) / 26))
       const frost = Math.min(1, Math.max(0, (-player.z - 12) / 45))
@@ -507,7 +507,7 @@ export function landscape(scene, dial) {
       court.root.visible = preview
       floor.visible = !preview && !battle
       dome.material.uniforms.opening.value = preview || battle ? 1 : 0
-      dome.visible = !preview || !court.frame(camera, dt, inspecting)
+      dome.visible = !preview || !court.frame(camera, dt, inspecting, terraceRise)
       embers.visible = !preview
       dome.position.copy(camera.position)
       embers.position.copy(camera.position)

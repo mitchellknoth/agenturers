@@ -132,3 +132,35 @@ export function partyPortrait(count, width, height, turn = 0) {
   const distance = 6.8
   return { center, distance, zoom: (2 * distance * tangent) / view, offsets }
 }
+
+// On tall canvases use the depth of a second tier. The leader stays in
+// the foreground. On wide canvases crop a single row below the waist.
+export function closePartyPortrait(count, width, height, turn = 0) {
+  if (count < 2) return partyPortrait(count, width, height, turn)
+  const aspect = width / height
+  const tiered = count > 2 && aspect < 1
+  const distance = 5.4
+  const rise = tiered ? 0.68 : 0
+  const wide = partyPortrait(count, width, height)
+  const offsets = tiered
+    ? [
+        { x: count === 3 ? 0 : -0.305, z: 0.14, yaw: 0.14 },
+        { x: -0.32, z: -1, yaw: 0.17, lift: rise },
+        ...(count === 3 ? [] : [{ x: 0.305, z: -0.16, yaw: -0.2 }]),
+        { x: 0.32, z: -1.16, yaw: -0.23, lift: rise },
+      ]
+    : wide.offsets
+  const breadth = tiered ? 1.15 : count === 2 ? 1.23 : count === 3 ? 2.02 : 2.89
+  const top = Math.max(0.09, 76 / height)
+  const bottom = Math.max(0.1, (width < 730 && height >= 550 ? 120 : 76) / height)
+  const vertical = (tiered ? 1.42 : 0.74) / Math.max(0.36, 1 - top - bottom)
+  // Pick the layout at rest. A turn must never switch tiers mid-gesture.
+  if (vertical >= (2 * wide.distance * tangent) / wide.zoom)
+    return partyPortrait(count, width, height, turn)
+  const view = Math.max((breadth + 0.15 * Math.abs(Math.sin(turn))) / aspect, vertical)
+  const center = Math.max(
+    (tiered ? 1.89 : 1.56) + view * (top - bottom) / 2,
+    (tiered ? 2.62 : 2.03) - view * (0.5 - top),
+  )
+  return { center, distance, zoom: (2 * distance * tangent) / view, offsets, rise }
+}

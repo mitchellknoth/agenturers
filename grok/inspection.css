@@ -508,3 +508,15 @@
     margin: .5rem 0;
   }
 }
+
+@media (max-width: 449px) {
+  #studio #lenses button {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 374px) {
+  #studio #lenses button, #studio #leaveStudio {
+    font-size: 14px;
+    padding-inline: 3px;
+  }
+}

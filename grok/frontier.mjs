@@ -448,7 +448,9 @@ let detail = '',
   following = true
 function describeModel(p, group) {
   $('model').textContent = p.name
-  $('discipline').textContent = detail === 'party' ? `Leader · Party of ${group.length + 1}` : p.role
+  $('closeParty').disabled = !group.length
+  $('discipline').textContent =
+    detail === 'party' || detail === 'party-close' ? `Leader · Party of ${group.length + 1}` : p.role
 }
 function setDetail(mode) {
   detail = mode
@@ -513,7 +515,8 @@ function select(i) {
   describeModel(p, group)
   paintCompany($('lineup'), [p, ...group])
   world?.roster(p.role, p.name, group)
-  if (detail) world.inspect(detail)
+  if (detail === 'party-close' && !group.length) setDetail('party')
+  else if (detail) world.inspect(detail)
 }
 $('prev').onclick = () => select(index - 1)
 $('next').onclick = () => select(index + 1)

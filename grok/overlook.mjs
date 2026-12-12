@@ -60,12 +60,21 @@ export function overlook(stone, rand) {
   path.rotation.x = -Math.PI / 2
   path.position.set(0, 0.099, 1.98)
   path.receiveShadow = true
-  group.add(path)
+  // The back row's feet remain visible beside a solo foreground pilot.
+  // Share the paving and the existing contact shadows on the raised tier.
+  const step = new T.Mesh(new T.BoxGeometry(3.2, 1, 1.4), path.material)
+  step.receiveShadow = true
+  group.add(path, step)
   const petals = blossomDrift(rand)
   group.add(meadow(time, rand), petals.root)
   return {
     root: group,
-    frame(camera, dt, detail) {
+    frame(camera, dt, detail, rise = 0) {
+      step.visible = rise > 0
+      if (step.visible) {
+        step.scale.y = rise
+        step.position.set(0, path.position.y + rise / 2, -1.22)
+      }
       time.value = dt ? time.value + dt : 0
       petals.root.visible = detail !== 'face'
       if (petals.root.visible) petals.animate(time.value)

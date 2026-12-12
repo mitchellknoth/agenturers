@@ -62,7 +62,7 @@ with sync_playwright() as pw:
     angle('Home')
     for w,h in [(320, 568), (390, 844), (560, 320), (640, 320), (844, 390)]:
         resize(w,h)
-        for selector in ['#leaveStudio', '[data-detail=party]', '[data-detail=face]',
+        for selector in ['#leaveStudio', '#closeParty', '[data-detail=party]', '[data-detail=face]',
                          '#previousModel', '#nextModel', '#turnLeft', '#turnRight', '#savePhoto']:
             control = find(selector)
             expect(control).to_be_in_viewport(ratio=1)
@@ -118,6 +118,12 @@ with sync_playwright() as pw:
         find('[data-detail=party]').tap()
         expect(find('#discipline')).to_have_text('Leader · Party of ' + str(count))
         capture('seats-' + str(count))
+        if count > 1:
+            find('#closeParty').tap()
+            expect(find('#closeParty')).to_have_attribute('aria-pressed', 'true')
+            capture('close-seats-' + str(count))
+        else:
+            expect(find('#closeParty')).to_be_disabled()
         find('#leaveStudio').tap()
     resize(844, 390)
     capture('landscape')
