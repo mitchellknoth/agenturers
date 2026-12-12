@@ -565,6 +565,7 @@ export function trousers(w, hip, knee, side, style) {
   const loose = tile === 1 || tile === 5
   const fabric = loose ? 0x3b3743 : 0x332e38
   const edge = loose ? 0x686170 : 0x594c52
+  const tailored = style.order === 0 || style.order === 1
   const leg = (u, v, d = 0) => {
     const a = tau * (u - 0.5)
     const fold = 0.005 * Math.cos(7 * a + 1.7 * v) + 0.004 * Math.cos(3 * a - 2.2 * v)
@@ -577,7 +578,21 @@ export function trousers(w, hip, knee, side, style) {
       crease * 0.65 -
       0.024 * smoothstep(v, 0.895, 1) +
       d
-    return [Math.sin(a) * radius, 0.05 - 0.535 * v, Math.cos(a) * (radius + 0.012) + 0.013 * v]
+    const x = Math.sin(a), z = Math.cos(a)
+    if (tailored) {
+      // A shallow bias fold runs from the outside hip into the inseam.
+      const bias = (v - 0.24 + 0.12 * x * side) / 0.049
+      const tension = Math.exp(-bias * bias) * Math.max(0, z)
+      const seat = 1 - smoothstep(v, 0.045, 0.34)
+      const quad = Math.sin(Math.PI * v) ** 2
+      const hem = smoothstep(v, 0.78, 1)
+      // Bring the upper inseams together below the fly; leave the outer
+      // thigh straighter. The oblique lower fold cups the patella.
+      return [x * (radius + 0.014 * seat + 0.005 * quad) - side * 0.018 * seat,
+        0.066 - 0.562 * v + hem * (0.017 * x * side - 0.009 * z),
+        z * (radius + 0.012 + 0.016 * seat + 0.006 * quad - 0.008 * tension) + 0.013 * v]
+    }
+    return [x * radius, 0.05 - 0.535 * v, z * (radius + 0.012) + 0.013 * v]
   }
   const color = (u, v) =>
     new T.Color(fabric)
@@ -623,11 +638,16 @@ export function trousers(w, hip, knee, side, style) {
       roll +
       gathers -
       0.016 * smoothstep(v, 0.56, 0.96)
-    const y = 0.025 - 0.426 * v
+    // Bury the rim under the moving thigh and round the fabric over the
+    // knee before it opens into the calf. The phased fold follows the hem.
+    const overlap = tailored ? 1 - smoothstep(v, 0, 0.18) : 0
+    const calf = tailored ? 0.006 * Math.sin(Math.PI * smoothstep(v, 0.16, 0.84)) : 0
+    const contour = radius - 0.036 * overlap + calf
+    const y = 0.025 - 0.426 * v + overlap * (0.024 + 0.011 * side * Math.sin(a))
     return [
-      Math.sin(a) * radius,
+      Math.sin(a) * contour,
       y,
-      Math.cos(a) * (radius + 0.009) - 0.011 * Math.sin(v * 3),
+      Math.cos(a) * (contour + 0.009) - 0.011 * Math.sin(v * 3),
       0.5 + 0.137 * Math.sin(a),
       0.08 + 0.66 * v,
       0.17,
