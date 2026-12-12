@@ -64,7 +64,7 @@ function interval(start, ux, uz, center, radius) {
   return [along - half, along + half]
 }
 
-export function firstContact(start, end, enemies) {
+export function firstContact(start, end, enemies, radius = 3.5) {
   const length = distance(start, end)
   if (!length) return null
   const ux = (end.x - start.x) / length,
@@ -73,7 +73,7 @@ export function firstContact(start, end, enemies) {
   let best = null
   for (const foe of enemies) {
     if (!foe.hp) continue
-    const span = interval(start, ux, uz, foe, 3.5)
+    const span = interval(start, ux, uz, foe, radius)
     if (!span) continue
     let entry = Math.max(0, span[0])
     for (const [inside, outside] of safe)

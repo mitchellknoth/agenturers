@@ -2785,3 +2785,58 @@ test('identical captain-led turns on a linked seat expose identical sigil facts 
     action:'strike',hp:90,damage:10,finished:true}])
   assert.equal((await (await invoke('look',{},guest.token,guest.self.id)).json()).sigilRecord,undefined)
 })
+
+test('a rival finish and a respawn change actual road contact after inspection', async t => {
+  const { db, invoke, reopen } = clockWorld(t)
+  const join = async name => (await invoke('join', {name,role:'warden',party:[]})).json()
+  const hero = await join('Walker'), rival = await join('Rival')
+  const goal = hunts.find(h => h.id === 'e-43')
+  // Isolate an eastbound 12 m segment outside town.
+  const x = goal.x-40, z = goal.z
+  db.prepare('UPDATE players SET x=?,z=?').run(x,z)
+  db.prepare('UPDATE enemies SET hp=0,until=?').run(Date.now()+90000)
+  db.prepare('UPDATE enemies SET hp=maxHp,until=0 WHERE id=?').run(goal.id)
+  function place(id,dx,dz,hp,until=0) {
+    const phase = Date.now()/15000 + Number(id.slice(2))
+    db.prepare('UPDATE enemies SET x=?,z=?,hp=?,until=? WHERE id=?').run(
+      x+dx-Math.cos(phase),z+dz-Math.sin(phase),hp,until,id)
+  }
+  place('e-0',7,0,1)
+  place('e-1',6,5.8,20)
+  const inspect = async () => (await invoke('look',{},hero.token)).json()
+  const watch = async () => (await invoke('watch',{id:hero.self.id,replay:true})).json()
+  async function act(player,args) {
+    const res = await invoke('act',args,player.token,player.self.id)
+    assert.equal(res.status,200, await res.clone().text())
+    return res.json()
+  }
+  const hint = (await inspect()).tactics.crossings[goal.id]
+  assert.equal(hint.foe,'e-0')
+  await act(rival,{action:'engage',target:'e-0',rev:0})
+  t.mock.timers.tick(301)
+  assert.equal((await act(rival,{action:'strike',target:'e-0',rev:1})).self.kills,1)
+  const command = {action:'move',...hint.direct,rev:0}
+  assert.equal((await act(hero,command)).battle,null)
+  reopen()
+  await act(hero,command)
+  let replay = (await watch()).replay
+  assert.equal(replay.length,1)
+  assert.deepEqual(replay[0].pass,{id:'e-1',distance:5.8})
+
+  t.mock.timers.tick(301)
+  place('e-2',18,0,0,Date.now()+1)
+  assert.equal((await inspect()).tactics.crossings?.[goal.id],undefined)
+  t.mock.timers.tick(1)
+  const result = await act(hero,{action:'move',x:x+24,z,rev:1})
+  assert.equal(result.battle.target,'e-2')
+  assert.equal(result.battle.turn,1)
+  assert.ok(result.self.x < x+18)
+  assert.equal((await watch()).replay.at(-1).pass,undefined)
+  t.mock.timers.tick(301)
+  await act(hero,{action:'flee',rev:2})
+  db.prepare('UPDATE players SET hp=0,x=?,z=? WHERE id=?').run(x,z,hero.self.id)
+  t.mock.timers.tick(3001)
+  await act(hero,{action:'rest',rev:3})
+  replay = (await watch()).replay
+  assert.deepEqual(replay.slice(-2).map(e => [e.action,e.pass]),[['flee',undefined],['rest',undefined]])
+})

@@ -1,3 +1,4 @@
+import { encounterName } from './regions.mjs'
 import { runeResult } from './rune-text.mjs'
 import { skillName } from './party.mjs'
 import { technique, timing } from './actors/combat.mjs'
@@ -66,7 +67,8 @@ export function encounter(self, entry) {
     if (after.level > before.level) summary += ' · Level ' + after.level
   } else if (action === 'move') {
     summary = 'Travel · ' + Math.round(travel) + ' m'
-    if (battle) summary += ' · Encounter ' + battle.target
+    if (battle) summary += ' · Encounter ' + encounterName(battle.target)
+    else if (entry.pass) summary += ' · Passed ' + encounterName(entry.pass.id) + ' at ' + entry.pass.distance.toFixed(1) + ' m'
     duration = Math.max(0.8, travel / (travel >= 4 ? 16 : 3.25) + 0.22)
   } else if (action === 'rest') {
     summary = (revive ? 'Revive' : 'Rest') + ' · +' + (after.hp - before.hp) + ' HP'

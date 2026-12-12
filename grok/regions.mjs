@@ -26,3 +26,17 @@ export const hunts = elites.map(([region, id, name, kind, level, bonusXp]) => {
   const [, x, z] = landmarks.find(([place]) => place === region)
   return { region, x, z, id, name, kind, level, bonusXp }
 })
+
+export function ordinaryKind(i) {
+  if (i < 3) return ['wraith', 'golem', 'wraith'][i]
+  return i % 9 === 0 ? 'king' : i % 2 ? 'wraith' : 'golem'
+}
+
+export function encounterName(id) {
+  const elite = hunts.find(h => h.id === id)
+  if (elite) return elite.name
+  const i = Number(id.slice(2))
+  if (!Number.isInteger(i) || i < 0 || i >= 39 || id !== 'e-' + i) return id
+  const kind = ordinaryKind(i)
+  return kind[0].toUpperCase() + kind.slice(1) + ' ' + (i + 1)
+}
