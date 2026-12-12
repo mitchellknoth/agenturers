@@ -52,11 +52,20 @@ const road = [
   [2.78, 0.35],
 ]
 const wide = [
-  [-1.2, -0.85],
-  [-3.35, 1.15],
-  [-5.1, 3.55],
-  [-6.85, -0.75],
-  [3.25, 2.4],
+  [-0.85, -1.25],
+  [-2.52, 0.15],
+  [-4.6, 1.95],
+  [0.35, 2.55],
+  [2.75, 0.7],
+]
+// Recede a towering adversary and lower the horizon. Backing the whole
+// camera away to fit the crown would shrink every member of the party.
+const throne = [
+  [-1.8, -2.4],
+  [-3.98, -0.5],
+  [-6.67, 1.2],
+  [0.4, 1.58],
+  [4.7, 5.45],
 ]
 const tall = [
   [-1.15, -2.15],
@@ -65,8 +74,8 @@ const tall = [
   [0.6, -3.3],
   [1.35, 4.7],
 ]
-export function stagePosition(center, axis, index, battle, portrait) {
-  const slots = battle ? (portrait ? tall : wide) : road
+export function stagePosition(center, axis, index, battle, portrait, king = false) {
+  const slots = battle ? (portrait ? tall : king ? throne : wide) : road
   return offset(center, axis, ...slots[index])
 }
 
@@ -77,7 +86,29 @@ const forward = new T.Vector3(),
   up = new T.Vector3(),
   delta = new T.Vector3(),
   center = new T.Vector3()
-export function partyView(camera, field, axis, pitch, width, height, bottomBar, minDistance = 6) {
+function margins(width, height, bar, hud) {
+  if (!hud) return { top: width <= 900 ? 154 : 110, bottom: Math.max(205, bar + 12), right: 0.035 }
+  const short = height < 550 && width >= 560
+  // The warning can wrap to a second line on a lethal turn. Leave enough
+  // room for one such line at rest so the frame does not pump between turns.
+  const minimum = short ? 72 : width <= 675 ? 155 : 112
+  return {
+    top: Math.max(minimum, hud.warning + 5),
+    bottom: Math.max(short ? 76 : 110, bar + (short ? 9 : 20)),
+    right: Math.min(0.16, Math.max(hud.company, width <= 675 ? 48 : 84) / width),
+  }
+}
+export function partyView(
+  camera,
+  field,
+  axis,
+  pitch,
+  width,
+  height,
+  bottomBar,
+  minDistance = 6,
+  hud,
+) {
   forward.set(
     -Math.sin(axis) * Math.cos(pitch),
     -Math.sin(pitch),
@@ -87,9 +118,12 @@ export function partyView(camera, field, axis, pitch, width, height, bottomBar, 
   up.crossVectors(right, forward)
   const origin = field[0].root.position
   const tan = Math.tan(T.MathUtils.degToRad(camera.fov / 2))
-  const top = tan * (1 - (2 * Math.min(height * 0.28, width <= 900 ? 154 : 110)) / height)
-  const bottom = tan * (-1 + (2 * Math.min(height * 0.43, Math.max(205, bottomBar + 12))) / height)
-  const side = ((tan * width) / height) * 0.93
+  const gap = margins(width, height, bottomBar, hud)
+  const top = tan * (1 - (2 * Math.min(height * (hud ? 0.34 : 0.28), gap.top)) / height)
+  const bottom = tan * (-1 + (2 * Math.min(height * 0.43, gap.bottom)) / height)
+  const half = (tan * width) / height
+  const side = half * 0.93
+  const farSide = half * (1 - 2 * gap.right)
   let high = -Infinity,
     low = Infinity,
     left = Infinity,
@@ -100,28 +134,50 @@ export function partyView(camera, field, axis, pitch, width, height, bottomBar, 
       x = delta.dot(right),
       y = delta.dot(up)
     const scale = a.root.scale.y
-    const h =
-      (a.height ?? (a.data.kind === 'king' ? 4.6 : a.data.kind === 'golem' ? 3.5 : 2.65)) * scale
+    const base = a.data.kind === 'king' ? 4.6 : a.data.kind === 'golem' ? 3.5 : 2.65
+    const h = (a.height ?? (hud && !a.data.kind ? 2.14 : base)) * scale
     const r = (a.data.kind ? 1.18 : 0.78) * scale
     high = Math.max(high, y + h * up.y - top * (depth - h * Math.sin(pitch) - r))
     low = Math.min(low, y - 0.08 - bottom * (depth - r))
-    left = Math.min(left, x - r + side * (depth - r))
-    rightmost = Math.max(rightmost, x + r - side * (depth - r))
+    // Solve left and right planes separately. Only the right edge has a
+    // column of party portraits, so the pan must move as distance changes.
+    if (hud && a.reach) {
+      // A tall, winged guardian needs horizontal room as it turns. Fit a
+      // cylinder to the two side planes without making its head any taller.
+      const reach = a.reach * scale
+      const near = depth - h * Math.sin(pitch)
+      left = Math.min(left, x + side * near - reach * Math.hypot(1, side * Math.cos(pitch)))
+      rightmost = Math.max(
+        rightmost,
+        x - farSide * near + reach * Math.hypot(1, farSide * Math.cos(pitch)),
+      )
+    } else {
+      left = Math.min(left, x - r + side * (depth - r))
+      rightmost = Math.max(rightmost, x + r - farSide * (depth - r))
+    }
   }
   const distance = Math.max(
     minDistance,
     (high - low) / (top - bottom),
-    (rightmost - left) / (2 * side),
+    (rightmost - left) / (side + farSide),
   )
   return {
     distance,
     lift: (high + low - (top + bottom) * distance) / 2,
-    pan: (left + rightmost) / 2,
+    pan: (left + rightmost + (side - farSide) * distance) / 2,
   }
 }
-export function encounterCamera(camera, field, axis, width, height, bar) {
-  const pitch = width / height < 0.9 ? 0.34 : 0.145
-  const view = partyView(camera, field, axis, pitch, width, height, bar)
+export function encounterCamera(
+  camera,
+  field,
+  axis,
+  width,
+  height,
+  bar,
+  hud = { warning: 0, company: 0 },
+) {
+  const pitch = width / height < 0.9 ? 0.39 : field.at(-1).data.kind === 'king' ? 0.028 : 0.109
+  const view = partyView(camera, field, axis, pitch, width, height, bar, 4.25, hud)
   center
     .copy(field[0].root.position)
     .addScaledVector(up, view.lift)
