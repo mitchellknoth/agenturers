@@ -1,23 +1,16 @@
 import * as T from 'three'
 import { strikePoint, wakeGeometry, traceWake } from './wake.mjs'
-import { ribbon } from './effects.mjs'
+import { brushGeometry } from './brush.mjs'
 import { timing } from './combat.mjs'
 
-const TAU = Math.PI * 2
-const up = new T.Vector3(0, 1, 0)
 const forward = new T.Vector3(0, 0, 1)
 const clamp = T.MathUtils.clamp
 
 // One bounded collection per stage. Geometry and materials are reused across fights.
 export function strikeEffects(scene) {
   const active = []
-  const sphere = new T.IcosahedronGeometry(0.21, 0)
-  const hoop = new T.TorusGeometry(0.31, 0.025, 5, 32)
-  const arc = ribbon(0.87, 0.15, Math.PI * 1.18)
-  const edge = ribbon(1.035, 0.025, Math.PI * 1.05)
   const shaft = new T.CylinderGeometry(0.027, 0.039, 0.93, 6).rotateX(Math.PI / 2)
   const barb = new T.ConeGeometry(0.1, 0.31, 4).rotateX(Math.PI / 2).translate(0, 0, 0.52)
-  const diamond = new T.TorusGeometry(0.42, 0.033, 4, 4)
   const fang = new T.ConeGeometry(0.12, 0.78, 4)
   const colors = new Map()
   function material(color) {
@@ -29,6 +22,21 @@ export function strikeEffects(scene) {
     const m = new T.Mesh(geo, material(color))
     parent.add(m)
     return m
+  }
+  const inks = new Map()
+  const strokes = new Map()
+  function brush(parent, design, color) {
+    if (!inks.has(color)) {
+      const ink = new T.MeshBasicMaterial({
+        color, vertexColors: true, transparent: true, depthWrite: false,
+        side: T.DoubleSide, toneMapped: false, forceSinglePass: true,
+      })
+      inks.set(color, ink)
+    }
+    if (!strokes.has(design)) strokes.set(design, brushGeometry(design))
+    const stroke = new T.Mesh(strokes.get(design), inks.get(color))
+    parent.add(stroke)
+    return stroke
   }
   function drop(i) {
     active[i].wake?.geometry.dispose()
@@ -46,6 +54,10 @@ export function strikeEffects(scene) {
     if (style === 'sweep' || style === 'flight' || style === 'spell') {
       wake = mesh(root, wakeGeometry(), { sweep: 0xd99344, flight: 0x3baf9b, spell: 0x9b77ba }[style])
       // Vertices are in world space and advance every sample.
+      wake.material.vertexColors = true
+      wake.material.transparent = true
+      wake.material.depthWrite = false
+      wake.material.forceSinglePass = true
       wake.frustumCulled = false
       wake.visible = false
     }
@@ -63,49 +75,25 @@ export function strikeEffects(scene) {
         feather.scale.set(0.45, 0.4, 0.35)
         feather.position.set(side * 0.047, 0, -0.4)
       }
-    } else if (style === 'sweep') {
-      mesh(flight, arc, color)
-      const lip = mesh(flight, edge, 0xfff3d5)
-      lip.position.z = 0.025
-    } else if (style === 'brand') {
-      mesh(flight, diamond, color)
-      mesh(flight, diamond, 0xffeed0).scale.setScalar(0.62)
-      mesh(flight, sphere, color).scale.set(0.47, 0.47, 0.47)
-      for (const [scale, turn] of [
-        [1.8, 0],
-        [1.35, Math.PI / 4],
-      ]) {
-        const stamp = mesh(bloom, diamond, color)
-        stamp.scale.setScalar(scale)
-        stamp.rotation.z = turn
-      }
-    } else if (style === 'spell') {
-      mesh(flight, sphere, 0xffedff)
-      for (let i = 0; i < 3; i++) {
-        const orbit = mesh(flight, hoop, color)
-        orbit.rotation.set(i * 1.02, 0, i * 0.74)
-      }
     } else {
-      for (let i = 0; i < 4; i++) {
-        const claw = mesh(flight, fang, i % 2 ? 0xffa45b : color)
-        claw.position.set((i - 1.5) * 0.14, 0, -0.07 * i)
-        claw.rotation.set(0.71, 0, (i - 1.5) * 0.18)
+      brush(flight, style, color)
+      if (style === 'brand' || style === 'spell') {
+        const nib = brush(flight, style, style === 'brand' ? 0xffe6db : 0xf1ebff)
+        nib.scale.set(.37, .52, .6)
+        nib.position.set(.02, -.06, .04)
       }
     }
-    for (let i = 0; i < 8; i++) {
-      const shard = mesh(bloom, fang, i % 3 ? color : 0xffeccd)
-      const angle = (i * TAU) / 8
-      shard.rotation.z = angle - Math.PI / 2
-      shard.position.set(Math.cos(angle) * 0.49, Math.sin(angle) * 0.49, 0)
-      shard.scale.set(0.36, 0.39, 0.36)
+    // The leading splinter opens along the projected incoming blow. Keep
+    // the empty spaces between fragments, especially over a pilot's face.
+    brush(bloom, 'contact', color)
+    if (style === 'brand') {
+      const imprint = brush(bloom, 'brand', color)
+      imprint.position.set(-.16, -.04, .03)
+      imprint.scale.set(.77, .92, 1)
     }
-    if (style === 'spell') {
-      const halo = mesh(bloom, hoop, 0xffe6ff)
-      halo.rotation.x = 0.92
-      halo.scale.setScalar(2.25)
-    }
-    const ring = mesh(bloom, hoop, color)
-    ring.scale.setScalar(1.6)
+    const glint = brush(bloom, 'contact', 0xffefd7)
+    glint.scale.set(.44, .47, .5)
+    glint.position.z = .025
     flight.visible = bloom.visible = false
     scene.add(root)
     active.push({
@@ -123,6 +111,7 @@ export function strikeEffects(scene) {
       from: new T.Vector3(),
       to: new T.Vector3(),
       dir: new T.Vector3(),
+      incoming: new T.Vector3(),
     })
   }
   function update(dt, valid, impact, camera) {
@@ -156,20 +145,24 @@ export function strikeEffects(scene) {
       if (v.style === 'flight') {
         flight.rotateX(-0.15 * Math.cos(Math.PI * p))
       } else if (v.style === 'sweep') {
-        flight.rotateX(1.08)
-        flight.rotateZ(-2.1 + 3.0 * p)
-        flight.scale.setScalar(0.48 + 0.78 * lift)
-      } else if (v.style === 'brand') {
         flight.quaternion.copy(camera.quaternion)
-        flight.rotateZ(Math.PI / 4 + Math.PI * (1 - p) ** 2)
-        flight.scale.setScalar(0.38 + 0.8 * p)
-      } else if (v.style === 'spell') {
-        flight.rotateOnAxis(up, 7 * p)
-        flight.rotateZ(5 * p)
-        flight.scale.setScalar(0.75 + 0.49 * lift)
+        flight.rotateZ(-0.76 + 0.96 * p)
+        flight.scale.setScalar(0.55 + 0.70 * lift)
+      } else if (v.style === 'brand' || v.style === 'spell') {
+        flight.quaternion.copy(camera.quaternion)
+        flight.rotateZ((v.style === 'brand' ? -0.64 : -1.05) + .9 * p)
+        flight.scale.setScalar(0.46 + .62 * lift)
       } else {
         flight.position.y -= 0.57 * lift
-        flight.scale.setScalar(0.8 + 0.9 * lift)
+        flight.quaternion.copy(camera.quaternion)
+        flight.rotateZ(-.18 + .52 * p)
+        flight.scale.setScalar(0.65 + .72 * lift)
+      }
+      // Mirror the blade in a reverse shot so its pointed tip leads the
+      // flight from either side of the encounter camera.
+      v.incoming.copy(v.dir).transformDirection(camera.matrixWorldInverse)
+      if ((v.style === 'sweep' || v.style === 'rend') && v.incoming.x < 0) {
+        flight.scale.x *= -1
       }
       if (p < 1) continue
       if (!v.hit) {
@@ -184,17 +177,14 @@ export function strikeEffects(scene) {
       bloom.visible = true
       bloom.position.copy(v.to)
       bloom.quaternion.copy(camera.quaternion)
-      bloom.scale.setScalar((0.35 + 1.2 * Math.sin(Math.PI * Math.sqrt(fade))) * (1 - fade))
-      if (v.style === 'flight') bloom.scale.x *= 0.48
-      if (v.style === 'sweep') {
-        bloom.scale.x *= 1.5
-        bloom.rotateZ(-0.45)
-      }
-      if (v.style === 'brand') bloom.rotateZ(Math.PI * 0.25 * (1 - fade))
-      if (v.style === 'rend') {
-        bloom.scale.y *= 1.5
-        bloom.rotateZ(0.27)
-      }
+      bloom.rotateZ(Math.atan2(v.incoming.y, v.incoming.x))
+      const open = Math.min(1, fade * 5)
+      const length = .42 + .84 * Math.sin(open * Math.PI / 2) + .28 * fade
+      // Damage is public even for a clipped counter. Scale with the blow
+      // actually received; guarding a charged attack still reads as a block.
+      const weight = v.style === 'rend' ? 1 + .25 * clamp((v.amount - 5) / 11, 0, 1) : 1
+      bloom.scale.set(length * weight * (1 - fade * fade), (.36 + .64 * open) * (1 - fade), 1)
+
     }
   }
   return {

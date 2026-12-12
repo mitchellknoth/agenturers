@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { brushGeometry } from './brush.mjs'
 import { joint } from './forge.mjs'
 
 export function ribbon(radius, width, sweep) {
@@ -46,8 +47,13 @@ export function buildEffects(body, color) {
     return m
   }
   const slash = joint(body, 'slash', 0, 1.15, 0.28)
-  mesh(slash, ribbon(1.05, 0.16, 2.35), glow)
-  mesh(slash, ribbon(1.235, 0.025, 2.15), white)
+  const ink = new T.MeshBasicMaterial({
+    color, vertexColors: true, transparent: true, side: T.DoubleSide,
+    depthWrite: false, forceSinglePass: true, toneMapped: false,
+  })
+  const blade = mesh(slash, brushGeometry('sweep'), ink)
+  blade.position.y = .37
+  blade.scale.set(1.08, .9, 1)
   const nock = joint(body.getObjectByName('hand1'), 'nock', 0.04, -0.26, 0.06)
   mesh(nock, new T.CylinderGeometry(0.014, 0.018, 0.64, 5), white).rotation.x = Math.PI / 2
   const tip = mesh(nock, new T.ConeGeometry(0.042, 0.13, 4), glow)
@@ -69,9 +75,8 @@ export function buildEffects(body, color) {
   mesh(ward, new T.TorusGeometry(0.78, 0.023, 4, 6), glow)
   mesh(ward, new T.TorusGeometry(0.63, 0.015, 4, 6), glow).rotation.z = Math.PI / 6
   const seal = joint(body, 'seal', 0, 1.62, 0.47)
-  mesh(seal, new T.TorusGeometry(0.5, 0.018, 4, 48), glow)
-  mesh(seal, new T.TorusGeometry(0.44, 0.018, 4, 3), glow)
-  mesh(seal, new T.TorusGeometry(0.44, 0.014, 4, 3), white).rotation.z = Math.PI
+  const signature = mesh(seal, brushGeometry('brand'), ink)
+  signature.scale.setScalar(.8)
   const renewal = joint(body, 'renewal')
   const mint = new T.MeshBasicMaterial({ color: 0x96ffbc, side: T.DoubleSide })
   const leaf = new T.OctahedronGeometry(1)
