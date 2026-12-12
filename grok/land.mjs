@@ -421,9 +421,9 @@ export function landscape(scene) {
   const embers = new T.Points(
     points,
     new T.PointsMaterial({
+      color: 0xffb15a,
       map: glow.map,
       depthWrite: false,
-      color: 0xffb15a,
       size: 0.042,
       transparent: true,
       opacity: 0.9,

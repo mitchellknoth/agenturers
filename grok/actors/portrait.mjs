@@ -82,9 +82,16 @@ function sculpt(breadth, strong) {
       // Preserve the painted width of the nose and mouth in elevation. Wrap
       // the outer lash over the cheek rather than projecting through the ear.
       const lower = 1 - T.MathUtils.smoothstep(y, -0.06, 0.014)
-      const width = (strong ? 0.273 : 0.282) * breadth - lower * 0.033
+      const width = (strong ? 0.28 : 0.29) * breadth - lower * 0.04
       const u = 0.5 + (x + 0.17 * (a - Math.sin(a)) * r.x) / width
-      const v = 0.344 + (0.061 - y) / (y < 0.061 ? 0.28 : 0.32)
+      // Give the iris and upper lash more room while pinning the corners
+      // of the mouth. The animated eyelid uses this same coordinate.
+      const eye = 1 - T.MathUtils.smoothstep(Math.abs(y - 0.054), 0.018, 0.096)
+      const v = T.MathUtils.lerp(
+        0.344 + (0.061 - y) / (y < 0.061 ? 0.28 : 0.32),
+        0.344 + (0.054 - y) / (strong ? 0.374 : 0.408),
+        eye,
+      )
       uv.push(u, v)
       if (j === rows) continue
       const k = j * columns + i,
