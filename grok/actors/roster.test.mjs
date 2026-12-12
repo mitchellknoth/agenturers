@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Vector3 } from 'three'
+import { Raycaster, Vector3 } from 'three'
 import { createActor } from '../actors.mjs'
 import { pilots } from '../pilots.mjs'
 
@@ -97,23 +97,79 @@ test('the walking pilot swings the forward foot opposite its own shoulder', () =
   }
 })
 
-test('Ironwright rests both hands below the waist while Marshal keeps a raised hand', () => {
-  for (const name of ['Marshal', 'Ironwright']) {
-    const actor = createActor('warden', name)
+test('the pocket and hip gestures touch the belt while the other hand hangs free', () => {
+  for (const [role, name, side] of [['warden', 'Ironwright', -1], ['ranger', 'Pathfinder', 1]]) {
+    const actor = createActor(role, name)
     try {
-      const chest = actor.root.getObjectByName('chest')
-      for (let i = 0; i < 16; i++) {
-        actor.update(0.13)
+      const get = id => actor.root.getObjectByName(id)
+      const chest = get('chest'), wrist = get('wrist' + side), belt = get('panels')
+      const ray = new Raycaster()
+      for (let frame = 0; frame < 12; frame++) {
+        actor.update(0.17)
         actor.poseForRoster()
-        const waist = chest.getWorldPosition(new Vector3()).y
-        const palms = [-1, 1].map(side =>
-          actor.root.getObjectByName('hand' + side).localToWorld(new Vector3(0, -0.286, 0.008)).y,
-        )
-        if (name === 'Ironwright') assert.ok(palms.every(y => y < waist - 0.03))
-        else assert.ok(palms[1] > waist + 0.08)
+        actor.root.updateMatrixWorld(true)
+        const freePalm = get('wrist' + -side).localToWorld(new Vector3(0, -0.286, 0.008))
+        assert.ok(chest.worldToLocal(freePalm).y < -0.03, name + ' free hand')
+        let nearest = Infinity, palmGap = Infinity
+        for (const mesh of wrist.children.filter(part => part.isMesh)) {
+          const position = mesh.geometry.attributes.position
+          for (let i = 0; i < position.count; i++) {
+            const tip = mesh.getVertexPosition(i, new Vector3())
+            const pad = tip.y <= -0.34
+            const palm = tip.y >= -0.295 && tip.y <= -0.273
+            if (!pad && !palm) continue
+            mesh.localToWorld(tip)
+            const local = chest.worldToLocal(tip.clone())
+            if (local.y < 0 || local.y > 0.105) continue
+            const outside = chest.localToWorld(new Vector3(2 * local.x, local.y, 2 * local.z))
+            ray.set(outside, tip.clone().sub(outside).normalize())
+            const hit = ray.intersectObject(belt, false)[0]
+            if (!hit) continue
+            const gap = hit.distance - outside.distanceTo(tip)
+            if (pad) nearest = Math.min(nearest, gap)
+            if (palm) palmGap = Math.min(palmGap, gap)
+          }
+        }
+        if (name === 'Pathfinder') assert.ok(palmGap >= -0.002 && palmGap < 0.03, 'hip palm')
+        assert.ok(nearest >= -0.002 && nearest < 0.006, name + ' finger pad to belt: ' + nearest)
       }
     } finally {
       actor.dispose()
+    }
+  }
+})
+
+test('Marshal offers an open palm above his belt', () => {
+  const actor = createActor('warden', 'Marshal')
+  try {
+    actor.poseForRoster()
+    const chest = actor.root.getObjectByName('chest')
+    const wrist = actor.root.getObjectByName('wrist1')
+    const palm = chest.worldToLocal(wrist.localToWorld(new Vector3(0, -0.286, 0.008)))
+    assert.ok(palm.y > 0.11 && palm.z > 0.2)
+  } finally {
+    actor.dispose()
+  }
+})
+
+test('leaving a roster gesture restores equipped field and encounter wrists', (t) => {
+  t.mock.method(Math, 'random', () => 0.37)
+  for (const { role, name } of pilots) {
+    const preview = createActor(role, name), field = createActor(role, name)
+    try {
+      for (const battle of [false, true]) {
+        preview.poseForRoster()
+        preview.update(0, false, 0, battle)
+        field.update(0, false, 0, battle)
+        for (const side of [-1, 1]) {
+          const wrist = 'wrist' + side
+          assert.deepEqual(preview.root.getObjectByName(wrist).quaternion.toArray(),
+            field.root.getObjectByName(wrist).quaternion.toArray(), name)
+        }
+      }
+    } finally {
+      preview.dispose()
+      field.dispose()
     }
   }
 })
