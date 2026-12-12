@@ -4,6 +4,7 @@ import json
 import time
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
+from card_host import mount_card
 from world_timing import check_sigil_resume, finish_on_arrival
 
 url = os.environ.get("WORLD_URL", "http://127.0.0.1:4173")
@@ -35,7 +36,7 @@ with sync_playwright() as pw:
     card = browser.new_page(viewport={"width": 520, "height": 560}, reduced_motion="reduce")
     card.on("pageerror", lambda err: errors.append(str(err)))
     # This fixture answers only read-only requests from the sandbox.
-    card.set_content("""
+    host = """
         <style>body{margin:0}iframe{width:100%;height:560px;border:0}</style>
         <iframe sandbox="allow-scripts"></iframe>
         <script>
@@ -47,10 +48,8 @@ with sync_playwright() as pw:
               params:{structuredContent:window.first}})
           if(data.method==='tools/call')window.watchRequest=data
         }
-        </script>""")
-    html = api.get("/").text()
-    card.evaluate("([first,html])=>{window.first=first;child.srcdoc=html}", [state, html])
-    frame = card.frame_locator('iframe')
+        </script>"""
+    frame = mount_card(card, host, api.get("/").text(), state)
     expect(frame.locator('#hero')).to_have_text("Pathfinder", timeout=20000)
     expect(frame.locator('#action')).to_be_hidden()
     def act(action, **args):
@@ -250,6 +249,8 @@ with sync_playwright() as pw:
     expect(visitor.locator('[data-act=strike]')).to_be_enabled(timeout=900)
     expect(visitor.locator('#ledger')).to_have_text('Hunts · 1 / 8', timeout=900)
     expect(visitor.locator('#readout')).to_contain_text('Victory · +100 XP')
+    # Release the completed visitor's WebGL context before opening the spectator.
+    visitor.close()
     spectator = browser.new_page(viewport={"width":1280,"height":720})
     spectator.on('pageerror', lambda err: errors.append(str(err)))
     spectator.goto(url + '/?watch=' + progress['id'])
@@ -288,6 +289,7 @@ with sync_playwright() as pw:
     spectator.locator('#sigils').click()
     expect(spectator.locator('#seals button:enabled')).to_have_count(0)
     expect(spectator.locator('#attune')).to_be_hidden()
+    spectator.close()
     check_sigil_resume(browser, url, player.context.storage_state(), event.value.json())
     player.reload()
     player.locator('#next').tap()
