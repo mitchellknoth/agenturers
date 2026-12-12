@@ -42,28 +42,31 @@ export function cutaway(tile, x, y, a) {
 // Drape a fastening over the actual triangles. The front and back can
 // project onto the same point, so use the outermost panel facing forward.
 // A small index by height is built once per pattern, never per frame.
-export function jacketSurface(geometry) {
-  const p = geometry.attributes.position,
-    points = geometry.index.array
+export function jacketSurface(geometry, outerLayers = []) {
   const slice = (y) => Math.floor(64 * y)
   const rows = []
-  for (let i = 0; i < points.length; i += 3) {
-    const a = points[i],
-      b = points[i + 1],
-      c = points[i + 2]
-    const x = p.getX(a),
-      y = p.getY(a),
-      z = p.getZ(a)
-    const dx = p.getX(b) - x,
-      dy = p.getY(b) - y
-    const ex = p.getX(c) - x,
-      ey = p.getY(c) - y
-    const det = dx * ey - dy * ex
-    if (Math.abs(det) < 1e-10 || Math.max(z, p.getZ(b), p.getZ(c)) < 0) continue
-    const triangle = { x, y, z, dx, dy, ex, ey, det, dz: p.getZ(b) - z, ez: p.getZ(c) - z }
-    const first = slice(Math.min(y, p.getY(b), p.getY(c)))
-    const end = slice(Math.max(y, p.getY(b), p.getY(c)))
-    for (let n = first; n <= end; n++) (rows[n] ??= []).push(triangle)
+  for (const layer of [geometry, ...outerLayers]) {
+    const p = layer.attributes.position
+    const points = layer.index?.array
+    const count = points?.length ?? p.count
+    for (let i = 0; i < count; i += 3) {
+      const a = points ? points[i] : i,
+        b = points ? points[i + 1] : i + 1,
+        c = points ? points[i + 2] : i + 2
+      const x = p.getX(a),
+        y = p.getY(a),
+        z = p.getZ(a)
+      const dx = p.getX(b) - x,
+        dy = p.getY(b) - y
+      const ex = p.getX(c) - x,
+        ey = p.getY(c) - y
+      const det = dx * ey - dy * ex
+      if (Math.abs(det) < 1e-10 || Math.max(z, p.getZ(b), p.getZ(c)) < 0) continue
+      const triangle = { x, y, z, dx, dy, ex, ey, det, dz: p.getZ(b) - z, ez: p.getZ(c) - z }
+      const first = slice(Math.min(y, p.getY(b), p.getY(c)))
+      const end = slice(Math.max(y, p.getY(b), p.getY(c)))
+      for (let n = first; n <= end; n++) (rows[n] ??= []).push(triangle)
+    }
   }
   return (x, y, rise = 0.005) => {
     let height = -Infinity
@@ -94,10 +97,10 @@ export function dressForm(jacket, rings, fit) {
     const [x, h, z] = fit(r.clone().lerp(next, t), a, (j - 1 + t) / (rings.length - 1))
     return [x + Math.sin(a) * rise, h + 0.001, z + Math.cos(a) * rise]
   }
-  return { front, wrap }
+  return { front, wrap, jacket }
 }
 
-export function fastenings(w, chest, tile, neck, { front, wrap }) {
+export function fastenings(w, chest, tile, neck, { front, wrap, jacket }) {
   const open = neckline(tile, 0) !== undefined
   function ribbon(c, path, width, rise = 0.007, steps = 18, cloth = false) {
     w.shell(
@@ -117,7 +120,7 @@ export function fastenings(w, chest, tile, neck, { front, wrap }) {
       cloth,
     )
   }
-  function enamel(x, y, rx, ry, c, metal = brass, sides = 8, rise = 0.012) {
+  function enamel(x, y, rx, ry, c, metal = brass, sides = 8, rise = 0.012, faceted = false) {
     const at = (u, r, depth) =>
       front(x + rx * r * Math.sin(u * circle), y + ry * r * Math.cos(u * circle), rise + depth)
     w.shell(chest, metal, sides, 3, (u, t) =>
@@ -125,7 +128,10 @@ export function fastenings(w, chest, tile, neck, { front, wrap }) {
     )
     w.shell(
       chest,
-      (u, t) => tint(c, 0xfff5ea, 0.035 + 0.24 * t),
+      (u, t) => {
+        const gleam = faceted ? 0.4 * Math.max(0, Math.cos(circle * u - 0.6)) * (1 - t) : 0
+        return tint(c, 0xfff5ea, 0.035 + 0.24 * t + gleam)
+      },
       sides,
       2,
       (u, t) => at(u, 0.78 * (1 - 0.98 * t), 0.006 + 0.009 * t),
@@ -154,9 +160,9 @@ export function fastenings(w, chest, tile, neck, { front, wrap }) {
   }
   const strapTop = collar(w, chest, tile, neck, wrap, front)
   const hasYoke = [2, 3, 4, 10].includes(tile)
-  if (hasYoke) fittedYoke(w, chest, tile, wrap)
-  if (open) {
-    piping(tile === 4 ? 0x5698a6 : tile === 11 ? 0xa86673 : ink, 0.024, 0.0045)
+  const yoke = hasYoke ? fittedYoke(w, chest, tile, wrap) : []
+  if (open && tile !== 4) {
+    piping(tile === 11 ? 0xa86673 : ink, 0.024, 0.0045)
     piping([2, 8, 10].includes(tile) ? brass : silver, 0.004, 0.006)
   }
   if (open && !hasYoke) {
@@ -238,9 +244,13 @@ export function fastenings(w, chest, tile, neck, { front, wrap }) {
   } else if (tile === 2) {
     enamel(-0.044, 0.483, 0.018, 0.023, 0x8b9e60, brass, 8, 0.02)
   } else if (tile === 3) {
-    enamel(0, 0.513, 0.01, 0.023, 0x9475b0, silver, 4, 0.014)
+    front = jacketSurface(jacket, yoke)
+    const chain = (t) => [-0.076 + 0.13 * t, 0.475 + 0.006 * t - 0.031 * Math.sin(Math.PI * t)]
+    ribbon(0xab9cb7, chain, 0.0048, 0.004)
+    enamel(0.054, 0.481, 0.021, 0.029, 0x8944b6, 0xe0cfe0, 6, 0.001, true)
   } else if (tile === 4) {
-    enamel(0, 0.45, 0.009, 0.025, 0x68bfc2, silver, 6, 0.014)
+    front = jacketSurface(jacket, yoke)
+    enamel(0.026, 0.45, 0.022, 0.03, 0x20c7c8, silver, 5, 0.001, true)
   } else if (tile === 5) {
     enamel(0, 0.498, 0.036, 0.042, 0xba581c, brass, 8)
   } else if (tile === 6) {

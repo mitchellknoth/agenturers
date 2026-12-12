@@ -5,30 +5,40 @@ import { Color, MathUtils } from 'three'
 const { lerp } = MathUtils
 const pi = Math.PI
 export function fittedYoke(w, chest, tile, wrap) {
+  const cloth = []
   function panel(start, end, cut, ground, light, binding, turnback) {
     const base = new Color(ground),
       facing = new Color(light),
       paint = new Color()
     const sections = 20
+    // A diagonal pressure crease leads from the shoulder into the fold.
+    const crease = (u, t) => t - (0.25 + 0.45 * u + 0.09 * Math.sin(pi * u))
     function point(u, t, lift = 0) {
       const [top, hem, twist, fold] = cut(u)
       const a = lerp(start, end, u) + twist * t
       const turn = Math.sin(pi * t)
-      return wrap(a, lerp(top, hem, t), 0.004 + fold * turn + lift)
+      const ridge = Math.exp(-55 * crease(u, t) ** 2)
+      const seat = tile === 3 ? 0.0055 * MathUtils.smoothstep(t, 0.72, 1) : 0
+      return wrap(a, lerp(top, hem, t), 0.004 + fold * turn + 0.004 * ridge * turn - seat + lift)
     }
-    w.shell(
-      chest,
-      (u, t) => {
-        const roll = Math.sin(pi * t) ** 2
-        return paint
-          .copy(base)
-          .lerp(facing, 0.1 + 0.65 * roll * (0.65 + 0.35 * Math.sin(pi * u)))
-          .getHex()
-      },
-      sections,
-      6,
-      (u, t) => point(u, t),
-      true,
+    cloth.push(
+      w.shell(
+        chest,
+        (u, t) => {
+          const line = crease(u, t)
+          const roll = Math.exp(-24 * (line + 0.115) ** 2)
+          const shade = Math.exp(-49 * (line - 0.095) ** 2)
+          return paint
+            .copy(base)
+            .lerp(facing, 0.1 + 0.67 * roll)
+            .multiplyScalar(1 - 0.35 * shade)
+            .getHex()
+        },
+        sections,
+        6,
+        (u, t) => point(u, t),
+        true,
+      ),
     )
     // A turned facing changes both depth and material. Its width follows
     // the cut, tapering into the seam at each end.
@@ -37,22 +47,29 @@ export function fittedYoke(w, chest, tile, wrap) {
         const span = turnback(u)
         return point(u, 1 - span * (1 - t), 0.001 + 0.003 * Math.sin(pi * t) + lift)
       }
-      w.shell(
-        chest,
-        (u, t) =>
-          paint
-            .copy(facing)
-            .lerp(base, 0.18 + 0.48 * t)
-            .getHex(),
-        sections,
-        3,
-        (u, t) => fold(u, t),
-        true,
+      cloth.push(
+        w.shell(
+          chest,
+          (u, t) =>
+            paint
+              .copy(facing)
+              .lerp(base, 0.18 + 0.48 * t)
+              .getHex(),
+          sections,
+          3,
+          (u, t) => fold(u, t),
+          true,
+        ),
       )
       w.shell(chest, binding, sections, 1, (u, t) => fold(u, t * 0.08, 0.0008))
     }
     w.shell(chest, binding, sections, 1, (u, t) => point(u, 0.94 + 0.06 * t, 0.0009))
     w.shell(chest, ground, sections, 1, (u, t) => point(u, 1, -0.006 * t), true)
+    // Fold each open cut edge back into the jacket. The rear stole and
+    // revers share a seam at pi and only need the front return.
+    const ends = tile === 3 || tile === 10 ? [0] : [0, 1]
+    for (const end of ends)
+      w.shell(chest, ground, 1, 6, (u, t) => point(end, t, -u * (0.006 + 0.019 * Math.sin(pi * t))), true)
   }
   if (tile === 2) {
     // Fold a single waxed storm cape across the covered shoulder. The
@@ -85,7 +102,7 @@ export function fittedYoke(w, chest, tile, wrap) {
           const fall = Math.exp(-36 * (u - 0.18) ** 2)
           return [
             0.55 + 0.006 * Math.sin(pi * u),
-            0.513 - (side > 0 ? 0.224 : 0.116) * fall,
+            0.513 - (side > 0 ? 0.202 : 0.116) * fall,
             side * (0.16 - (side > 0 ? 0.73 : 0.3) * fall),
             0.008 + 0.005 * fall,
           ]
@@ -113,8 +130,8 @@ export function fittedYoke(w, chest, tile, wrap) {
             0.008 + 0.008 * scallop,
           ]
         },
-        0x385769,
-        0x94c9ca,
+        0x324c66,
+        0x79bdbb,
         0xc4dfe1,
         (u) => 0.46 * Math.sin(pi * u) ** 2,
       )
@@ -142,4 +159,5 @@ export function fittedYoke(w, chest, tile, wrap) {
       )
     }
   }
+  return cloth
 }
