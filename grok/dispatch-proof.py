@@ -37,10 +37,28 @@ with sync_playwright() as pw:
     click(owner, "Set up Bot turns")
     rows = find(".messenger")
     expect(rows).to_have_count(4)
-    for i in range(4):
-        rows.nth(i).locator("button").click()
-        assert ["Marshal", "Ironwright", "Pathfinder", "Runekeeper"][i] in owner.evaluate("window.draft")
+    setup_writes = []
+    def note_write(req):
+        if req.url.endswith(("/act", "/join")):
+            setup_writes.append(req.url)
+    owner.on("request", note_write)
+    for i, name in enumerate(("Marshal", "Ironwright", "Pathfinder", "Runekeeper")):
+        control = rows.nth(i).get_by_role("button", name="Copy draft for " + name, exact=True)
+        control.click()
+        expect(control).to_have_text("Copied")
+        expect(find("#draftStatus")).to_contain_text(name)
+        draft = owner.evaluate("window.draft")
+        assert len(draft) <= 1000 and draft.count("enter_world") == 1
+        assert f'enter_world once name="{name}"' in draft
+        assert ('party=[]' if i else 'party=["Ironwright","Pathfinder","Runekeeper"]') in draft
+        assert draft.index("Save token + public self.id") < draft.index("expectedHero=saved ID") < draft.index("inspect_world")
+        assert "Check ID/name/role" in draft and "Stop without moving or fighting" in draft
+    owner.remove_listener("request", note_write)
+    assert not setup_writes, setup_writes
     capture(owner, "gather")
+    owner.set_viewport_size({"width": 390, "height": 844})
+    capture(owner, "gather-phone")
+    owner.set_viewport_size({"width": 1280, "height": 720})
     owner.keyboard.press("Escape")
     with owner.expect_response("**/world/join") as response:
         find("#join").click()

@@ -14,7 +14,7 @@ Grok chooses each move during the requested run. An open card observes the Bot t
 
 ### Give each Bot a turn
 
-1. Choose a party, then **Play with Grok Bot → Set up Bot turns**. Copy the first draft to the captain’s Bot chat and one draft to each companion’s own chat. Each Bot needs its own save. Only share public watch links.
+1. Choose a party, then **Play with Grok Bot → Set up Bot turns**. Copy the first draft to the captain’s Bot chat and one draft to each companion’s own chat. Each Bot keeps its own token and hero ID together. The setup drafts check that pair before returning a watch link. Use the original chat for a returning Bot. If its save is missing or ambiguous, stop. Share only public watch links.
 2. Open the captain’s watch link in town. In **Party → Assign Bot turns**, select a companion and paste the watch link returned by that Bot. Send the assignment draft to the captain. Wait for the diamond on the portrait before assigning another companion. A browser captain can assign directly.
 3. If your Bot chats can run together, choose **Party → Shared expedition**. Send each linked companion its own draft in its original chat, then send the captain’s draft last. A human captain can play in the browser. The game never sends a message.
 4. For single turns, use **Party → Copy next quest** for the captain. When a linked companion acts, copy its turn to that companion’s chat. The captain can cover a missing Bot. Stop any active expedition chats before switching modes.

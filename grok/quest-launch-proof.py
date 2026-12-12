@@ -19,7 +19,14 @@ with sync_playwright() as pw:
             page.route('**/*', lambda r: r.fulfill(path=html, content_type='text/html')
                        if r.request.url == 'http://localhost/' else r.abort())
             page.add_init_script("""Object.defineProperty(navigator,'clipboard',{
-                value:{writeText: async text => { window.copied = text }}})""")
+                value:{writeText: async text => {
+                    if (window.block) throw new Error('Clipboard unavailable')
+                    if (window.slow) {
+                        window.slow=false
+                        await new Promise(resolve=>{window.finishCopy=resolve})
+                    }
+                    window.copied = text
+                }}})""")
             page.goto('http://localhost/')
             launch = page.locator('#launch')
             launch.press('Enter')
@@ -69,6 +76,36 @@ with sync_playwright() as pw:
             launch.press('Enter')
             panel.get_by_role('button', name='Set up Bot turns').press('Enter')
             expect(panel).to_contain_text('Gather your party')
+            captain = panel.get_by_role('button', name='Copy draft for Marshal', exact=True)
+            guest = panel.get_by_role('button', name='Copy draft for Ironwright', exact=True)
+            page.keyboard.press('Tab')
+            expect(captain).to_be_focused()
+            page.evaluate('window.block = true')
+            captain.press('Enter')
+            manual = panel.get_by_role('textbox', name='Copy draft manually')
+            expect(manual).to_be_focused()
+            assert manual.input_value().startswith('Prepare Marshal as captain.')
+            assert 'name="Marshal"' in manual.input_value()
+            assert manual.evaluate('e => e.selectionStart === 0 && e.selectionEnd === e.value.length')
+            assert manual.evaluate('e => e.scrollTop === 0')
+            assert panel.evaluate('e => e.scrollWidth <= e.clientWidth')
+            expect(panel.locator('#draftStatus')).to_contain_text('Clipboard unavailable')
+            if captures:
+                page.screenshot(path=out / f'manual-{width}x{height}.jpg', quality=91)
+            # The first clipboard reply can arrive after the user picks a different Bot.
+            page.evaluate('window.block = false; window.slow = true')
+            captain.click()
+            page.wait_for_function('window.finishCopy !== undefined')
+            guest.click()
+            page.evaluate('window.finishCopy()')
+            expect(manual).to_be_hidden()
+            expect(guest).to_have_text('Copied')
+            expect(captain).to_have_text('Copy draft')
+            expect(panel.locator('#draftStatus')).to_contain_text('Ironwright')
+            saved = page.evaluate('window.copied')
+            assert 'name="Ironwright" role="warden" party=[]' in saved
+            assert 'expectedHero=saved ID' in saved and 'act_in_world' not in saved
+            assert panel.locator('#dispatch textarea').input_value() == ''
             page.keyboard.press('Escape')
             expect(panel).to_be_hidden()
             page.close()

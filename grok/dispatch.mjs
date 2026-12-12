@@ -23,21 +23,70 @@ function button(label, click) {
   return control
 }
 
-export function prepareParty(root, leader, group, copy) {
+function draftOutput() {
+  const message = document.createElement('p')
+  message.id = 'draftStatus'
+  message.setAttribute('role', 'status')
+  const manual = document.createElement('textarea')
+  manual.hidden = true
+  manual.readOnly = true
+  manual.rows = 4
+  manual.setAttribute('aria-label', 'Copy draft manually')
+  manual.setAttribute('aria-describedby', message.id)
+  function clear() {
+    message.textContent = ''
+    manual.hidden = true
+    manual.value = ''
+  }
+  function show(text, name) {
+    message.textContent = 'Clipboard unavailable. Copy the selected draft for ' + name + '.'
+    manual.value = text
+    manual.hidden = false
+    manual.focus()
+    manual.select()
+    manual.scrollTop = 0
+    manual.scrollIntoView({ block: 'center' })
+  }
+  return { message, manual, clear, show }
+}
+
+export function prepareParty(root, leader, group) {
   root.id = 'dispatch'
+  const output = draftOutput()
+  let pending = 0, last
   const members = [leader, ...group]
   members.forEach((member, index) => {
+    const title = member.label || member.name
+    const name = member.label && member.label !== member.name ? title + ' (' + member.name + ')' : title
     const line = row(
       member,
-      member.label || member.name,
+      title,
       [index ? 'Companion' : 'Captain', member.label && member.name, member.role]
         .filter(Boolean)
         .join(' · '),
     )
     const prompt = muster(member, index ? null : group)
-    line.append(button('Copy draft', () => copy(prompt, member.label || member.name)))
+    const copy = button('Copy draft', async () => {
+      // A late OS reply must never label a newer Bot's draft or reopen its predecessor.
+      const request = ++pending
+      const active = () => request === pending && root.isConnected && root.closest('dialog')?.open
+      output.clear()
+      if (last) last.textContent = 'Copy draft'
+      try {
+        if (!(await copyText(prompt, active)) || !active()) return
+        last = copy
+        copy.textContent = 'Copied'
+        output.message.textContent = 'Draft copied for ' + name + '. Paste it in that Bot’s original chat.'
+      } catch {
+        if (active()) output.show(prompt, name)
+      }
+    })
+    copy.disabled = !prompt
+    copy.setAttribute('aria-label', 'Copy draft for ' + name)
+    line.append(copy)
     root.append(line)
   })
+  root.append(output.message, output.manual)
 }
 
 export function assignPanel(root, state, save, copy) {
@@ -119,14 +168,7 @@ export function expeditionPanel(root, plan, watch, validate) {
   progress.id = 'expeditionProgress'
   progress.setAttribute('role', 'status')
   progress.innerHTML = '<strong></strong><span></span>'
-  const message = document.createElement('p')
-  message.id = 'draftStatus'
-  message.setAttribute('role', 'status')
-  const manual = document.createElement('textarea')
-  manual.hidden = true
-  manual.readOnly = true
-  manual.rows = 4
-  manual.setAttribute('aria-label', 'Copy draft manually')
+  const { message, manual, clear, show } = draftOutput()
   const rewards = document.createElement('p')
   rewards.textContent = 'Progress tracks the captain. Linked Bots can earn personal base XP for effective turns when reward places are available.'
   root.append(progress, rewards)
@@ -141,8 +183,7 @@ export function expeditionPanel(root, plan, watch, validate) {
       const copy = button('Copy', async () => {
         if (checking) return
         checking = true
-        manual.hidden = true
-        manual.value = ''
+        clear()
         const active = () => !copy.disabled && root.isConnected && root.closest('dialog')?.open
         try {
           if (!await validate() || !active()) {
@@ -161,12 +202,7 @@ export function expeditionPanel(root, plan, watch, validate) {
           message.textContent = 'Draft copied for ' + pilot.name + '. Send it in the original chat.'
         } catch {
           if (!active()) return
-          message.textContent = 'Copy this draft for ' + pilot.name + '.'
-          manual.value = text
-          manual.hidden = false
-          manual.focus()
-          manual.select()
-          manual.scrollIntoView({ block: 'center' })
+          show(text, pilot.name)
         }
       })
       copy.setAttribute('aria-label', 'Copy expedition for ' + pilot.name)
@@ -187,8 +223,7 @@ export function expeditionPanel(root, plan, watch, validate) {
       if (copy) copy.disabled = Boolean(end)
     }
     if (end) {
-      manual.value = ''
-      manual.hidden = true
+      clear()
       message.textContent = canReturn ? 'Open Party for a fresh expedition or a return to Cinderwatch.' :
         'These drafts have ended. Open Party for a new expedition.'
     }
