@@ -1432,38 +1432,47 @@ test('replay credits both Quarry and a prepared attack only when each changed th
 })
 
 test('private Crownfall rehearsal matches the two timing windows and keeps the learned lesson on a tie', async t => {
-  const {db, invoke} = clockWorld(t)
-  const {token, self} = await (await invoke('join', {name:'Marshal', role:'warden', party:['Ironwright','Pathfinder']})).json()
+  const { db, invoke } = clockWorld(t)
+  const { token, self } = await (
+    await invoke('join', { name: 'Marshal', role: 'warden', party: ['Ironwright', 'Pathfinder'] })
+  ).json()
   const look = async () => (await (await invoke('look', {}, token)).json()).tactics.drill
   assert.equal(await look(), undefined)
   db.exec("UPDATE players SET level=3,xp=100,sigil='stone'")
-  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all()
-  const dump = () => tables.map(({name}) => db.prepare('SELECT * FROM '+name+' ORDER BY rowid').all())
+  const tables = db
+    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+    .all()
+  const dump = () =>
+    tables.map(({ name }) => db.prepare('SELECT * FROM ' + name + ' ORDER BY rowid').all())
   const before = dump()
   const first = await look()
   assert.deepEqual(await look(), first)
   assert.deepEqual(dump(), before)
-  assert.deepEqual(first.cover, {early:[82,15],late:[82,15]})
-  assert.deepEqual(first.challenge, {early:[85,0],late:[72,4]})
-  assert.deepEqual(first.recommend, {protect:'cover',press:'challenge'})
-  assert.equal(first.seat,2)
-  assert.deepEqual(first.basis,{hero:self.id,rev:0,level:3,hp:90,sigil:'stone'})
+  assert.deepEqual(first.cover, { early: [82, 15], late: [82, 15] })
+  assert.deepEqual(first.challenge, { early: [85, 0], late: [72, 4] })
+  assert.deepEqual(first.recommend, { protect: 'cover', press: 'challenge' })
+  assert.equal(first.seat, 2)
+  assert.deepEqual(first.basis, { hero: self.id, rev: 0, level: 3, hp: 90, sigil: 'stone' })
   db.exec("UPDATE parties SET pathfinder='quarry'")
   const quarry = await look()
-  assert.deepEqual(quarry.cover,{early:[82,11],late:[82,11]})
-  assert.deepEqual(quarry.challenge,{early:[85,0],late:[85,0]})
-  assert.deepEqual(quarry.recommend,{protect:'challenge',press:'challenge'})
+  assert.deepEqual(quarry.cover, { early: [82, 11], late: [82, 11] })
+  assert.deepEqual(quarry.challenge, { early: [85, 0], late: [85, 0] })
+  assert.deepEqual(quarry.recommend, { protect: 'challenge', press: 'challenge' })
   db.exec("UPDATE players SET level=30; UPDATE parties SET ironwright='challenge'")
-  assert.deepEqual((await look()).recommend,{protect:'challenge',press:'challenge'})
-  db.exec("UPDATE players SET hp=1,level=3")
-  assert.deepEqual((await look()).recommend,{protect:null,press:null})
+  assert.deepEqual((await look()).recommend, { protect: 'challenge', press: 'challenge' })
+  db.exec('UPDATE players SET hp=1,level=3')
+  assert.deepEqual((await look()).recommend, { protect: null, press: null })
 })
 
 test('Crownfall rehearsal agrees with two committed combat turns across 576 captain builds and timings', async t => {
   const { db, invoke, room } = clockWorld(t)
-  const { token, self } = await (await invoke('join', {
-    name: 'Marshal', role: 'warden', party: ['Ironwright', 'Pathfinder']
-  })).json()
+  const { token, self } = await (
+    await invoke('join', {
+      name: 'Marshal',
+      role: 'warden',
+      party: ['Ironwright', 'Pathfinder']
+    })
+  ).json()
   const foe = hunts.find(h => h.name === 'Ivory Castellan')
   const act = (rev, action, targeted) => {
     const hero = room.first('SELECT * FROM players WHERE id=?', self.id)
@@ -1471,56 +1480,73 @@ test('Crownfall rehearsal agrees with two committed combat turns across 576 capt
     return room.snapshot(self.id, Date.now())
   }
   let cases = 0
-  for (const level of [3, 6, 24]) for (const hp of [1, 5, 18, 90]) {
-    for (const sigil of [null, 'stone', 'ember', 'bloom']) for (const path of [null, 'quarry', 'volley']) {
-      db.prepare('UPDATE players SET level=?,xp=?,hp=?,sigil=?').run(level, (level-1)*50, hp, sigil)
-      db.prepare('UPDATE parties SET pathfinder=?').run(path)
-      const drill = (await (await invoke('look', {}, token)).json()).tactics.drill
-      for (const skill of ['cover','challenge']) for (const [when, ms] of [['early',7999],['late',8000]]) {
-        db.exec('SAVEPOINT round')
-        try {
-          db.prepare('UPDATE players SET x=?,z=?').run(foe.x, foe.z)
-          db.prepare('UPDATE parties SET target=?,life=0,turn=2,ironwright=?').run(foe.id, skill)
-          db.prepare('UPDATE enemies SET hp=26,maxHp=80 WHERE id=?').run(foe.id)
-          db.prepare('INSERT INTO elite_counters VALUES(?,1)').run(foe.id)
-          const attack = skill === 'challenge'
-          let state = act(0, attack ? 'mark' : 'guard', attack)
-          if (state.battle) {
-            t.mock.timers.tick(ms)
-            state = act(1,'strike',true)
-          }
-          const actual = [state.self.hp, state.enemies.find(e => e.id === foe.id).hp]
-          assert.deepEqual(drill[skill][when], actual, JSON.stringify({level,hp,sigil,path,skill,ms}))
-          cases++
-        } finally {
-          db.exec('ROLLBACK TO round; RELEASE round')
+  for (const level of [3, 6, 24])
+    for (const hp of [1, 5, 18, 90]) {
+      for (const sigil of [null, 'stone', 'ember', 'bloom'])
+        for (const path of [null, 'quarry', 'volley']) {
+          db.prepare('UPDATE players SET level=?,xp=?,hp=?,sigil=?').run(
+            level,
+            (level - 1) * 50,
+            hp,
+            sigil
+          )
+          db.prepare('UPDATE parties SET pathfinder=?').run(path)
+          const drill = (await (await invoke('look', {}, token)).json()).tactics.drill
+          for (const skill of ['cover', 'challenge'])
+            for (const [when, ms] of [
+              ['early', 7999],
+              ['late', 8000]
+            ]) {
+              db.exec('SAVEPOINT round')
+              try {
+                db.prepare('UPDATE players SET x=?,z=?').run(foe.x, foe.z)
+                db.prepare('UPDATE parties SET target=?,life=0,turn=2,ironwright=?').run(foe.id, skill)
+                db.prepare('UPDATE enemies SET hp=26,maxHp=80 WHERE id=?').run(foe.id)
+                db.prepare('INSERT INTO elite_counters VALUES(?,1)').run(foe.id)
+                const attack = skill === 'challenge'
+                let state = act(0, attack ? 'mark' : 'guard', attack)
+                if (state.battle) {
+                  t.mock.timers.tick(ms)
+                  state = act(1, 'strike', true)
+                }
+                const actual = [state.self.hp, state.enemies.find(e => e.id === foe.id).hp]
+                assert.deepEqual(
+                  drill[skill][when],
+                  actual,
+                  JSON.stringify({ level, hp, sigil, path, skill, ms })
+                )
+                cases++
+              } finally {
+                db.exec('ROLLBACK TO round; RELEASE round')
+              }
+            }
         }
-      }
     }
-  }
   assert.equal(cases, 576)
 })
 
 test('Crownfall eligibility uses the confirmed canonical formation and Cinderwatch radius', async t => {
-  const {db, invoke} = clockWorld(t)
-  const {token} = await (await invoke('join', {name:'Marshal',role:'warden',party:['Ironwright']})).json()
-  const drill = async () => (await (await invoke('look',{},token)).json()).tactics.drill
+  const { db, invoke } = clockWorld(t)
+  const { token } = await (
+    await invoke('join', { name: 'Marshal', role: 'warden', party: ['Ironwright'] })
+  ).json()
+  const drill = async () => (await (await invoke('look', {}, token)).json()).tactics.drill
   db.exec('UPDATE players SET level=3,xp=100,x=6')
-  assert.equal((await drill()).seat,0)
-  for (const update of ['x=6.01','x=-40,z=-32','x=40,z=32','x=0,z=0,hp=0']) {
-    db.exec('UPDATE players SET '+update)
-    assert.equal(await drill(),undefined,update)
+  assert.equal((await drill()).seat, 0)
+  for (const update of ['x=6.01', 'x=-40,z=-32', 'x=40,z=32', 'x=0,z=0,hp=0']) {
+    db.exec('UPDATE players SET ' + update)
+    assert.equal(await drill(), undefined, update)
   }
   db.exec("UPDATE players SET hp=90; UPDATE parties SET target='e-0',life=0,turn=1")
-  assert.equal(await drill(),undefined)
+  assert.equal(await drill(), undefined)
   db.exec("UPDATE parties SET target=NULL,companions='[]'")
-  assert.equal(await drill(),undefined)
-  db.exec("UPDATE parties SET companions='[\"Pathfinder\"]'")
-  assert.equal(await drill(),undefined)
+  assert.equal(await drill(), undefined)
+  db.exec('UPDATE parties SET companions=\'["Pathfinder"]\'')
+  assert.equal(await drill(), undefined)
   db.exec("UPDATE players SET name='ironwright'")
-  assert.equal(await drill(),undefined)
+  assert.equal(await drill(), undefined)
   db.exec("UPDATE players SET name='Ironwright',role='seer'")
-  assert.equal(await drill(),undefined)
+  assert.equal(await drill(), undefined)
   db.exec("UPDATE players SET role='warden'")
-  assert.equal((await drill()).seat,1)
+  assert.equal((await drill()).seat, 1)
 })

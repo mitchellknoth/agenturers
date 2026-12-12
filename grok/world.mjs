@@ -182,8 +182,16 @@ function forecast(hero, enemy, phase, activeRole, setup, skill) {
 
 // Timing, opponent and opening phase belong to this rehearsal, independent of the live hunt.
 function crownfallDrill(hero, mode) {
-  if (!mode || mode.town !== 'Cinderwatch' || mode.battle || !hero.hp || hero.level < 3 ||
-      mode.party.length < 2 || !Object.hasOwn(mode.training, 'Ironwright')) return
+  if (
+    !mode ||
+    mode.town !== 'Cinderwatch' ||
+    mode.battle ||
+    !hero.hp ||
+    hero.level < 3 ||
+    mode.party.length < 2 ||
+    !Object.hasOwn(mode.training, 'Ironwright')
+  )
+    return
   const iron = mode.party.findIndex(m => m.name === 'Ironwright' && m.role === 'warden')
   if (iron < 0) return
   const seat = (iron + 1) % mode.party.length
@@ -199,8 +207,14 @@ function crownfallDrill(hero, mode) {
     const hp = start.hp - (guarding ? first.guardedDamage : first.incomingDamage)
     if (!hp) return [0, foeHp]
     const setup = first.prepares?.[guarding ? 'guard' : 'mark']
-    const next = forecast({ ...start, hp }, { ...foe, hp: foeHp, markedMs: guarding ? 0 : 8000 - elapsed },
-      2, partner.role, setup, mode.training[partner.name])
+    const next = forecast(
+      { ...start, hp },
+      { ...foe, hp: foeHp, markedMs: guarding ? 0 : 8000 - elapsed },
+      2,
+      partner.role,
+      setup,
+      mode.training[partner.name]
+    )
     const remaining = foeHp - next.strikeDamage
     return [remaining ? hp - (next.attackCounterDamage ?? next.incomingDamage) : hp, remaining]
   }
@@ -210,16 +224,26 @@ function crownfallDrill(hero, mode) {
   }
   function recommend(limit) {
     // Prefer more finishes among safe choices. Retain an existing lesson on equal finishes.
-    const options = Object.entries(rows).map(([skill, { early, late }]) => ({
-      skill, hp: Math.min(early[0], late[0]), wins: Number(early[1] === 0) + Number(late[1] === 0)
-    })).filter(row => row.hp > 0 && start.hp - row.hp <= limit)
+    const options = Object.entries(rows)
+      .map(([skill, { early, late }]) => ({
+        skill,
+        hp: Math.min(early[0], late[0]),
+        wins: Number(early[1] === 0) + Number(late[1] === 0)
+      }))
+      .filter(row => row.hp > 0 && start.hp - row.hp <= limit)
     const learned = mode.training.Ironwright
-    options.sort((a, b) => b.wins - a.wins ||
-      Number(b.skill === learned) - Number(a.skill === learned) || b.hp - a.hp)
+    options.sort(
+      (a, b) =>
+        b.wins - a.wins || Number(b.skill === learned) - Number(a.skill === learned) || b.hp - a.hp
+    )
     return options[0]?.skill ?? null
   }
-  return { seat, ...rows, recommend: { protect: recommend(10), press: recommend(Infinity) },
-    basis: { hero: hero.id, rev: hero.rev, hp: hero.hp, level: hero.level, sigil: hero.sigil } }
+  return {
+    seat,
+    ...rows,
+    recommend: { protect: recommend(10), press: recommend(Infinity) },
+    basis: { hero: hero.id, rev: hero.rev, hp: hero.hp, level: hero.level, sigil: hero.sigil }
+  }
 }
 
 function enemyAt(e, now) {
