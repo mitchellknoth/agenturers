@@ -79,7 +79,7 @@ test('Pathfinder’s ponytail bends above the ear and carries the ends past the 
       tipFollow = false
     for (let i = 0; i < p.count; i++) {
       if (p.getX(i) < -0.27 && p.getY(i) > 0.13 && side.getX(i) > 0.026) upperBend = true
-      if (p.getX(i) < -0.34 && p.getY(i) < -0.25 && trail.getZ(i) < -0.24) tipFollow = true
+      if (p.getX(i) < -0.40 && p.getY(i) < -0.50 && trail.getZ(i) < -0.24) tipFollow = true
     }
     assert.ok(upperBend, 'the bend starts along the arc above the ear')
     assert.ok(tipFollow, 'the tail tip follows through in the travel direction')

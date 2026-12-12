@@ -51,8 +51,9 @@ export function coiffure(w, head, alias, base, shine, length) {
     // A raised opening over the part; other locks reach the brow and temples.
     const opening = Math.exp(-(((axis + 0.71 * hand) / 0.52) ** 2))
     const end = brow + 0.54 + temple * side + 0.33 * (1 - Math.cos(axis)) * 0.5 - 0.29 * front * opening
-    const templeFade = smith ? 0.24 * Math.sin(axis) + 0.1 * front : 0
-    const lat = t * (end - templeFade) + (0.22 * seed + 0.07 * Math.sin(sector * 1.37)) * envelope
+    const templeFade = smith ? 0.38 * Math.sin(axis) + 0.1 * front : 0
+    const centerPart = alias === 'marshal' ? 0.27 * Math.exp(-((axis / 0.6) ** 2)) : 0
+    const lat = t * (end - templeFade - centerPart) + (0.22 * seed + 0.07 * Math.sin(sector * 1.37)) * envelope
     const ridge = Math.sin(Math.PI * s) ** 2
     const wave = Math.sin(lat)
     const shell =
