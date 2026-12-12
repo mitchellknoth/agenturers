@@ -811,3 +811,127 @@ test('party edits require a town and a marked ranger finisher earns one shared r
   assert.equal(watch.replay.at(-1).damage, 17)
   assert.equal(watch.replay.at(-1).counter, 0)
 })
+
+for (const [elapsed, trained] of [[7999, true], [8000, true], [8000, false]]) {
+  test(`Mire Lantern at 27 HP: Trace ${trained}, strike after ${elapsed}ms`, async (t) => {
+    const { db, invoke, reopen } = clockWorld(t)
+    const leader = await (await invoke('join', { name: 'Glasswing', role: 'seer', party: ['Pathfinder'] })).json()
+    const ally = await (await invoke('join', { name: 'Watcher', role: 'warden', party: [] })).json()
+    const cmd = async (rev, action, extra = {}) => {
+      const r = await invoke('act', { rev, action, ...extra }, leader.token)
+      assert.equal(r.status, 200)
+      return r.json()
+    }
+    const hunt = hunts.find((h) => h.name === 'Mire Lantern')
+    const target = { target: hunt.id }
+    const foe = (s) => s.enemies.find((e) => e.id === hunt.id)
+    db.exec("UPDATE players SET xp=100,level=3,sigil='stone'")
+    let rev = 0
+    if (trained) {
+      await cmd(rev++, 'train', { member: 'Glasswing', skill: 'trace' })
+      t.mock.timers.tick(301)
+    }
+    db.prepare('UPDATE players SET x=?,z=?').run(hunt.x, hunt.z)
+    db.prepare('UPDATE enemies SET hp=27 WHERE id=?').run(hunt.id)
+    db.prepare('INSERT INTO elite_counters VALUES(?,1)').run(hunt.id)
+    await cmd(rev++, 'engage', target)
+    t.mock.timers.tick(301)
+    const marked = await cmd(rev++, 'mark', target)
+    assert.equal(foe(marked).hp, 19)
+    assert.equal(marked.self.hp, leader.self.hp - 9)
+    assert.equal(foe(marked).forecast.unmarkedStrikeDamage, trained ? 19 : 11)
+    assert.equal(foe(marked).forecast.incomingDamage, 21)
+    await invoke('act', { rev: 0, action: 'engage', ...target }, ally.token)
+    reopen()
+    t.mock.timers.tick(elapsed)
+    const retry = await cmd(rev - 1, 'mark', target)
+    assert.equal(retry.battle.setup, trained ? 'trace' : undefined)
+    assert.equal(foe(retry).markedMs, Math.max(0, 8000 - elapsed))
+    const forecast = foe(retry).forecast
+    assert.equal(forecast.strikeDamage, trained || elapsed < 8000 ? 19 : 11)
+    const struck = await cmd(rev, 'strike', target)
+    assert.equal(19 - foe(struck).hp, forecast.strikeDamage)
+    assert.equal(retry.self.hp - struck.self.hp, trained ? 0 : 21)
+    const trail = (await (await invoke('watch', { id: leader.self.id, replay: true })).json()).replay
+    assert.equal(trail.at(-2).setup, trained ? 'trace' : undefined)
+    assert.equal(trail.at(-1).applied, trained && elapsed >= 8000 ? 'trace' : undefined)
+  })
+}
+
+test('Wellspring belongs to Glasswing across swaps and is spent on the next party turn', async (t) => {
+  const { db, invoke } = clockWorld(t)
+  const { token, self } = await (await invoke('join', { name: 'Marshal', role: 'warden', party: [] })).json()
+  let rev = 0
+  const act = async (action, extra = {}, expected = 200) => {
+    t.mock.timers.tick(301)
+    const r = await invoke('act', { rev, action, ...extra }, token)
+    assert.equal(r.status, expected)
+    if (expected === 200) rev++
+    return r.json()
+  }
+  const train = { member: 'Glasswing', skill: 'wellspring' }
+  await act('train', train, 409)
+  db.exec('UPDATE players SET xp=100,level=3,hp=85,x=40,z=32')
+  await act('train', train)
+  await act('train', train, 409)
+  await act('train', { ...train, skill: 'trace', rev: 0 }, 409)
+  await act('party', { party: ['Glasswing'] })
+  db.exec("UPDATE players SET x=6,z=-5; UPDATE enemies SET hp=80,maxHp=80 WHERE id='e-0'")
+  const target = { target: 'e-0' }
+  await act('train', { ...train, skill: 'trace' }, 409)
+  await act('engage', target)
+  await act('guard')
+  const ready = await act('rest')
+  assert.equal(ready.battle.setup, 'wellspring')
+  const f = ready.enemies.find((e) => e.id === target.target).forecast
+  assert.deepEqual([f.strikeDamage, f.markDamage], [20, 11])
+  const hit = await act('mark', target)
+  assert.equal(hit.battle.setup, undefined)
+  assert.equal(hit.enemies.find((e) => e.id === target.target).hp, 69)
+  await act('rest')
+  assert.equal((await act('guard')).battle.setup, undefined)
+  await act('rest')
+  assert.equal((await act('flee')).battle, null)
+  const switched = await act('train', { ...train, skill: 'trace' })
+  assert.deepEqual(switched.tactics.training, { Glasswing: 'trace' })
+  const watch = await (await invoke('watch', { id: self.id, replay: true })).json()
+  assert.equal(watch.replay.find((r) => r.action === 'mark').applied, 'wellspring')
+  assert.deepEqual(watch.replay.at(-1).member, { name: 'Glasswing', role: 'seer' })
+  assert.equal(watch.replay.at(-1).skill, 'trace')
+})
+
+test('solo Glasswing cannot carry her setup across an ally kill, another enemy life, or revival', async (t) => {
+  const { db, invoke } = clockWorld(t)
+  const join = async (name, party) => (await invoke('join', { name, role: 'seer', party })).json()
+  const solo = await join('Glasswing', [])
+  const ally = await join('Ally')
+  const train = { member: 'Glasswing', skill: 'trace' }
+  const target = { target: 'e-0' }
+  let rev = 0
+  const act = async (action, extra = {}) => {
+    t.mock.timers.tick(301)
+    const r = await invoke('act', { rev: rev++, action, ...extra }, solo.token)
+    assert.equal(r.status, 200)
+    return r.json()
+  }
+  db.exec('UPDATE players SET level=3,xp=100')
+  assert.equal((await invoke('act', { rev: 0, action: 'train', ...train }, ally.token)).status, 409)
+  assert.equal(ally.tactics.training, undefined)
+  await act('train', train)
+  await act('engage', target)
+  assert.equal((await act('mark', target)).battle.setup, 'trace')
+  const allyHit = await invoke('act', { rev: 0, action: 'strike', ...target }, ally.token)
+  assert.equal(allyHit.status, 200)
+  assert.equal((await (await invoke('look', {}, solo.token)).json()).battle, null)
+  t.mock.timers.tick(20000)
+  assert.equal((await act('engage', target)).battle.setup, undefined)
+  db.prepare('UPDATE players SET hp=1 WHERE id=?').run(solo.self.id)
+  const dead = await act('mark', target)
+  assert.equal(dead.self.hp, 0)
+  assert.equal(dead.battle, null)
+  const { replay } = await (await invoke('watch', { id: solo.self.id, replay: true })).json()
+  assert.equal(replay.at(-1).setup, undefined)
+  t.mock.timers.tick(3000)
+  assert.equal((await act('rest')).tactics.training.Glasswing, 'trace')
+  assert.equal((await act('engage', target)).battle.setup, undefined)
+})

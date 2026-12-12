@@ -17,16 +17,19 @@ export function publicParty(hero, row) {
     ...JSON.parse(row.companions).map((name) => companions.get(name)),
   ]
   const battle = row.target
-    ? { target: row.target, turn: row.turn, slot: (row.turn - 1) % party.length }
+    ? { target: row.target, turn: row.turn, slot: (row.turn - 1) % party.length, ...(row.setup && { setup: row.setup }) }
     : null
-  return { party, town: townAt(hero)?.name ?? null, battle }
+  return { training: { Glasswing: row.glasswing }, party, town: townAt(hero)?.name ?? null, battle }
 }
 
 export function partyActions(hero, mode, sigils) {
   if (!hero.hp) return ['rest']
   if (mode.battle) return ['strike', 'mark', 'guard', 'rest', 'flee']
   const actions = ['move', 'engage', 'rest']
-  if (mode.town) actions.push('party')
+  if (mode.town) {
+    actions.push('party')
+    if (hero.level >= 3) actions.push('train')
+  }
   if (sigils.length) actions.push('attune')
   return actions
 }

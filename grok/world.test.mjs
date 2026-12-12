@@ -408,3 +408,46 @@ test('browser and SDK opt into the same durable ordered party using only public 
   assert.ok(!JSON.stringify(watch).includes(token))
   assert.equal(watch.replay.length, 2)
 })
+
+test('a pre-training party upgrades in workerd and exposes its benched build through the SDK', async (t) => {
+  const worker = await testWorld(t)
+  async function connect() {
+    const client = new Client({ name: 'training-proof', version: '1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', worker.origin)))
+    t.after(() => client.close())
+    return client
+  }
+  let sdk = await connect()
+  const call = (name, args) => sdk.callTool({ name, arguments: args })
+  const { self, token } = (await call('enter_world', { name: 'Marshal', role: 'warden', party: [] })).structuredContent
+  await worker.stop()
+  const file = (await readdir(worker.stateDirectory, { recursive: true }))
+    .find((f) => f.endsWith('.sqlite') && f.includes('WorldRoom'))
+  const db = new DatabaseSync(join(worker.stateDirectory, file))
+  try {
+    db.exec('ALTER TABLE parties DROP COLUMN glasswing; ALTER TABLE parties DROP COLUMN setup; UPDATE players SET level=3,xp=100')
+  } finally {
+    db.close()
+  }
+  await worker.restart()
+  sdk = await connect()
+  const inspect = async () => (await call('inspect_world', { token })).structuredContent
+  const initial = await inspect()
+  assert.deepEqual(initial.tactics.training, { Glasswing: null })
+  assert.ok(initial.tactics.legalActions.includes('train'))
+  const args = { action: 'train', token, rev: 0, member: 'Glasswing', skill: 'trace', brief: true }
+  for (const invalid of [{ member: 'Pathfinder' }, { skill: 'echo' }, { action: 'guard' }, { skill: undefined }])
+    assert.ok((await call('act_in_world', { ...args, ...invalid })).isError)
+  const brief = (await call('act_in_world', args)).structuredContent
+  assert.deepEqual(brief.tactics.training, { Glasswing: 'trace' })
+  assert.ok(!('events' in brief))
+  assert.equal((await call('act_in_world', args)).structuredContent.self.rev, 1)
+  await worker.restart()
+  sdk = await connect()
+  assert.deepEqual((await inspect()).tactics.training, brief.tactics.training)
+  const watch = (await call('watch_world', { id: self.id, replay: true })).structuredContent
+  assert.deepEqual(watch.tactics.training, brief.tactics.training)
+  assert.equal(watch.replay.length, 1)
+  assert.equal(watch.replay[0].skill, 'trace')
+  assert.ok(!JSON.stringify(watch).includes(token))
+})
