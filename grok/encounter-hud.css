@@ -318,5 +318,17 @@
 
 #turn .shield-hint {
   display: block;
-  font-size: 0.85em;
+  margin: 2px auto;
+  min-height: 28px;
+  padding: 2px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  background: #171623;
+  color: #ffdfa0;
+  font: inherit;
+  font-size: 0.9em;
+}
+#turn .shield-hint:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 1px;
 }
