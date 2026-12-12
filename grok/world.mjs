@@ -45,8 +45,10 @@ export const joinSchema = z.strictObject({
 })
 export const watchSchema = z.strictObject({ id, replay: z.boolean().optional() })
 export const actShape = {
-  action: z.enum(['move', 'strike', 'guard', 'mark', 'rest', 'attune', 'party', 'engage', 'flee']),
+  action: z.enum(['move', 'strike', 'guard', 'mark', 'rest', 'attune', 'party', 'engage', 'flee', 'train']),
   party: partySchema.optional(),
+  member: z.literal('Glasswing').optional(),
+  skill: z.enum(['trace', 'wellspring']).optional(),
   rev,
   sigil: z.enum(sigils).optional(),
   x: coord.optional(),
@@ -62,6 +64,8 @@ export const actSchema = z.strictObject(actShape).refine((a) => {
   return (
     (a.party !== undefined) === (a.action === 'party') &&
     (a.sigil !== undefined) === (a.action === 'attune') &&
+    (a.member !== undefined) === (a.action === 'train') &&
+    (a.skill !== undefined) === (a.action === 'train') &&
     (a.x !== undefined) === move &&
     (a.z !== undefined) === move &&
     (a.target !== undefined) === combat
@@ -94,22 +98,26 @@ function restHp(hero) {
 }
 
 // Both the snapshot and the transaction use this calculation at their own observation time.
-function forecast(hero, enemy, phase, activeRole) {
+function forecast(hero, enemy, phase, activeRole, setup) {
   const charged = phase === 2
   // A capped hit cannot be inverted by subtracting the temporary bonus.
   const strike =
     roles[activeRole ?? hero.role].hit + hero.level - 1 + (hero.sigil === 'ember' ? 4 : 0)
   const mark = 3 + hero.level - 1 + (activeRole === 'seer' ? 3 : 0)
-  const bonus = enemy.markedMs > 0 ? 4 : 0
+  const marked = enemy.markedMs > 0
+  const markedStrike = activeRole === 'ranger' ? 8 : 4
+  const spring = setup === 'wellspring' ? 6 : 0
+  const strikeWithoutMark = strike + spring + (setup === 'trace' ? markedStrike : 0)
+  const markWithoutMark = mark + spring
   const incoming = enemy.level * (charged ? 8 : 4)
   const guarded = charged ? Math.ceil(incoming / 4) : Math.max(1, incoming - 6)
   const ward = hero.sigil === 'stone' ? 3 : 0
   return {
-    strikeDamage: Math.min(enemy.hp, strike + bonus + (bonus && activeRole === 'ranger' ? 4 : 0)),
-    markDamage: Math.min(enemy.hp, mark + bonus),
-    ...(bonus && {
-      unmarkedStrikeDamage: Math.min(enemy.hp, strike),
-      unmarkedMarkDamage: Math.min(enemy.hp, mark)
+    strikeDamage: Math.min(enemy.hp, marked ? strike + spring + markedStrike : strikeWithoutMark),
+    markDamage: Math.min(enemy.hp, markWithoutMark + (marked ? 4 : 0)),
+    ...(marked && {
+      unmarkedStrikeDamage: Math.min(enemy.hp, strikeWithoutMark),
+      unmarkedMarkDamage: Math.min(enemy.hp, markWithoutMark)
     }),
     incomingDamage: Math.min(hero.hp, Math.max(1, incoming - ward)),
     guardedDamage: Math.min(hero.hp, Math.max(1, guarded - ward)),
@@ -163,6 +171,9 @@ export class WorldRoom {
     }
     if (!this.rows('PRAGMA table_info(enemies)').some((column) => column.name === 'life'))
       this.sql.exec('ALTER TABLE enemies ADD COLUMN life INTEGER NOT NULL DEFAULT 0')
+    const partyColumns = this.rows('PRAGMA table_info(parties)').map((column) => column.name)
+    if (!partyColumns.includes('glasswing')) this.sql.exec('ALTER TABLE parties ADD COLUMN glasswing TEXT')
+    if (!partyColumns.includes('setup')) this.sql.exec('ALTER TABLE parties ADD COLUMN setup TEXT')
     if (!this.first('SELECT n FROM population'))
       this.storage.transactionSync(() => {
         this.sql.exec('INSERT INTO population VALUES(0,0)')
@@ -293,14 +304,14 @@ export class WorldRoom {
     return publicParty(
       hero,
       this.first(
-        'SELECT p.companions,p.turn,e.id AS target FROM parties p LEFT JOIN enemies e ON e.id=p.target AND e.life=p.life WHERE p.player=?',
+        'SELECT p.companions,p.turn,p.glasswing,p.setup,e.id AS target FROM parties p LEFT JOIN enemies e ON e.id=p.target AND e.life=p.life WHERE p.player=?',
         hero.id
       )
     )
   }
   startBattle(id, target) {
     this.sql.exec(
-      'UPDATE parties SET target=?,life=(SELECT life FROM enemies WHERE id=?),turn=1 WHERE player=?',
+      'UPDATE parties SET target=?,life=(SELECT life FROM enemies WHERE id=?),turn=1,setup=NULL WHERE player=?',
       target,
       target,
       id
@@ -311,7 +322,8 @@ export class WorldRoom {
     const hero = this.first('SELECT ' + fields + ',guard,ready FROM players WHERE id=?', id)
     if (!hero) throw new WorldError(404, 'Unknown hero.')
     const { guard, ready, ...self } = hero
-    const mode = this.partyState(self)
+    const { training, ...partyView } = this.partyState(self) ?? {}
+    const mode = training ? partyView : null
     const activeRole = mode?.battle ? mode.party[mode.battle.slot].role : undefined
     const reach = roles[self.role].reach
     const distance = (e) => Math.hypot(self.x - e.x, self.z - e.z)
@@ -349,7 +361,7 @@ export class WorldRoom {
           ...enemy,
           distance: range,
           inRange: mode?.battle ? mode.battle.target === enemy.id : range <= reach,
-          forecast: enemy.hp ? forecast(hero, enemy, row.phase, activeRole) : null
+          forecast: enemy.hp ? forecast(hero, enemy, row.phase, activeRole, mode?.battle?.target === enemy.id ? mode.battle.setup : null) : null
         })
     }
     const earned = new Set(
@@ -374,6 +386,7 @@ export class WorldRoom {
       reach,
       restHp: restHp(self),
       sigils: choices,
+      ...(training && { training }),
       guarding: Boolean(guard),
       cooldownMs,
       xpToLevel: self.level * 50 - self.xp,
@@ -471,9 +484,11 @@ export class WorldRoom {
     const key = JSON.stringify(
       a.action === 'party'
         ? ['party', a.party]
-        : a.action === 'attune'
-          ? ['attune', a.sigil]
-          : [a.action, a.x, a.z, a.target]
+        : a.action === 'train'
+          ? ['train', a.member, a.skill]
+          : a.action === 'attune'
+            ? ['attune', a.sigil]
+            : [a.action, a.x, a.z, a.target]
     )
     if (p.rev !== a.rev) {
       if (
@@ -496,6 +511,12 @@ export class WorldRoom {
       if (!townAt(p)) throw new WorldError(409, 'Change the party in town.')
       this.setParty(p.id, p.name, a.party)
       this.event(p.id, p.id, 'party', 0, p.x, p.z)
+    } else if (a.action === 'train') {
+      if (!mode || mode.training.Glasswing === a.skill)
+        throw new WorldError(409, 'Form a party and choose a different Glasswing skill.')
+      this.sql.exec('UPDATE parties SET glasswing=? WHERE player=?', a.skill, p.id)
+      combat = { member: { name: 'Glasswing', role: 'seer' }, skill: a.skill }
+      this.event(p.id, p.id, 'train', 0, p.x, p.z)
     } else if (a.action === 'engage') {
       if (!mode) throw new WorldError(409, 'Form a party in town.')
       const row = this.first('SELECT * FROM enemies WHERE id=?', a.target)
@@ -510,17 +531,26 @@ export class WorldRoom {
       p.x = town.x
       p.z = town.z
       p.guard = 0
-      this.sql.exec('UPDATE parties SET target=NULL,turn=0 WHERE player=?', p.id)
+      this.sql.exec('UPDATE parties SET target=NULL,turn=0,setup=NULL WHERE player=?', p.id)
       this.event(p.id, p.id, 'flee', 0, p.x, p.z)
     } else if (battle) {
       if (a.target && a.target !== battle.target)
         throw new WorldError(409, 'Target is outside this battle.')
-      combat = this.fight(p, { ...a, target: battle.target }, now, mode.party[battle.slot].role)
-      combat.member = mode.party[battle.slot]
+      const member = mode.party[battle.slot]
+      combat = this.fight(p, { ...a, target: battle.target }, now, member.role, battle.setup)
+      combat.member = member
       combat.turn = battle.turn
       if (!p.hp || (combat.foe && combat.damage === combat.foe.hp))
-        this.sql.exec('UPDATE parties SET target=NULL,turn=0 WHERE player=?', p.id)
-      else this.sql.exec('UPDATE parties SET turn=turn+1 WHERE player=?', p.id)
+        this.sql.exec('UPDATE parties SET target=NULL,turn=0,setup=NULL WHERE player=?', p.id)
+      else {
+        const skill = mode.training.Glasswing
+        if (
+          member.name === 'Glasswing' && member.role === 'seer' &&
+          ((skill === 'trace' && a.action === 'mark') ||
+            (skill === 'wellspring' && a.action === 'rest'))
+        ) combat.setup = skill
+        this.sql.exec('UPDATE parties SET turn=turn+1,setup=? WHERE player=?', combat.setup ?? null, p.id)
+      }
     } else if (a.action === 'guard') {
       p.guard = 1
       this.event(p.id, p.id, 'guard', 0, p.x, p.z)
@@ -587,7 +617,7 @@ export class WorldRoom {
     this.event(p.id, p.id, 'move', contact?.distance ?? length * step, p.x, p.z)
     if (contact) return this.startBattle(p.id, contact.target)
   }
-  fight(p, a, now, activeRole) {
+  fight(p, a, now, activeRole, setup) {
     const row = this.first(enemyQuery + ' WHERE enemies.id=?', a.target)
     if (!row) throw new WorldError(404, 'Unknown enemy.')
     const e = enemyAt(row, now)
@@ -601,7 +631,7 @@ export class WorldRoom {
     const heal = a.action === 'rest' ? restHp(p) : 0
     p.hp += heal
     if (a.action === 'guard') p.guard = 1
-    const next = forecast(p, e, row.phase, activeRole)
+    const next = forecast(p, e, row.phase, activeRole, setup)
     const hit = defensive ? 0 : mark ? next.markDamage : next.strikeDamage
     const hp = e.hp - hit
     if (defensive) this.event(p.id, p.id, a.action, heal, p.x, p.z)
@@ -624,6 +654,10 @@ export class WorldRoom {
       this.event(p.id, e.id, a.action, hit, e.x, e.z)
     }
     const record = { foe, damage: hit, counter: 0 }
+    if (setup && !defensive) {
+      const base = forecast(p, e, row.phase, activeRole)
+      if (hit > (mark ? base.markDamage : base.strikeDamage)) record.applied = setup
+    }
     if (hp) {
       if (hunt)
         this.sql.exec(
