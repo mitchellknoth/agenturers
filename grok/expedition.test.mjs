@@ -118,6 +118,7 @@ test('return draft pins only a living field Marshal using public fields', () => 
   assert.doesNotMatch(draft,/PRIVATE|companion_turn|await_party_turn/)
   assert.match(draft,/approval for each move/)
   assert.match(draft,/8 moves/)
+  assert.match(draft,/After EVERY move check same ID, same kills, rev advanced by one/)
   for (const change of [{town:'Cinderwatch'}, {town:'Dawnpost'}, {town:undefined}, {battle:{}},
     {battle:undefined}, {party:[]}, {self:{...field.self,level:2}}, {self:{...field.self,hp:0}},
     {self:{...field.self,name:'Glasswing'}}, {self:{...field.self,id:'invalid'}}])
