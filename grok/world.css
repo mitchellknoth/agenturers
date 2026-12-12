@@ -276,6 +276,10 @@ dialog a {
   font: 13px Cinzel;
   color: var(--gold);
 }
+#notice.expedition-finish {
+  white-space: pre-line;
+  width: max-content;
+}
 #notice {
   width: fit-content;
   max-width: 95%;

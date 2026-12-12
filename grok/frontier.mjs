@@ -14,7 +14,7 @@ import { drawMap, huntList, rallying } from './atlas.mjs'
 import { pilots } from './pilots.mjs'
 import { companions, quest, continueQuest, skillName } from './party.mjs'
 import { paintCompany, partyEditor, portrait } from './company.mjs'
-import { expeditionPlan, expeditionProgress, observedReturn, returnDraft } from './expedition.mjs'
+import { expeditionPlan, expeditionProgress, expeditionNotice, observedReturn, returnDraft } from './expedition.mjs'
 import { prepareParty, assignPanel, expeditionPanel } from './dispatch.mjs'
 import { runeOrder, turnOrder } from './orders.mjs'
 import { drillSeat, sameDrillBasis } from './drill.mjs'
@@ -72,8 +72,9 @@ const approachHint = 'Closing the distance. Choose your move when in range.'
 function clearApproachHint() {
   if ($('notice').textContent === approachHint) $('notice').hidden = true
 }
-function notice(text) {
+function notice(text, finish = false) {
   clearTimeout(noticeTimer)
+  $('notice').classList.toggle('expedition-finish', finish)
   $('notice').hidden = false
   $('notice').textContent = text
   noticeTimer = setTimeout(() => ($('notice').hidden = true), 3700)
@@ -1012,13 +1013,14 @@ function update(s) {
     }
   }
 
+  let finish = ''
   if (expedition) {
     const progress = expeditionProgress(expedition, s)
     if (watch && progress.end) completedReturn = observedReturn(expedition, s, progress)
     refreshExpedition?.(progress, Boolean(completedReturn))
     if (progress.end) {
       expedition = null
-      notice(progress.end + ' · Captain +' + progress.xp + ' XP')
+      if (!refreshExpedition || !$('panel').open) finish = expeditionNotice(progress)
     }
   }
   if (completedReturn && completedReturn !== returnDraft(s)) {
@@ -1030,7 +1032,10 @@ function update(s) {
     }
     for (const id of ['openReturn', 'copyReturn']) if ($(id)) $(id).disabled = true
   }
-  if (watch && historyView.active) return
+  if (watch && historyView.active) {
+    if (finish) notice(finish, true)
+    return
+  }
   const entering = s.battle && snapshot?.battle?.target !== s.battle.target
   const leaving = snapshot?.battle && !s.battle
   if ($('panel').open && ($('seats') || $('watchId'))) {
@@ -1102,7 +1107,8 @@ function update(s) {
     $('company').textContent = 'Form party'
   }
   $('zone').textContent = s.town || place(self.x, self.z)
-  if (!watch && atLodge(s) && previousTown !== s.town) notice('Survey Lodge · Open the map to compare hunt routes.')
+  let announcement = ''
+  if (!watch && atLodge(s) && previousTown !== s.town) announcement = 'Survey Lodge · Open the map to compare hunt routes.'
   $('turn').hidden = !fighting
   if (fighting) {
     const actor = s.party[s.battle.slot]
@@ -1253,15 +1259,15 @@ function update(s) {
       (h) => h.earned && previousHunts.some((old) => old.id === h.id && !old.earned),
     )
   if (prize) {
-    notice('Trophy earned · ' + prize.name + ' · +' + prize.bonusXp + ' XP bonus')
+    announcement = 'Trophy earned · ' + prize.name + ' · +' + prize.bonusXp + ' XP bonus'
     if (prize.id === tracked?.id) cancelTravel()
   }
   if (!watch && s.tactics?.huntHall?.status === 'won') {
     const atHall = s.town === 'Dawnpost' && !s.battle && self.hp > 0
     $('hint').textContent = atHall ? 'Kiln pennant ready · Party → Hunt Hall' : 'Kiln pennant ready · Party → Under the Bell'
     if (previousHall !== 'won' || before?.id !== self.id || (atHall && previousTown !== s.town))
-      notice(atHall ? 'Under the Bell complete. Mount your kiln pennant here.' :
-        'Under the Bell complete. Return to Dawnpost to mount your kiln pennant.')
+      announcement = atHall ? 'Under the Bell complete. Mount your kiln pennant here.' :
+        'Under the Bell complete. Return to Dawnpost to mount your kiln pennant.'
   }
   if (tracked && arrived && !quarry.hp)
     $('readout').textContent =
@@ -1288,7 +1294,9 @@ function update(s) {
     drawMap($('atlas'), true, snapshot, tracked)
     refreshHunts?.(snapshot)
   }
-  if (acknowledged) notice('Another party took the charge. Recheck the counter.')
+  if (acknowledged) announcement = 'Another party took the charge. Recheck the counter.'
+  // A trophy can arrive in the same snapshot as the second victory.
+  if (finish || announcement) notice([finish, announcement].filter(Boolean).join('\n'), Boolean(finish))
   controls()
 }
 function controls() {

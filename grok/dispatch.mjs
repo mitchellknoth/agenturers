@@ -168,6 +168,7 @@ export function expeditionPanel(root, plan, watch, validate) {
   const progress = document.createElement('div')
   progress.id = 'expeditionProgress'
   progress.setAttribute('role', 'status')
+  progress.setAttribute('aria-atomic', 'true')
   progress.innerHTML = '<strong></strong><span></span>'
   const { message, manual, clear, show } = draftOutput()
   const rewards = document.createElement('p')
@@ -259,9 +260,15 @@ export function expeditionPanel(root, plan, watch, validate) {
       if (copy) copy.disabled = Boolean(end)
     }
     if (end) {
+      // The progress region announces the result. Retire copy instructions
+      // and reveal the heading without moving focus on any live poll.
+      message.removeAttribute('role')
+      root.classList.add('finished')
       clear()
       message.textContent = canReturn ? 'Open Party for a fresh expedition or a return to Cinderwatch.' :
         'These drafts have ended. Open Party for a new expedition.'
+      const panel = root.closest('dialog[open]')
+      if (panel) panel.scrollTop = 0
     }
   }
 }

@@ -199,3 +199,7 @@
   margin: 0;
   accent-color: #abede2;
 }
+
+#copy:has(> #dispatch.finished) > p {
+  display: none;
+}
