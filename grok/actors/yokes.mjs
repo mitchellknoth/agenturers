@@ -10,7 +10,11 @@ export function fittedYoke(w, chest, tile, wrap) {
     const base = new Color(ground),
       facing = new Color(light),
       paint = new Color()
-    const sections = 20
+    const sections = tile === 4 ? 26 : 20
+    // Concentrate rows at the shoulder of Goldveil’s long lapel.
+    // A straight chord cuts through the lining on this tight bend.
+    const across = tile === 10 && start < 0 ? 10 : 6
+    const section = (v) => (across === 10 ? v * (0.43 + 0.57 * v) : v)
     // A diagonal pressure crease leads from the shoulder into the fold.
     const crease = (u, t) => t - (0.25 + 0.45 * u + 0.09 * Math.sin(pi * u))
     function point(u, t, lift = 0) {
@@ -19,12 +23,20 @@ export function fittedYoke(w, chest, tile, wrap) {
       const turn = Math.sin(pi * t)
       const ridge = Math.exp(-55 * crease(u, t) ** 2)
       const seat = tile === 3 ? 0.0055 * MathUtils.smoothstep(t, 0.72, 1) : 0
-      const p = wrap(a, lerp(top, hem, t), 0.004 + fold * turn + 0.004 * ridge * turn - seat + lift)
+      const drape = tile === 10 ? MathUtils.smoothstep(t, 0.12, 0.49) : 1
+      const p = wrap(
+        a,
+        lerp(top, hem, t),
+        0.004 + (fold + 0.004 * ridge) * turn * drape - seat + lift,
+      )
       // Radial ease alone misses the nearly horizontal top of the stole.
       // Lift over the shoulder and taper back to the collar and brooch.
-      if (tile === 3) {
+      if (tile !== 2) {
         const crown = Math.exp(-(((p[1] - 0.525) / 0.024) ** 2))
-        p[1] += 0.003 * crown * MathUtils.smoothstep(Math.abs(p[0]), 0.04, 0.128)
+        p[1] +=
+          (tile === 3 ? 0.0055 : tile === 4 ? 0.0065 : 0.0045 * MathUtils.smoothstep(t, 0, 0.15)) *
+          crown *
+          MathUtils.smoothstep(Math.abs(p[0]), 0.028, 0.093)
       }
       return p
     }
@@ -42,11 +54,30 @@ export function fittedYoke(w, chest, tile, wrap) {
             .getHex()
         },
         sections,
-        6,
-        (u, t) => point(u, t),
+        across,
+        (u, t) => point(u, section(t)),
         true,
       ),
     )
+    if (tile !== 2) {
+      w.shell(
+        chest,
+        ground,
+        sections,
+        1,
+        (u, t) => {
+          const [x, y, z] = point(u, 0, -0.007 * t)
+          return [x, y - 0.008 * t, z]
+        },
+        true,
+      )
+    }
+    // A silver border follows the folded edge of the wing.
+    if (tile === 4) {
+      const band = (u, t, d = 0) => point(u, 0.018 + 0.122 * t, 0.0008 + d)
+      w.shell(chest, 0x244659, sections, 2, (u, t) => band(u, t), true)
+      w.shell(chest, binding, sections, 1, (u, t) => band(u, t * 0.3, 0.001))
+    }
     // A turned facing changes both depth and material. Its width follows
     // the cut, tapering into the seam at each end.
     if (turnback) {
@@ -76,7 +107,14 @@ export function fittedYoke(w, chest, tile, wrap) {
     // revers share a seam at pi and only need the front return.
     const ends = tile === 3 || tile === 10 ? [0] : [0, 1]
     for (const end of ends)
-      w.shell(chest, ground, 1, 6, (u, t) => point(end, t, -u * (0.006 + 0.019 * Math.sin(pi * t))), true)
+      w.shell(
+        chest,
+        ground,
+        1,
+        across,
+        (u, t) => point(end, section(t), -u * (0.006 + 0.019 * Math.sin(pi * section(t)))),
+        true,
+      )
   }
   if (tile === 2) {
     // Fold a single waxed storm cape across the covered shoulder. The
@@ -88,7 +126,10 @@ export function fittedYoke(w, chest, tile, wrap) {
         const shoulder = Math.sin(pi * u)
         return [
           0.551 + 0.009 * shoulder,
-          0.543 - 0.131 * shoulder ** 2 - 0.042 * Math.sin(pi * u * 0.84) + 0.016 * Math.sin(2 * pi * u),
+          0.543 -
+            0.131 * shoulder ** 2 -
+            0.042 * Math.sin(pi * u * 0.84) +
+            0.016 * Math.sin(2 * pi * u),
           -0.21 * shoulder,
           0.012 * shoulder,
         ]
@@ -131,7 +172,7 @@ export function fittedYoke(w, chest, tile, wrap) {
           const wing = Math.sin(pi * u)
           const scallop = Math.sin(2 * pi * u) ** 2
           return [
-            0.456 + 0.099 * Math.sin(pi * u * 0.8),
+            0.451 + 0.086 * Math.sin(pi * u),
             0.419 + 0.054 * wing - 0.067 * scallop,
             side * 0.28 * wing,
             0.008 + 0.008 * scallop,
@@ -153,7 +194,7 @@ export function fittedYoke(w, chest, tile, wrap) {
         (u) => {
           const leaf = Math.exp(-35 * (u - 0.23) ** 2)
           return [
-            0.536 + 0.022 * Math.sin(pi * u),
+            0.536 + 0.012 * Math.sin(pi * u),
             0.488 - (side < 0 ? 0.199 : 0.083) * leaf,
             -0.43 * leaf,
             0.008 + 0.004 * leaf,

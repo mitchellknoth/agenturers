@@ -72,3 +72,96 @@ test('Runekeeper’s violet and ivory shoulder facings cover the armholes in pro
     actor.dispose()
   }
 })
+
+// The binding follows a sampled fold. A seam that clears its control points
+// can still be buried halfway across one of the rendered triangles.
+test('the four folded collars keep their metal edges outside the fabric', () => {
+  const ray = new Raycaster(),
+    dye = new Color(),
+    center = new Vector3(),
+    v = new Vector3()
+  for (const [role, name, color, low, high] of [
+    ['ranger', 'Goldveil', 0xe3bb6a, 0.5, 0.544],
+    ['seer', 'Runekeeper', 0xded1f5, 0.488, 0.553],
+    ['seer', 'Glasswing', 0xf5effa, 0.5, 0.55],
+    ['ranger', 'Pathfinder', 0xe3bb6a, 0.47, 0.572],
+  ]) {
+    const hero = createActor(role, name)
+    try {
+      const chest = hero.root.getObjectByName('chest')
+      const cloth = chest.children.find((m) => m.isMesh && m.material.roughness === 0.94)
+      const rim = chest.children.find((m) => m.isMesh && m.material.metalness > 0)
+      const { position, color: pigment } = rim.geometry.attributes
+      assert.equal(rim.geometry.index, null)
+      let samples = 0
+      for (let i = 0; i < position.count; i += 3) {
+        if (dye.fromBufferAttribute(pigment, i).getHex() !== color) continue
+        center.set(0, 0, 0)
+        for (let j = 0; j < 3; j++) center.add(v.fromBufferAttribute(position, i + j))
+        center.multiplyScalar(1 / 3)
+        if (center.y < low || center.y > high) continue
+        ray.ray.direction.set(-center.x, 0, -center.z).normalize()
+        ray.ray.origin.copy(center).addScaledVector(ray.ray.direction, -0.5)
+        const [surface] = ray.intersectObject(cloth, false)
+        const gap = surface?.distance - 0.5
+        assert.ok(gap > 0 && gap < 0.005, name + ' trim at ' + center.toArray() + ' gap ' + gap)
+        samples++
+      }
+      assert.ok(samples >= 40, name + ' binding disappeared')
+    } finally {
+      hero.dispose()
+    }
+  }
+})
+
+test('front-facing shoulder fabric covers the lining across the tight bend', () => {
+  const ray = new Raycaster(new Vector3(), new Vector3(0, 0, -1))
+  for (const [role, name, left, right, low, high] of [
+    ['seer', 'Runekeeper', 78, 108, 523, 531],
+    ['ranger', 'Goldveil', -100, -66, 514, 526],
+  ]) {
+    const hero = createActor(role, name)
+    try {
+      const chest = hero.root.getObjectByName('chest')
+      const jacket = chest.getObjectByName('jacket')
+      const cloth = chest.children.find((m) => m.isMesh && m.material.roughness === 0.94)
+      for (let x = left; x <= right; x += 2)
+        for (let y = low; y <= high; y++) {
+          ray.ray.origin.set(x / 1000, y / 1000, 1)
+          const [hit] = ray.intersectObjects([cloth, jacket], false)
+          assert.ok(hit?.object === cloth, name + ' lining visible at ' + [x, y])
+        }
+    } finally {
+      hero.dispose()
+    }
+  }
+})
+
+test('the print stays out of Glasswing’s wing opening and Pathfinder’s bow shoulder', () => {
+  for (const [role, name] of [
+    ['seer', 'Glasswing'],
+    ['ranger', 'Pathfinder'],
+  ]) {
+    const hero = createActor(role, name)
+    try {
+      const jacket = hero.root.getObjectByName('jacket')
+      const { position, opening } = jacket.geometry.attributes
+      let samples = 0
+      for (let i = 0; i < position.count; i++) {
+        const x = position.getX(i),
+          y = position.getY(i),
+          z = position.getZ(i)
+        const inside =
+          name === 'Glasswing'
+            ? z > 0 && y > 0.487 && y < 0.508 && Math.abs(x) < 0.084
+            : x > 0.083 && z < -0.01 && y > 0.48 && y < 0.521
+        if (!inside) continue
+        assert.ok(opening.getX(i) > 0.69, name + ' printed cloth at ' + [x, y, z])
+        samples++
+      }
+      assert.ok(samples >= 10, name + ' opening disappeared')
+    } finally {
+      hero.dispose()
+    }
+  }
+})

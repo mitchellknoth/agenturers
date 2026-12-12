@@ -11,8 +11,8 @@ const ink = 0x211b2b,
   silver = 0xe0ddea
 const tint = (a, b, t) => new Color(a).lerp(new Color(b), t).getHex()
 
-// A neckline is a single pattern. The cloth mask and both edges of the
-// binding sample the same line in chest coordinates.
+// Cut the main fabric on the piping line. Under a raised yoke the
+// opening extends past that seam so the print ends inside the fold.
 export function neckline(tile, x) {
   switch (tile) {
     case 2:
@@ -34,8 +34,30 @@ export function neckline(tile, x) {
 export function cutaway(tile, x, y, a) {
   const line = neckline(tile, x)
   if (line === undefined) return 0
-  const side = tile === 3 || tile === 4 ? 0.496 : 0.537
-  const limit = lerp(side, line, smoothstep(Math.cos(a), -0.45, 0.64))
+  const forward = Math.cos(a)
+  if (tile === 2 && x > 0 && forward < 0.15)
+    return Math.max(
+      smoothstep(y, 0.512, 0.534),
+      smoothstep(x, 0.025, 0.07) * smoothstep(y, 0.426, 0.451),
+    )
+  if (tile === 4) {
+    const edge = lerp(
+      0.458,
+      Math.max(0.441, 0.415 + 0.42 * Math.abs(x)),
+      smoothstep(forward, -0.78, 0.34),
+    )
+    return smoothstep(y, edge - 0.01, edge + 0.01)
+  }
+  if (tile === 10) {
+    const v = 0.42 + 0.82 * Math.abs(x - 0.012)
+    const side = smoothstep(Math.abs(x - 0.011), 0.019, 0.036)
+    const edge = lerp(0.545, lerp(v, 0.545, side), smoothstep(forward, 0.44, 0.89))
+    // Keep the lapel's blended edge below the first bare neck ring.
+    const blend = lerp(0.008, 0.005, smoothstep(edge, 0.5, 0.545))
+    return smoothstep(y, edge - blend, edge + blend)
+  }
+  const side = tile === 3 ? 0.496 : 0.537
+  const limit = lerp(side, line, smoothstep(forward, -0.45, 0.64))
   return smoothstep(y, limit - 0.015, limit + 0.015)
 }
 
@@ -137,6 +159,33 @@ export function fastenings(w, chest, tile, neck, { front, wrap, jacket }) {
       (u, t) => at(u, 0.78 * (1 - 0.98 * t), 0.006 + 0.009 * t),
     )
   }
+  // Hammered metal around a bent, tapered enamel insert. Its perimeter
+  // seats on the outer fold, and the center catches a narrow glint.
+  function leaf([x, y], [tx, ty], depth, bow, dye, edge) {
+    const length = Math.hypot(tx - x, ty - y)
+    const nx = (y - ty) / length
+    const ny = (tx - x) / length
+    const shape = (u, t, glass) => {
+      const v = glass ? 0.084 + 0.83 * u : u
+      const bend = Math.sin(Math.PI * v)
+      const width = (0.96 - 0.28 * v) * bend
+      const q = bow * bend + (2 * t - 1) * (glass ? 0.69 : 1) * depth * width
+      const ridge = (1 - Math.abs(2 * t - 1)) * width
+      return front(
+        lerp(x, tx, v) + nx * q,
+        lerp(y, ty, v) + ny * q,
+        0.002 + 0.0025 * ridge + (glass ? 0.002 : 0),
+      )
+    }
+    w.shell(chest, edge, 10, 2, (u, t) => shape(u, t, false))
+    w.shell(
+      chest,
+      (u, t) => tint(dye, edge, 0.18 + 0.45 * u * (1 - t)),
+      8,
+      2,
+      (u, t) => shape(u, t, true),
+    )
+  }
   function piping(c, width, depth) {
     const [start, end] = {
       2: [-0.076, 0.088],
@@ -158,8 +207,8 @@ export function fastenings(w, chest, tile, neck, { front, wrap, jacket }) {
       30,
     )
   }
-  const strapTop = collar(w, chest, tile, neck, wrap, front)
   const hasYoke = [2, 3, 4, 10].includes(tile)
+  const strapTop = collar(w, chest, tile, neck, wrap, front, hasYoke)
   const yoke = hasYoke ? fittedYoke(w, chest, tile, wrap) : []
   if (open && tile !== 4) {
     piping(tile === 11 ? 0xa86673 : ink, 0.024, 0.0045)
@@ -242,14 +291,58 @@ export function fastenings(w, chest, tile, neck, { front, wrap, jacket }) {
     enamel(-0.002, 0.444, 0.037, 0.036, 0x2b3344, silver, 6, 0.014)
     enamel(-0.002, 0.444, 0.018, 0.019, 0x3edce8, 0x68647b, 6, 0.028)
   } else if (tile === 2) {
+    // Fasten the open end of the V beneath the field cape.
+    const tie = (t) => [0.085 - 0.044 * t, 0.487 + 0.043 * t - 0.008 * Math.sin(Math.PI * t)]
+    ribbon(ink, tie, 0.023, 0.007, 14, true)
+    ribbon(gold, tie, 0.003, 0.008, 14)
+    enamel(0.086, 0.487, 0.014, 0.019, 0x284335, brass, 4, 0.008, true)
     enamel(-0.044, 0.483, 0.018, 0.023, 0x8b9e60, brass, 8, 0.02)
   } else if (tile === 3) {
     front = jacketSurface(jacket, yoke)
+    // Echo the crescent on the skirt with a pearl and a cut amethyst.
+    const moon = (u, t) => {
+      const a = (0.31 + 1.38 * u) * Math.PI
+      const beam = 0.019 - 0.0085 * t * Math.sin(Math.PI * u)
+      return front(
+        -0.004 + Math.cos(a) * beam,
+        0.498 + Math.sin(a) * beam,
+        0.004 + 0.003 * Math.sin(t * Math.PI),
+      )
+    }
+    ribbon(silver, (t) => [-0.004, 0.53 - 0.014 * t], 0.003, 0.005, 8)
+    enamel(-0.004, 0.519, 0.005, 0.006, 0xe1cef4, 0xb4a0ca, 6, 0.005, true)
+    w.shell(
+      chest,
+      (u, t) => tint(0x8a709f, 0xfffae6, 0.16 + 0.54 * Math.sin(t * Math.PI) + 0.22 * u),
+      22,
+      3,
+      moon,
+    )
+    enamel(0.006, 0.5, 0.007, 0.014, 0x7443b1, 0xe5cdf5, 4, 0.003, true)
     const chain = (t) => [-0.076 + 0.13 * t, 0.475 + 0.006 * t - 0.031 * Math.sin(Math.PI * t)]
     ribbon(0xab9cb7, chain, 0.0048, 0.004)
     enamel(0.054, 0.481, 0.021, 0.029, 0x8944b6, 0xe0cfe0, 6, 0.001, true)
   } else if (tile === 4) {
     front = jacketSurface(jacket, yoke)
+    // Pair swept upper wings with two shorter, darker tips.
+    for (const side of [-1, 1]) {
+      leaf(
+        [0.026 + side * 0.009, 0.451],
+        [0.026 + side * 0.069, 0.464 + side * 0.012],
+        0.011,
+        -side * 0.016,
+        0x258791,
+        silver,
+      )
+      leaf(
+        [0.026 + side * 0.004, 0.438],
+        [0.026 + side * 0.048, 0.394 + side * 0.013],
+        0.009,
+        -side * 0.011,
+        0x32455b,
+        0xaadfdd,
+      )
+    }
     enamel(0.026, 0.45, 0.022, 0.03, 0x20c7c8, silver, 5, 0.001, true)
   } else if (tile === 5) {
     enamel(0, 0.498, 0.036, 0.042, 0xba581c, brass, 8)
@@ -272,6 +365,13 @@ export function fastenings(w, chest, tile, neck, { front, wrap, jacket }) {
   } else if (tile === 9) {
     enamel(0, 0.473, 0.022, 0.037, 0xaa6bc6, gold, 8)
   } else if (tile === 10) {
+    // Tuck the cord and the gilt ribbon under the collar.
+    const left = (t) => [-0.012 - 0.01 * Math.sin(t * Math.PI), 0.439 + 0.104 * t]
+    ribbon(ink, left, 0.024, 0.005, 19, true)
+    ribbon(brass, left, 0.003, 0.007, 19)
+    const crest = (t) => [0.011 - 0.003 * Math.sin(Math.PI * t), 0.54 - 0.08 * t]
+    ribbon(0xc6ae65, crest, 0.004, 0.004, 17)
+    enamel(0.011, 0.453, 0.009, 0.017, 0x186756, brass, 6, 0.007, true)
     enamel(-0.067, 0.434, 0.014, 0.018, 0x468678, brass, 6, 0.018)
   } else if (tile === 11) {
     for (let k = 0; k < 5; k++) {
