@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { Box3, Color, Matrix4, Ray, Triangle, Vector3 } from 'three'
 import { createActor } from '../actors.mjs'
 import { pilots } from '../pilots.mjs'
+import { inspectionTurn } from '../inspection-turn.mjs'
+import { partyPortrait } from '../lenses.mjs'
 
 // The batches combine several pattern pieces. Locate a material by its dye,
 // without depending on the draw order or vertex offsets in the merged mesh.
@@ -131,6 +133,32 @@ test('party hands clear the coat, sash, hair and thigh in every seat', (t) => {
     } finally {
       actor.dispose()
     }
+  }
+})
+
+test('Herald’s loose coat clears the wrist as the Party turns back to front', (t) => {
+  t.mock.method(Math, 'random', () => 0.75 / 4)
+  const actor = createActor('ranger', 'Herald')
+  try {
+    const { yaw } = partyPortrait(4, 1280, 720).offsets[0]
+    const turn = inspectionTurn()
+    const parts = (bone) => actor.root.getObjectByName(bone).children.filter((m) => m.isMesh)
+    const coat = parts('chest'),
+      fingers = parts('wrist1')
+    assert.ok(fingers.length && coat.length)
+    for (let frame = 0; frame < 86; frame++) {
+      const now = (frame * 1000) / 36
+      if (frame === 15) turn.step((-2 * Math.PI) / 3, now)
+      if (frame === 52) turn.step(0, now)
+      actor.root.rotation.y = yaw + turn.sample(now)
+      actor.update(frame ? 1 / 36 : 0)
+      actor.poseForRoster(0, 4)
+      if (frame < 52) continue
+      actor.root.updateMatrixWorld(true)
+      for (const hand of fingers) clearHand(hand, coat, 'Herald wrist at frame ' + frame)
+    }
+  } finally {
+    actor.dispose()
   }
 })
 

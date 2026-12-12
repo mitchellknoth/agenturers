@@ -150,7 +150,9 @@ export function rosterPose(bone, alias, angle, age, seat) {
   } else if (broad) {
     bone['arm-1'].rotation.set(-0.19, -0.28, gathered ? -0.189 : -0.36)
     bone['hand-1'].rotation.set(-1.08, 0.23, 0.55)
-    bone.arm1.rotation.set(0.16, -0.11, gathered ? 0.22 : 0.24)
+    // Leave room for the swinging coat when returning from profile.
+    const clearance = alias === 'herald' ? 0.25 : 0.22
+    bone.arm1.rotation.set(0.16, -0.11, gathered ? clearance : 0.24)
     if (alias === 'watchtower') {
       // The front view used to see four fingertip ends in a row.
       bone['hand-1'].rotation.set(-0.94, 0.51, 0.68)
