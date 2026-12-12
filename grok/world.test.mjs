@@ -713,3 +713,130 @@ test('release-16 room upgrades, then two assigned Bots pass Volley to Challenge 
   ])
   assert.equal((await path('inspect_world',auth(ranger))).self.rev,0)
 })
+
+test('private drill via SDK and browser uses one guarded training receipt across restart', async t => {
+  const worker = await testWorld(t)
+  async function connect() {
+    const client = new Client({ name: 'drill-proof', version: '1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', worker.origin)))
+    t.after(() => client.close())
+    return (name, args) => client.callTool({ name, arguments: args })
+  }
+  let call = await connect()
+  const play = async (name, args) => {
+    const r = await call(name, args)
+    assert.ok(!r.isError, r.content[0]?.text)
+    return r.structuredContent
+  }
+  const post = (op, body, token) =>
+    fetch(worker.origin + '/world/' + op, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(token && { authorization: 'Bearer ' + token }) },
+      body: JSON.stringify(body)
+    })
+  const captain = await play('enter_world', {
+    name: 'Marshal',
+    role: 'warden',
+    party: ['Ironwright', 'Pathfinder']
+  })
+  const guest = await play('enter_world', { name: 'Ironwright', role: 'warden' })
+  const auth = { token: captain.token, expectedHero: captain.self.id }
+  const inspect = () => play('inspect_world', auth)
+  const assign = { action: 'assign', member: 'Ironwright', controller: guest.self.id }
+  await play('act_in_world', { ...auth, ...assign, rev: 0 })
+  const changeFixture = async fn => {
+    await worker.stop()
+    const file = (await readdir(worker.stateDirectory, { recursive: true })).find(
+      f => f.endsWith('.sqlite') && f.includes('WorldRoom')
+    )
+    const db = new DatabaseSync(join(worker.stateDirectory, file))
+    try {
+      fn(db)
+    } finally {
+      db.close()
+    }
+    await worker.restart()
+    call = await connect()
+  }
+  await changeFixture(db =>
+    db.prepare("UPDATE players SET xp=100,level=3,sigil='stone' WHERE id=?").run(captain.self.id)
+  )
+  const initial = await inspect()
+  const drill = initial.tactics.drill
+  assert.deepEqual(drill.cover, { early: [82, 15], late: [82, 15] })
+  assert.deepEqual((await (await post('look', {}, captain.token)).json()).tactics.drill, drill)
+  const redact = s => {
+    assert.equal(s.tactics.drill, undefined)
+    assert.ok(!JSON.stringify(s).includes('"basis"'))
+  }
+  redact(await play('view_world', auth))
+  redact(await play('watch_world', { id: captain.self.id, replay: true }))
+  redact(
+    await play('await_party_turn', {
+      ...auth,
+      captain: captain.self.id,
+      startRev: 1,
+      startKills: 0,
+      waitMs: 5
+    })
+  )
+  const old = { rev: 1, action: 'train', member: 'Ironwright', skill: 'cover', drill: drill.basis }
+  // XP can arrive as an assist, between inspect and act, without a captain action.
+  await changeFixture(db => {
+    for (const table of ['events', 'receipts', 'hero_replay'])
+      assert.equal(db.prepare('SELECT count(*) AS n FROM ' + table).get().n, 1)
+    db.prepare('UPDATE players SET xp=150,level=4 WHERE id=?').run(captain.self.id)
+  })
+  assert.equal((await post('act', old, captain.token)).status, 409)
+  assert.ok((await call('act_in_world', { ...auth, ...old })).isError)
+  const request = { ...old, drill: (await inspect()).tactics.drill.basis }
+  for (const diff of [{ hero: guest.self.id }, { hp: 2 }, { sigil: 'ember' }]) {
+    assert.equal(
+      (await post('act', { ...request, drill: { ...request.drill, ...diff } }, captain.token)).status,
+      409
+    )
+  }
+  // A cleared then reissued grant has the same visible owner but invalidates the old preparation.
+  await play('act_in_world', { ...auth, ...assign, controller: null, rev: 1 })
+  await delay(320)
+  await play('act_in_world', { ...auth, ...assign, rev: 2 })
+  assert.equal((await post('act', request, captain.token)).status, 409)
+  const fresh = (await inspect()).tactics.drill
+  const body = { ...old, rev: 3, drill: fresh.basis }
+  await delay(320)
+  const accepted = await play('act_in_world', { ...auth, ...body, brief: true })
+  redact(accepted)
+  assert.equal(accepted.self.rev, 4)
+  assert.equal(accepted.tactics.training.Ironwright, 'cover')
+  assert.deepEqual(accepted.tactics.controllers, initial.tactics.controllers)
+  await changeFixture(db => {
+    assert.equal(db.prepare("SELECT count(*) AS n FROM events WHERE action='train'").get().n, 1)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM companion_credit').get().n, 0)
+  })
+  const retry = await (await post('act', body, captain.token)).json()
+  redact(retry)
+  assert.deepEqual(retry.self, accepted.self)
+  assert.equal(
+    (await post('act', { ...body, drill: { ...body.drill, hp: 1 } }, captain.token)).status,
+    409
+  )
+  for (const change of [{ action: 'rest' }, { member: 'Glasswing', skill: 'trace' }, { rev: 5 }])
+    assert.equal((await post('act', { ...body, ...change }, captain.token)).status, 400)
+  const watched = await (await post('watch', { id: captain.self.id, replay: true })).json()
+  redact(watched)
+  assert.equal(watched.replay.filter(e => e.action === 'train').length, 1)
+  assert.ok(!JSON.stringify(watched.replay).includes('cover'))
+  await play('act_in_world', { ...auth, action: 'engage', rev: 4, target: 'e-0' })
+  await delay(320)
+  await play('act_in_world', { ...auth, action: 'guard', rev: 5 })
+  await delay(320)
+  const delegated = await play('companion_turn', {
+    token: guest.token,
+    expectedHero: guest.self.id,
+    captain: captain.self.id,
+    action: 'guard',
+    rev: 6
+  })
+  redact(delegated)
+  assert.equal(delegated.battle.setup, 'cover')
+})

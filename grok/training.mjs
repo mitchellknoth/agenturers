@@ -1,3 +1,4 @@
+import { drillSeat } from './drill.mjs'
 import { portrait } from './company.mjs'
 import { skillName } from './party.mjs'
 import './training.css'
@@ -34,7 +35,7 @@ const lessons = {
 
 // Preserve the draft lineup when browsing skills. A lesson changes only
 // after the server accepts the captain's selected member and skill.
-export function trainingPanel(root, train) {
+export function trainingPanel(root, train, rehearse, activeRun) {
   const formation = document.createElement('section')
   formation.id = 'formation'
   formation.append(...root.childNodes)
@@ -49,7 +50,8 @@ export function trainingPanel(root, train) {
     <div class="apprentice"><div><small></small><h3></h3><span></span></div></div>
     <div class="paths"><button><strong></strong><span></span><em></em></button>
       <button><strong></strong><span></span><em></em></button></div>
-    <p role="status"></p><button id="train" class="gold"></button>`
+    <p role="status"></p><button id="train" class="gold"></button>
+    <button id="rehearse">Rehearse Crownfall</button><p id="drillHint"></p>`
   const banner = lesson.querySelector('.apprentice')
   const students = lesson.querySelector('.students')
   const [team, skills] = nav.children
@@ -109,6 +111,9 @@ export function trainingPanel(root, train) {
   confirm.onclick = () => {
     if (!confirm.hidden && !confirm.disabled) train(member, selected)
   }
+  const rehearsal = lesson.querySelector('#rehearse')
+  const drillHint = lesson.querySelector('#drillHint')
+  rehearsal.onclick = () => { if (!rehearsal.disabled) rehearse() }
   function paint() {
     const { self, tactics, party, actions } = current
     if (!Object.hasOwn(tactics.training, member))
@@ -123,6 +128,13 @@ export function trainingPanel(root, train) {
     const pending = formation.querySelector('#saveParty')?.dataset.dirty === 'true'
     const unlocked = self.level >= 3
     const editable = actions.includes('train') && unlocked && !pending
+    rehearsal.hidden = member !== 'Ironwright'
+    rehearsal.disabled = drillSeat(current) === null || pending || activeRun()
+    drillHint.hidden = rehearsal.hidden || !rehearsal.disabled
+    drillHint.textContent = activeRun() ? 'Finish the shared expedition before rehearsal.'
+      : pending ? 'Confirm your formation before rehearsal.'
+        : slot < 0 || party.length < 2 ? 'Add Ironwright and a partner to the confirmed formation.'
+          : 'Rehearse in Cinderwatch at level 3 while alive and outside battle.'
     if (previous !== learned) selected = null
     previous = learned
     banner.querySelector('h3 + span').textContent = slot < 0 ? 'In reserve' : 'Next turn · ' + next.name
