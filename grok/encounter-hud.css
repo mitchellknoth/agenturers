@@ -1,0 +1,292 @@
+/* Keep the target and the commands on opposite edges. Paint containment
+   anchors the target to the game frame even in a short embedded card. */
+.fighting:not(.history) {
+  contain: paint;
+}
+.fighting:not(.history) .vignette {
+  background: linear-gradient(
+    #071225c9,
+    #0c173548 15%,
+    transparent 30% 57%,
+    #05163260 75%,
+    #060f23ef
+  );
+}
+.fighting #region {
+  display: none;
+}
+.fighting:not(.history) #battle {
+  bottom: clamp(10px, 2.3vh, 28px);
+  width: 100%;
+  left: 0;
+  transform: none;
+  --card: clamp(82px, 8vw, 116px);
+}
+.fighting:not(.history) #nav {
+  left: auto;
+  right: 2.2%;
+  top: clamp(12px, 3vh, 24px);
+  bottom: auto;
+}
+.fighting:not(.history) #nav button {
+  background: #09152869;
+}
+.fighting:not(.history) #focus {
+  position: fixed;
+  top: clamp(16px, 3.1vh, 32px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(40%, 560px);
+  max-width: none;
+  background: none;
+  text-shadow:
+    0 1px 3px #000,
+    0 0 12px #000;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.fighting:not(.history) #target {
+  color: #fff7eb;
+  font: clamp(16px, 1.45vw, 23px) Cinzel;
+  min-height: 29px;
+  text-shadow: inherit;
+  padding: 0;
+}
+.fighting:not(.history) #enemy {
+  height: 8px;
+  width: 95%;
+  margin: 5px auto;
+  box-shadow: 0 1px 4px #04122e88;
+}
+.fighting:not(.history) #enemy::-webkit-meter-optimum-value {
+  background: linear-gradient(90deg, #ad3938, #f46038 60%, #ffba67);
+}
+.fighting:not(.history) #forecast {
+  margin: auto;
+  min-width: 72%;
+  width: fit-content;
+  padding: 2px 14px 4px;
+  border-radius: 2px;
+  font-size: clamp(15px, 1.42vw, 20px);
+}
+.fighting:not(.history) #forecast:not(.charged) {
+  background: linear-gradient(90deg, transparent, #0a142299 15% 85%, transparent);
+}
+.fighting:not(.history) #company {
+  display: flex;
+  flex-direction: column;
+  top: 48%;
+  left: auto;
+  right: 1.8%;
+  transform: translateY(-50%);
+  padding: 6px;
+  --size: clamp(36px, 6.3vh, 62px);
+}
+.fighting:not(.history) #readout {
+  color: #f5f0e1;
+  min-height: 19px;
+  margin: 0 auto 3px;
+  width: min(72%, calc(var(--card) * 4 + 62px));
+  font-size: clamp(16px, 1.28vw, 19px);
+  overflow-wrap: anywhere;
+}
+.fighting:not(.history) #battle #readout:has(.arrival) {
+  position: absolute;
+  overflow: hidden;
+  clip-path: inset(50%);
+  min-height: 0;
+  height: 1px;
+  width: 1px;
+}
+.fighting:not(.history) .turn-order {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.45em;
+  white-space: nowrap;
+}
+.fighting:not(.history) .turn-order span {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.fighting:not(.history) #turn {
+  color: #ffdfa0;
+  text-shadow:
+    0 1px 4px #000,
+    0 0 12px #061225;
+  width: min(72%, calc(var(--card) * 4 + 62px));
+  font-size: clamp(15px, 1.37vw, 21px);
+  margin: 0 auto 8px;
+}
+.fighting:not(.history) #action button {
+  width: var(--card);
+  height: clamp(62px, 10.5vh, 88px);
+  padding: 0 0 6px;
+  box-shadow:
+    0 3px 12px #04112799,
+    inset 0 0 0 2px #0e1629;
+}
+.fighting:not(.history) #action button:before {
+  inset: 2px;
+  mask-image: linear-gradient(black 27%, #0009 64%, transparent);
+}
+.fighting:not(.history) #fighter {
+  --size: clamp(80px, 8.3vw, 118px);
+  left: calc(50% - 2 * var(--card) - var(--size) - 46px);
+  bottom: 0;
+}
+.fighting:not(.history) #flee {
+  position: absolute;
+  bottom: 8px;
+  right: 2.2%;
+  margin: 0;
+  padding: 0 15px;
+  background: #08132373;
+}
+@media (max-width: 900px) {
+  .fighting:not(.history) #nav {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .fighting:not(.history) #nav button {
+    width: 100%;
+    min-height: 40px;
+  }
+  .fighting:not(.history) #focus {
+    left: 56%;
+    width: 42%;
+  }
+  .fighting:not(.history) #action {
+    gap: 6px;
+  }
+  .fighting:not(.history) #turn {
+    font-size: 14px;
+    margin-bottom: 4px;
+  }
+  .fighting:not(.history) #flee {
+    font-size: 13px;
+    padding: 0 8px;
+  }
+}
+@media (max-width: 675px) {
+  .fighting:not(.history) #nav {
+    top: 8px;
+  }
+  .fighting:not(.history) #status {
+    top: 10px;
+    left: 4%;
+    line-height: 1;
+  }
+  .fighting:not(.history) #focus {
+    top: 92px;
+    left: 50%;
+    width: min(96%, 400px);
+  }
+  .fighting:not(.history) #target {
+    font-size: clamp(13px, 3.8vw, 16px);
+    min-height: 22px;
+  }
+  .fighting:not(.history) #enemy {
+    margin-block: 2px;
+    height: 6px;
+  }
+  .fighting:not(.history) #company {
+    right: 1%;
+    top: 46%;
+    --size: 32px;
+  }
+  .fighting:not(.history) #company strong {
+    display: none;
+  }
+  .fighting:not(.history) #battle {
+    --card: min(22.5vw, 105px);
+    bottom: 7px;
+  }
+  .fighting:not(.history) #turn,
+  .fighting:not(.history) #readout {
+    width: 94%;
+  }
+  .fighting:not(.history) #action button {
+    height: 65px;
+  }
+  .fighting:not(.history) #turn .setup {
+    font-size: 15px;
+  }
+  .fighting:not(.history) #flee {
+    position: static;
+    margin-top: 6px;
+    padding-inline: 18px;
+  }
+}
+@media (max-width: 675px) and (max-height: 620px) {
+  .fighting:not(.history) #company {
+    gap: 4px;
+    --size: 27px;
+    top: 45%;
+  }
+  .fighting:not(.history) #turn {
+    font-size: 13px;
+    letter-spacing: 0.04em;
+  }
+}
+@media (min-width: 560px) and (max-height: 359px) {
+  .fighting:not(.history) #company {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+  }
+}
+@media (max-height: 549px) and (min-width: 560px) {
+  .fighting:not(.history) #battle {
+    --card: clamp(68px, 11vw, 105px);
+    bottom: 6px;
+  }
+  .fighting:not(.history) #battle #focus {
+    position: fixed;
+    top: 6px;
+    left: 55%;
+    width: 43%;
+  }
+  .fighting:not(.history) #target {
+    min-height: 20px;
+    font-size: 13px;
+  }
+  .fighting:not(.history) #forecast {
+    padding: 1px 4px;
+    font-size: 14px;
+  }
+  .fighting:not(.history) #enemy {
+    margin-block: 2px;
+    height: 5px;
+  }
+  .fighting:not(.history) #nav {
+    top: 7px;
+  }
+  .fighting:not(.history) #company {
+    right: 1%;
+    top: 51%;
+    --size: 28px;
+    gap: 5px;
+  }
+  .fighting:not(.history) #action button {
+    height: 55px;
+    padding-bottom: 4px;
+  }
+  .fighting:not(.history) #flee {
+    position: absolute;
+    bottom: 5px;
+    right: 1%;
+    min-width: 94px;
+    padding-inline: 5px;
+  }
+  .fighting:not(.history) #battle #readout,
+  .fighting:not(.history) #battle #turn {
+    width: 68%;
+    margin: 0 auto 2px;
+    font-size: 13px;
+    min-height: 15px;
+  }
+  .fighting:not(.history) #battle #turn .setup {
+    font-size: 13px;
+  }
+}

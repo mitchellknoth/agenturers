@@ -149,6 +149,21 @@ export function stage(canvas, labels, onPoint) {
   function sampleActor(actor, dt, moving = false, distance) {
     actor.update(dt, moving, distance, !!battle && !preview)
   }
+  function faceEncounter() {
+    const enemy = actors.get(target)
+    for (const d of members) {
+      const actor = actors.get(d.id)
+      actor.root.rotation.y = Math.atan2(
+        enemy.destination.x - actor.destination.x,
+        enemy.destination.z - actor.destination.z,
+      )
+    }
+    const active = actors.get(members[battle.slot]?.id ?? hero)
+    enemy.root.rotation.y = Math.atan2(
+      active.destination.x - enemy.destination.x,
+      active.destination.z - enemy.destination.z,
+    )
+  }
   function resize() {
     dirty = true
     const w = canvas.clientWidth,
@@ -156,21 +171,40 @@ export function stage(canvas, labels, onPoint) {
     const wasPortrait = camera.aspect < 0.9
     camera.aspect = w / h
     if (battle && previousSelf && wasPortrait !== camera.aspect < 0.9) {
+      const king = actors.get(target)?.data.kind === 'king'
       for (const a of field) {
         const index = a.data.kind ? 4 : (a.data.partySlot ?? 0)
-        a.destination = stagePosition(previousSelf, battleAxis, index, true, camera.aspect < 0.9)
+        a.destination = stagePosition(
+          previousSelf,
+          battleAxis,
+          index,
+          true,
+          camera.aspect < 0.9,
+          king,
+        )
         const { x, z } = a.destination
         a.root.position.set(x, elevation(x, z), z)
       }
+      faceEncounter()
     }
     renderer.setPixelRatio(Math.min(1.6, devicePixelRatio, Math.sqrt(1900000 / (w * h))))
     renderer.setSize(w, h, false)
     camera.updateProjectionMatrix()
   }
-  new ResizeObserver(([entry]) => {
-    bar = entry.contentRect.height
+  // Measure on layout changes, never in the animation loop. The warning and
+  // portrait strip are outside the flow of the bottom command bar.
+  const hud = { warning: 0, company: 0 }
+  const actions = document.getElementById('battle')
+  const warning = document.getElementById('focus')
+  const companyButton = document.getElementById('company')
+  const measureHUD = new ResizeObserver(() => {
+    const frame = canvas.getBoundingClientRect()
+    bar = actions.getBoundingClientRect().height
+    hud.warning = Math.max(0, warning.getBoundingClientRect().bottom - frame.top)
+    hud.company = Math.max(0, frame.right - companyButton.getBoundingClientRect().left)
     invalidate()
-  }).observe(document.getElementById('battle'))
+  })
+  for (const element of [canvas, actions, warning, companyButton]) measureHUD.observe(element)
   new ResizeObserver(resize).observe(canvas)
   resize()
   function remove(id) {
@@ -341,6 +375,7 @@ export function stage(canvas, labels, onPoint) {
       // Ignore small changes in the guardian's idle orbit between polls.
       if (formation?.id !== id || Math.cos(axis - formation.axis) < 0.96) formation = { id, axis }
     }
+    const king = battle && s.enemies.some((d) => d.id === target && d.kind === 'king')
     const arrivals = stageParty(s.self, s.players, formation?.axis)
     const companions = members.slice(1).map((d, i) => ({
       ...d,
@@ -352,7 +387,7 @@ export function stage(canvas, labels, onPoint) {
       const slot = d.id === hero ? 0 : d.partySlot
       const inEncounter = battle && (slot != null || d.id === target)
       const pos = inEncounter
-        ? stagePosition(s.self, battleAxis, slot ?? 4, true, camera.aspect < 0.9)
+        ? stagePosition(s.self, battleAxis, slot ?? 4, true, camera.aspect < 0.9, king)
         : d.kind && (d.id === target || !d.hp)
           ? stageOpponent(s.self, d)
           : d
@@ -384,21 +419,8 @@ export function stage(canvas, labels, onPoint) {
     }
     // The equipped field rigs now own their references to the pilot assets.
     for (const k of actors.keys()) if (!keep.has(k)) remove(k)
-    if (battle) {
-      const enemy = actors.get(target)
-      for (const d of members) {
-        const actor = actors.get(d.id)
-        actor.root.rotation.y = Math.atan2(
-          enemy.destination.x - actor.destination.x,
-          enemy.destination.z - actor.destination.z,
-        )
-      }
-      const active = actors.get(members[battle.slot]?.id ?? hero)
-      enemy.root.rotation.y = Math.atan2(
-        active.destination.x - enemy.destination.x,
-        active.destination.z - enemy.destination.z,
-      )
-    } else
+    if (battle) faceEncounter()
+    else
       for (const d of companions) {
         const companion = actors.get(d.id)
         companion.roadYaw = roadAxis + Math.PI
@@ -669,7 +691,7 @@ export function stage(canvas, labels, onPoint) {
       }
     } else if (battle) {
       const enemy = actors.get(target)
-      encounterCamera(camera, field, battleAxis, canvas.clientWidth, canvas.clientHeight, bar)
+      encounterCamera(camera, field, battleAxis, canvas.clientWidth, canvas.clientHeight, bar, hud)
       ring.position.copy(enemy.root.position).y += 0.09
     } else {
       center.copy(player.root.position).y += 1.07
@@ -827,6 +849,7 @@ export function stage(canvas, labels, onPoint) {
         x > canvas.clientWidth - 42 ||
         preview ||
         a === player ||
+        (battle && a.data.id === target) ||
         (closeView() && camera.aspect < 0.8 && a.data.kind && a.data.id !== target) ||
         (a.data.partySlot != null && (!battle || a !== fighter)) ||
         a.dead ||

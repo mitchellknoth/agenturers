@@ -20,6 +20,7 @@ import { drillPanel } from './drill-panel.mjs'
 import { trainingPanel } from './training.mjs'
 import { towns, townAt } from './settlements.mjs'
 import './inspection.css'
+import './encounter-hud.css'
 
 const $ = (id) => document.getElementById(id)
 const parentCard = parent !== window
@@ -535,9 +536,8 @@ function setTarget(d, aim, rendered = false) {
       d.level +
       '  ·  ' +
       d.hp +
-      ' HP  ·  ' +
-      n +
-      (snapshot.battle ? 'm' : 'm  ›')
+      ' HP' +
+      (snapshot.battle ? '' : '  ·  ' + n + 'm  ›')
     $('target').setAttribute(
       'aria-label',
       (snapshot.battle ? 'Encounter target' : 'Cycle targets') +
@@ -756,13 +756,10 @@ function update(s) {
   $('turn').hidden = !fighting
   if (fighting) {
     const actor = s.party[s.battle.slot]
-    const text =
-      'Turn ' +
-      s.battle.turn +
-      '  ·  ' +
-      display(actor) +
-      '  ·  ' +
-      (actor.controlled ? 'Bot turn' : actor.role)
+    const turn = 'Turn ' + s.battle.turn + '  ·  '
+    const actorName = display(actor)
+    const role = '  ·  ' + (actor.controlled ? 'Bot turn' : actor.role)
+    const text = turn + actorName + role
     const setup = {
       trace: 'Trace · Strike stays marked',
       wellspring: 'Wellspring · +6 to Strike or Mark',
@@ -771,7 +768,13 @@ function update(s) {
       volley: 'Volley · +8 to Mark',
     }[s.battle.setup] ?? ''
     if ($('turn').textContent !== text + setup) {
-      $('turn').textContent = text
+      const order = document.createElement('span')
+      order.className = 'turn-order'
+      const name = document.createElement('span')
+      name.textContent = actorName
+      order.append(turn, name, role)
+      order.title = text
+      $('turn').replaceChildren(order)
       if (setup) {
         const bonus = document.createElement('span')
         bonus.className = 'setup'
@@ -863,8 +866,12 @@ function update(s) {
       })
     $('readout').textContent = lines.join('   /   ') || place(self.x, self.z)
   }
-  if (entering) $('readout').textContent = 'Encounter · ' + chosen?.name
-  else if (leaving && !own.length) $('readout').textContent = 'Encounter ended'
+  if (entering) {
+    const call = document.createElement('span')
+    call.className = 'arrival'
+    call.textContent = 'Encounter · ' + chosen?.name
+    $('readout').replaceChildren(call)
+  } else if (leaving && !own.length) $('readout').textContent = 'Encounter ended'
   // A delayed poll may include both a new trophy and a respawn. Resolve
   // the arrival before dropping its route and give the reward text priority.
   if (acquired) $('readout').textContent = tracked.region
