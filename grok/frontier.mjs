@@ -4,6 +4,7 @@ import { theater } from './theater.mjs'
 import { showSigils, sigilTitle } from './sigils.mjs'
 import { counterWarning } from './forecast.mjs'
 import { stage } from './stage.mjs'
+import { approachingRally } from './framing.mjs'
 import { place } from './land.mjs'
 import { drawMap, huntList, rallying } from './atlas.mjs'
 import { pilots, expedition } from './pilots.mjs'
@@ -363,6 +364,11 @@ function update(s) {
     true,
   )
   const own = fresh.filter((e) => e.actor === self.id || e.target === self.id)
+  if (watch && before && own.at(-1)?.action === 'move') {
+    const route = approachingRally(before, self, snapshot.hunts)
+    if (route) world?.followRally(route)
+    else world?.endRoute()
+  }
   if (!before)
     $('readout').textContent = watch
       ? 'Watching ' + self.name
@@ -583,6 +589,7 @@ $('target').onclick = () => {
   setTarget(list[(list.findIndex((e) => e.id === focus) + 1) % list.length], true)
 }
 function cancelTravel() {
+  world?.endRoute()
   clearApproachHint()
   tracked = null
   pending = null
@@ -668,7 +675,7 @@ function showHunts() {
     tracked = pending = h
     $('stop').hidden = false
     $('stop').textContent = 'Stop · ' + Math.ceil(distance(h)) + 'm'
-    world?.aim(h)
+    world?.aim(h, rallying(snapshot.hunts.find((item) => item.id === h.id)))
     if (distance(h) <= range() - 1 + 0.001) update(snapshot)
   })
 }

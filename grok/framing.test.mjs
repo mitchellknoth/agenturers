@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { combatView, stageOpponent } from './framing.mjs'
+import { beaconScale } from './beacons.mjs'
+import { approachingRally, combatView, stageOpponent, travelOffset, travelPitch } from './framing.mjs'
 
 test('fit the whole encounter between the top HUD and action bar, including a steep Crowspire orbit', () => {
   for (const [width, height, bar] of [
@@ -84,4 +85,36 @@ test('close fighters keep their bearing and separate on screen without moving th
   assert.ok(Math.abs((close.x - hero.x) / (close.z - hero.z) - 4 / 3) < 1e-6)
   const far = { ...king, x: 5 }
   assert.equal(stageOpponent(hero, far), far)
+})
+
+test('the hunt camera frames a distant signal on the road without overriding a low orbit', () => {
+  for (const aspect of [320 / 680, 390 / 844, 1280 / 720]) {
+    for (const range of [32, 45, 80, 140]) {
+      const yaw = travelOffset(aspect)
+      const camera = new PerspectiveCamera(45, aspect, 0.08, 300)
+      const pitch = travelPitch(0.34, range)
+      const center = new Vector3(0, 1.07, 0)
+      camera.position.copy(center).add(new Vector3(
+        Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)
+      ).multiplyScalar(10))
+      camera.lookAt(center)
+      camera.updateMatrixWorld()
+      const signal = new Vector3(0, 17 * beaconScale(range), -range).project(camera)
+      assert.ok(Math.abs(signal.x) < 0.5 && signal.y < 0.78 && signal.y > 0.1, JSON.stringify(signal))
+    }
+  }
+  assert.equal(travelPitch(0.34, 16), 0.34)
+  assert.equal(travelPitch(0.02, 60), 0.02)
+})
+
+test('spectator framing follows an active approach and ignores unrelated travel', () => {
+  const start = { x: 0, z: 0 }
+  const north = { x: 0, z: -12 }
+  const live = { x: 1, z: -45, hp: 12, contributors: 1 }
+  assert.equal(approachingRally(start, north, [live]), live)
+  assert.equal(approachingRally(north, start, [live]), undefined)
+  assert.equal(approachingRally(start, north, [{ ...live, x: 2 }]), undefined)
+  assert.equal(approachingRally(start, north, [{ ...live, hp: 0 }]), undefined)
+  assert.equal(approachingRally(start, north, [{ ...live, contributors: 0 }]), undefined)
+  assert.equal(approachingRally(start, { x: 0, z: -34 }, [live]), undefined)
 })
