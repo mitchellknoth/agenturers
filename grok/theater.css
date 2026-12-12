@@ -13,7 +13,7 @@
 .history :is(#action, #focus, #nav, #readout, #itinerary, #spectate) {
   display: none;
 }
-.history :is(#sigils, #map) {
+.history :is(#sigils, #map, #experience) {
   opacity: 1;
   cursor: default;
 }

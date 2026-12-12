@@ -24,7 +24,7 @@ export function theater(world, paint, request, resume, notice) {
     recording = null
     realm.classList.remove('history')
     $('cinema').hidden = true
-    $('map').disabled = $('sigils').disabled = false
+    $('experience').disabled = $('map').disabled = $('sigils').disabled = false
     world?.resetScene(false)
   }
   function unavailable() {
@@ -55,7 +55,7 @@ export function theater(world, paint, request, resume, notice) {
     recording = sequence(data.self, data.replay)
     realm.classList.add('history')
     $('cinema').hidden = false
-    $('map').disabled = $('sigils').disabled = true
+    $('experience').disabled = $('map').disabled = $('sigils').disabled = true
     seek.max = recording.length
     show(0, !simple(), true)
     play.focus({ preventScroll: true })
