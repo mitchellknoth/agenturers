@@ -99,6 +99,14 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
           const reach = mass * (0.45 + 0.63 * Math.sin(Math.PI * span) + 0.1 * Math.sin(k * 1.9))
           const wave = (0.21 + 0.12 * Math.sin(span * tau)) * Math.sin(t * 4.5 + span * 5.8) * t
           const p = mantle(span, t, reach, hand * (0.12 * (1 - t) + wave))
+          if (alias === 'glasswing' || alias === 'goldveil' || alias === 'runekeeper') {
+            // Ease from the nape into loose S-shaped waves behind the
+            // shoulders. Both the long lock and its edge retain the normal
+            // tress swing and trail, including the contact over the train.
+            const back = Math.sin(Math.PI * span) * Math.sin(Math.PI * span)
+            p[0] += back * t * .084 * Math.sin(5.6*t + 1.35*k)
+            p[2] -= back * .05 * Math.sin(Math.PI*t)
+          }
           if (layered) {
             const fall = t * t
             // Tip lengths and small lateral sweeps keep the ends in

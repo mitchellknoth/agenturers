@@ -84,13 +84,13 @@ export function ornaments(w, head, loose, alias) {
     w.gem(head, 0xc6a5fa, [0.019, 0.117, cz - 0.005], [0.013, 0.023, 0.009], [0, 0, -0.36])
   }
   if (alias === 'glasswing') {
-    flower(1, 0.162, 0.242, 0.126, 1.36, 0xd8f8ec)
-    flower(1, 0.192, 0.207, 0.112, 0.87, 0xbcebe0)
+    flower(1, 0.174, 0.248, 0.138, 1.36, 0xd8f8ec)
+    flower(1, 0.204, 0.213, 0.124, 0.87, 0xbcebe0)
     for (let i = 0; i < 3; i++)
       w.gem(
         head,
         0xa6d9d0,
-        [0.169 + i * 0.012, 0.267 + i * 0.011, 0.126 - i * 0.012],
+        [0.181 + i * 0.012, 0.273 + i * 0.011, 0.138 - i * 0.012],
         [0.009, 0.03 - i * 0.004, 0.007],
         [0.16, 0.31, -0.59 - i * 0.23],
       )
@@ -98,11 +98,12 @@ export function ornaments(w, head, loose, alias) {
   if (alias === 'augur') flower(-1, 0.186, 0.214, 0.103, 1.28, 0xffb6ac)
   if (alias === 'oathkeeper' || alias === 'goldveil') {
     const side = alias === 'goldveil' ? 1 : -1
+    const seat = alias === 'goldveil' ? 0.012 : 0
     for (let i = 0; i < 4; i++) {
       w.gem(
         head,
         i % 2 ? pearl : gold,
-        [side * (0.131 + 0.015 * i), 0.265 - 0.018 * i, 0.165 - 0.012 * i],
+        [side * (0.131 + seat + 0.015 * i), 0.265 + seat / 2 - 0.018 * i, 0.165 + seat - 0.012 * i],
         [0.013, 0.031, 0.01],
         [0.19, side * 0.42, side * (0.6 + i * 0.13)],
       )

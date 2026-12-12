@@ -98,7 +98,7 @@ export function hairMaterial(base, shine) {
         float distance=arc-height-bend+.012*comb;
         float wash=1.-smoothstep(press,press+.019+width,abs(distance));
         float nib=1.-smoothstep(.002,.007+width,abs(distance+.006));
-        col=mix(col,silk,cover*wash*(.12+.24*seed)*(.39+.61*lightSide)*(.56+.44*facing));
+        col=mix(col,silk,cover*wash*(k>=310. && k<=342. ? .10+.18*seed : .12+.24*seed)*(.39+.61*lightSide)*(.56+.44*facing));
         col=mix(col,silk,nib*cover*cover*(.045+.13*seed)*lightSide);
         // Anchor a dark fold and its soft return to a lock. Vary where each
         // starts and tapers; their widths vanish below a pixel at field size.
@@ -110,6 +110,31 @@ export function hairMaterial(base, shine) {
         float sweep=stroke(h-.22,.021,aa+.084);
         float lower=1.-smoothstep(.025,.26,abs(local.y+.20+.18*local.x+.11*sin(k)));
         col=mix(col,silk,gate*sweep*detail*(.095+.15*lower)*(.55+.45*facing));
+        // A loaded brush catches one curved shoulder of each sculpted
+        // section. The narrow ink return disappears below pixel scale.
+        if(k>=310. && k<=342.) {
+          float bank=.36+.21*sin(3.8*t+seed*3.);
+          float ink=stroke(s-bank+.16,.016,aa+.035);
+          float lacquer=1.-smoothstep(.035,.24,abs(s-bank));
+          float gleam=smoothstep(.13,.40,t)*(1.-smoothstep(.54,.91,t));
+          col*=1.-ink*gleam*.32*detail;
+          col=mix(col,silk,lacquer*gleam*(.10+.16*facing)*(.79+.21*seed));
+          float fibre=stroke(s-.68+.085*sin(5.*t+k),.009,aa+.022);
+          float slant=arc-height-bend+.035*comb;
+          float flash=1.-smoothstep(.012,.038+width,abs(slant));
+          // Short cross-grain strokes describe the turn of the crown. Each
+          // cluster tapers at both ends, with a thin incisive shadow at its lip.
+          float fibres=6.*s+.57*sin(t*5.7+k)+.23*sin(t*11.+k*.7);
+          float pen=abs(fract(fibres)-.5);
+          float etched=1.-smoothstep(.024,.066+aa*3.,pen);
+          float layer=gate*detail;
+          col*=1.-.22*etched*layer;
+          float crossBand=1.-smoothstep(.015,.075+width,abs(slant+.018));
+          float brushLight=.5+.5*cos(4.2*s+.9*sin(t*4.+k));
+          col=mix(col,silk,layer*crossBand*brushLight*(.14+.16*facing));
+          col=mix(col,silk,etched*layer*flash*.20);
+          col=mix(col,silk,fibre*detail*gleam*(.15+.26*flash));
+        }
         // The loop of the gathered pony folds towards the sky. Paint its
         // raised shoulder separately from the lower, shadowed waterfall.
         float pony=smoothstep(.27,.40,-local.x);

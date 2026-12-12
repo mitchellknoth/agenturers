@@ -1,0 +1,203 @@
+// Longitude at the tip, tip latitude, curl and ridge relief. The swept sections
+// leave the same part at different latitudes and turn over the head in depth.
+const cuts = {
+  pathfinder: {
+    part: 0.43,
+    lift: 0.045,
+    twist: 0.93,
+    locks: [
+      [-0.67, 1.55, -0.29, 0.26],
+      [-1.04, 1.78, -0.32, 0.25],
+      [-1.4, 2.05, 0.15, 0.19],
+      [0.36, 1.47, 0.19, 0.18],
+      [0.77, 1.59, -0.19, 0.24],
+      [1.19, 1.96, 0.15, 0.24],
+      [1.78, 2.23, -0.16, 0.18],
+    ],
+  },
+  runekeeper: {
+    part: -0.12,
+    lift: 0.032,
+    twist: 0.48,
+    locks: [
+      [-0.21, 1.6, -0.13, 0.2],
+      [-0.58, 1.48, 0.12, 0.23],
+      [-0.95, 1.77, -0.17, 0.22],
+      [-1.27, 2.06, 0.18, 0.2],
+      [0.19, 1.54, 0.12, 0.2],
+      [0.54, 1.49, -0.18, 0.23],
+      [0.97, 1.73, 0.15, 0.24],
+      [1.37, 2.12, -0.18, 0.19],
+    ],
+  },
+  glasswing: {
+    part: 0.86,
+    lift: 0.056,
+    twist: 1.23,
+    locks: [
+      [0.48, 1.34, -0.15, 0.26],
+      [0.06, 1.37, -0.27, 0.27],
+      [-0.44, 1.63, -0.38, 0.3],
+      [-0.81, 1.55, -0.23, 0.23],
+      [-1.29, 1.98, 0.2, 0.24],
+      [1.28, 1.8, -0.16, 0.2],
+      [1.73, 2.17, 0.22, 0.19],
+    ],
+  },
+  goldveil: {
+    part: -0.68,
+    lift: 0.045,
+    twist: 0.95,
+    locks: [
+      [-0.96, 1.6, -0.16, 0.2],
+      [-1.37, 2.13, 0.2, 0.24],
+      [-0.37, 1.39, 0.14, 0.25],
+      [0.07, 1.39, 0.28, 0.26],
+      [0.53, 1.65, -0.27, 0.27],
+      [0.96, 1.78, 0.24, 0.24],
+      [1.38, 2.12, -0.22, 0.21],
+    ],
+  },
+  marshal: {
+    part: 0.06,
+    lift: 0.052,
+    twist: 0.77,
+    locks: [
+      [-0.37, 1.49, 0.23, 0.25],
+      [-0.78, 1.68, -0.25, 0.26],
+      [-1.21, 2.04, 0.19, 0.23],
+      [0.43, 1.48, -0.18, 0.25],
+      [0.85, 1.69, 0.29, 0.25],
+      [1.29, 1.98, -0.18, 0.2],
+    ],
+  },
+  ironwright: {
+    part: 1.06,
+    lift: 0.065,
+    twist: 1.2,
+    locks: [
+      [0.56, 1.19, -0.17, 0.23],
+      [0.03, 1.39, -0.24, 0.28],
+      [-0.43, 1.53, -0.33, 0.27],
+      [-0.88, 1.68, -0.22, 0.25],
+      [-1.31, 1.79, 0.16, 0.2],
+      [-1.83, 1.67, -0.13, 0.17],
+    ],
+  },
+}
+const pi = Math.PI
+export function silkSweeps(brush, head, alias) {
+  const cut = cuts[alias]
+  if (!cut) return false
+  // One continuous cap from whorl to temples. Adjacent sections share
+  // both edges until the forehead; farther down, the fitted lining shows
+  // through the taper instead of two rows of plates intersecting.
+  const locks = [...cut.locks].sort((a, b) => a[0] - b[0])
+  locks.unshift([-2.65, 2.36, -0.08, 0.2], [-2.12, 2.25, 0.15, 0.2])
+  locks.push([2.24, 2.31, 0.13, 0.2], [2.81, 2.44, -0.13, 0.2])
+  const count = locks.length
+  const whorl = 0.036 * Math.sin(cut.part)
+  for (let k = 0; k < count; k++) {
+    const [tip, end, curl, width] = locks[k]
+    const left = (tip + (k ? locks[k - 1][0] : locks[count - 1][0] - 2 * pi)) / 2
+    const right = (tip + (k < count - 1 ? locks[k + 1][0] : locks[0][0] + 2 * pi)) / 2
+    const clockwise = Math.tanh((tip - cut.part) * 3)
+    function point(u, t) {
+      const arch = Math.sin(pi * t),
+        q = 1 - t
+      const release = 0.61 + 0.07 * Math.sin(2.61 * k)
+      const free = Math.max(0, (t - release) / (1 - release))
+      const span = left + (right - left) * u
+      const gather = free * free * (3 - 2 * free)
+      const a = span + (tip - span) * gather
+      // Apply the same angular flow at shared boundaries to keep the
+      // underlying scalp sealed. Twist and lift only diverge below the part.
+      const sweep = Math.tanh(2.8 * Math.sin(a - cut.part))
+      const longitude =
+        a -
+        sweep * cut.twist * 0.83 * q +
+        cut.twist * 0.3 * sweep * arch +
+        curl * 0.91 * free * Math.sin(1.47 * pi * free) +
+        clockwise * 0.14 * gather
+      const lat =
+        t * (1.57 + 0.69 * (1 - Math.cos(a)) * 0.5) + gather * (end - 1.57 - 0.69 * (1 - Math.cos(a)) * 0.5)
+      const volume = cut.lift * (0.5 + 0.4 * Math.sin(a - cut.part)) * arch
+      const ridge = width * 0.049 * Math.sin(pi * u) * arch
+      const radius = 0.224 + volume + ridge
+      const x = radius * Math.sin(lat) * Math.sin(longitude) + whorl * q * q
+      const y = 0.108 + (0.279 + volume * 0.7 + ridge) * Math.cos(lat)
+      const z = -0.006 + (0.228 + volume + ridge) * Math.sin(lat) * Math.cos(longitude)
+      const quiff =
+        alias === 'ironwright'
+          ? 0.07 * Math.exp(-(((x + 0.045) / 0.145) ** 2 + ((z - 0.065) / 0.16) ** 2)) * q
+          : 0
+      return [x - quiff * 0.33, y + quiff, z]
+    }
+    brush.grid(head, 5, 20, point, 1, 1 + 0.048 * Math.sin(k * 2.4), 310 + k)
+    if (Math.abs(tip) < 2.3) {
+      for (const [start, step, edge, offset] of [
+        [0.5, 0.48, 0.7, 0.016],
+        [0.68, 0.29, 0.24, -0.01],
+      ]) {
+        brush.grid(
+          head,
+          2,
+          12,
+          (u, t) => {
+            const along = start + step * t
+            const p = point(edge + (u - 0.5) * 0.36 * Math.sin(pi * t), along)
+            const peel = t * t * (3 - 2 * t)
+            p[0] += clockwise * offset * peel
+            p[1] -= (0.012 + 0.019 * (k % 3)) * peel
+            p[2] += 0.004 * Math.sin(pi * t) + 0.004 * peel
+            return p
+          },
+          1,
+          1.05,
+          330 + k,
+        )
+      }
+    }
+  }
+  return true
+}
+
+// A turned temple section narrows into a loose jaw-length hook. Its two
+// edges travel along a different radius so it reads in profile as well.
+export function templeFalls(brush, head, alias) {
+  const pair = {
+    pathfinder: [
+      [1, 0.034, -0.105, 0.041],
+      [-1, 0.021, -0.044, 0.018],
+    ],
+    glasswing: [
+      [-1, 0.034, -0.16, 0.035],
+      [1, 0.019, -0.076, 0.016],
+    ],
+    goldveil: [
+      [1, 0.035, -0.139, 0.051],
+      [-1, 0.021, -0.069, 0.03],
+    ],
+    runekeeper: [
+      [-1, 0.024, -0.083, 0.033],
+      [1, 0.019, -0.058, 0.025],
+    ],
+  }[alias]
+  if (!pair) return
+  for (const [side, width, tip, turn] of pair) {
+    const path = [
+      [side * 0.102, 0.302, 0.071],
+      [side * 0.16, 0.246, 0.127],
+      [side * 0.198, 0.165, 0.118],
+      [side * (0.207 + turn * 0.28), 0.082, 0.096],
+      [side * (0.197 + turn * 0.4), 0.018, 0.096],
+      [side * (0.183 + turn), tip * 0.66, 0.112],
+      [side * (0.169 + turn * 0.78), tip, 0.131],
+    ]
+    brush.ribbon(head, path, width, 1.08)
+    const sister = path
+      .slice(2)
+      .map(([x, y, z], i) => [x + side * (0.003 + 0.003 * i), y + 0.004 * i, z + 0.004 * i])
+    brush.ribbon(head, sister, width * 0.29, 1.16)
+  }
+}
