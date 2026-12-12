@@ -70,10 +70,14 @@ with sync_playwright() as pw:
     for _ in range(3):
         act("move", x=0, z=-45)
     act("engage", target="e-39")
+    last_guest_rev = None
     for _ in range(12):
         if not state["battle"]:
             break
-        act("strike", companion=state["battle"]["slot"] == 1, target="e-39")
+        linked = state["battle"]["slot"] == 1
+        if linked:
+            last_guest_rev = state["self"]["rev"]
+        act("strike", companion=linked, target="e-39")
     assert state["self"]["kills"] == 1
     expect(captain_page.locator("#expeditionProgress")).to_contain_text("Captain +100 XP", timeout=15000)
     capture(captain_page, "expedition-desktop")
@@ -82,7 +86,16 @@ with sync_playwright() as pw:
     expect(guest_page.locator("#readout")).to_have_text("XP gained · +50 XP · Level 2", timeout=15000)
     expect(guest_page.locator("#progress")).to_contain_text("0 slain")
     capture(guest_page, "guest-mobile")
-    own = tool("inspect_world", **guest_auth)["self"]
+    private = tool("inspect_world", **guest_auth)
+    assert last_guest_rev is not None
+    assert private["tactics"]["assists"] == [
+        dict(foe="Ivory Castellan", earned=50, total=50, captain=leader["self"]["id"],
+             rev=last_guest_rev, action="strike")
+    ]
+    for public in [tool("watch_world", id=guest["self"]["id"], replay=True),
+                   tool("view_world", **guest_auth)]:
+        assert "assists" not in public["tactics"]
+    own = private["self"]
     assert {k: own[k] for k in ("xp", "level", "rev", "kills")} == dict(xp=50, level=2, rev=0, kills=0)
     assert not errors, errors
     print("Guest: XP gained · +50 XP · Level 2, rev 0, kills 0. Captain: Victory · +100 XP · Level 3.")

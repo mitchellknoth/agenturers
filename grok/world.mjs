@@ -5,6 +5,7 @@ import { crossings, nearestPass, stride } from './crossings.mjs'
 import { lodgeSurvey } from './survey.mjs'
 import { PartyWaits } from './world-waits.mjs'
 import { z } from 'zod'
+import { assistTables, payGuests, readAssists, rememberTurn } from './assists.mjs'
 import { readSigilRecord, rememberSigil } from './sigil-record.mjs'
 import { actionBrief } from './brief.mjs'
 import {
@@ -391,6 +392,7 @@ export class WorldRoom {
       CREATE TABLE IF NOT EXISTS trophies(player TEXT, enemy TEXT, PRIMARY KEY(player,enemy));
       CREATE TABLE IF NOT EXISTS hits(enemy TEXT,player TEXT,time INTEGER,PRIMARY KEY(enemy,player));
       CREATE TABLE IF NOT EXISTS companion_credit(enemy TEXT,life INTEGER,captain TEXT,guest TEXT,time INTEGER,PRIMARY KEY(enemy,life,captain,guest));
+      ${assistTables}
       CREATE TABLE IF NOT EXISTS sigil_record(player TEXT PRIMARY KEY,rev INTEGER NOT NULL,choice TEXT,moments TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS hero_replay(player TEXT NOT NULL,rev INTEGER NOT NULL,entry TEXT NOT NULL,PRIMARY KEY(player,rev));
       CREATE TABLE IF NOT EXISTS watchfire_room(id INTEGER PRIMARY KEY CHECK(id=1),salt TEXT NOT NULL);
@@ -757,7 +759,9 @@ export class WorldRoom {
     const survey = owner && inspect && lodgeSurvey(self, mode, enemies)
     const regions = hunts.map((h) => ({ ...h, ...huntStates.get(h.id), earned: earned.has(h.id) }))
     const routes = owner && inspect && crossings(self, mode, reach, regions, enemies)
+    const assists = owner && inspect && readAssists(this.sql, id)
     const tactics = {
+      ...(assists && { assists }),
       ...((lesson || canTrain) && { watchfire: { kind: null, learnedRev: null, ...lesson, canTrain, formation } }),
       ...(routes && { crossings: routes }),
       ...(Object.keys(shield).length && { shield }),
@@ -1129,7 +1133,7 @@ export class WorldRoom {
       // row.life is the life on entry, including when this turn dealt the finishing hit.
       this.sql.exec('DELETE FROM companion_credit WHERE enemy=? AND (life<>? OR time<?)',
         e.id, row.life, now - contributionWindowMs)
-      this.sql.exec('INSERT OR REPLACE INTO companion_credit VALUES(?,?,?,?,?)', e.id, row.life, p.id, guest, now)
+      rememberTurn(this.sql, e.id, row.life, p, guest, now, a.action)
       this.sql.exec(
         `DELETE FROM companion_credit WHERE rowid IN (
            SELECT rowid FROM companion_credit WHERE enemy=? ORDER BY time DESC,rowid DESC LIMIT -1 OFFSET 96)`,
@@ -1206,17 +1210,7 @@ export class WorldRoom {
       )
     }
     // Direct heroes already received the full reward; multiple captains can share a guest.
-    for (const { guest: recipient } of this.rows(
-      `SELECT c.guest FROM companion_credit c
-       JOIN hits h ON h.enemy=c.enemy AND h.player=c.captain AND h.time>=?
-       WHERE c.enemy=? AND c.life=? AND c.time>=?
-       AND NOT EXISTS (SELECT 1 FROM hits d WHERE d.enemy=c.enemy AND d.player=c.guest AND d.time>=?)
-       GROUP BY c.guest ORDER BY (c.guest=?) DESC, MAX(c.time) DESC, c.guest LIMIT ?`,
-      cutoff, e.id, row.life, cutoff, cutoff, guest ?? null, 32 - direct.length
-    )) {
-      this.sql.exec('UPDATE players SET xp=xp+?,level=1+CAST((xp+?)/50 AS INTEGER) WHERE id=?', baseXp, baseXp, recipient)
-      changed.add(recipient)
-    }
+    payGuests(this.sql, e, row.life, cutoff, guest, 32 - direct.length, baseXp, changed)
     this.sql.exec('DELETE FROM companion_credit WHERE enemy=?', e.id)
     this.sql.exec('DELETE FROM hits WHERE enemy=?', e.id)
     return record

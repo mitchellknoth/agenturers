@@ -1144,7 +1144,7 @@ test('an ally kill between ready and Rest invalidates the expedition without cha
   assert.equal((await command(2, 'rest', {})).status, 200)
 })
 
-for (const scenario of ['shared', 'direct', 'last millisecond', 'expired', 'ineligible captains']) {
+for (const scenario of ['shared', 'direct', 'last millisecond', 'expired', 'ineligible captains', 'legacy replacement']) {
   test(`companion credit on a guardian life: ${scenario}`, async (t) => {
     const { db, invoke, reopen } = clockWorld(t)
     const join = async (name, role, party) => (await invoke('join', { name, role, party })).json()
@@ -1188,6 +1188,14 @@ for (const scenario of ['shared', 'direct', 'last millisecond', 'expired', 'inel
     }
     await delegate(captains[0], 'rest')
     await delegate(captains[1], 'guard')
+    assert.equal((await inspect(guest)).tactics.assists, undefined)
+    if (scenario === 'legacy replacement') {
+      // An older Worker can replace the effective play without recording a
+      // move, even at the same millisecond. Never inherit the earlier Guard.
+      db.prepare('INSERT OR REPLACE INTO companion_credit VALUES(?,?,?,?,?)').run(
+        hunt.id, 0, captains[1].self.id, guest.self.id, Date.now()
+      )
+    }
     if (scenario === 'shared')
       assert.equal(db.prepare('SELECT COUNT(*) AS n FROM companion_credit').get().n, 96)
     const before = (await inspect(guest)).self
@@ -1206,11 +1214,20 @@ for (const scenario of ['shared', 'direct', 'last millisecond', 'expired', 'inel
     const xp = (credited ? 25 * hunt.level : 0) + (direct ? hunt.bonusXp : 0)
     const state = await inspect(guest)
     assert.deepEqual(state.self, { ...before, xp, level: 1 + Math.floor(xp / 50), kills: direct ? 1 : 0 })
+    // In a tie the later Guard wins. At 60,000 ms only the first captain
+    // renewed a direct hit. Replaying the earlier Rest cannot refresh it.
+    const tied = scenario === 'shared'
+    const example = scenario === 'legacy replacement' ? {} : {
+      captain: captains[tied ? 1 : 0].self.id, rev: 4, action: tied ? 'guard' : 'rest'
+    }
+    const assists = credited && !direct ? [{ foe: hunt.name, earned: xp, total: xp, ...example }] : undefined
+    assert.deepEqual(state.tactics.assists, assists)
     assert.equal(state.hunts.find(h => h.id === hunt.id).earned, direct)
     assert.equal((await inspect(bench)).self.xp, 0)
     reopen()
     await act(ally, 0, 'strike', target)
     assert.deepEqual((await inspect(guest)).self, state.self)
+    assert.deepEqual((await inspect(guest)).tactics.assists, assists)
     // A future life pays its own contributors. Neither earlier captain's guest carries over.
     t.mock.timers.tick(20001)
     db.prepare('UPDATE enemies SET hp=1,until=0 WHERE id=?').run(hunt.id)
@@ -1219,6 +1236,7 @@ for (const scenario of ['shared', 'direct', 'last millisecond', 'expired', 'inel
     t.mock.timers.tick(301)
     await act(captains[0], rev + 1, 'strike', target)
     assert.equal((await inspect(guest)).self.xp, xp)
+    assert.deepEqual((await inspect(guest)).tactics.assists, assists)
   })
 }
 
@@ -1263,6 +1281,15 @@ for (const directCount of [30, 31, 32]) {
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM players WHERE xp=25').get().n, 32)
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM players WHERE kills=1').get().n, directCount)
     assert.equal(xp(g.self.id), directCount < 32 ? 25 : 0)
+    const paid = await (await invoke('look', {}, g.token, g.self.id)).json()
+    assert.equal(paid.tactics.assists?.length ?? 0, directCount < 32 ? 1 : 0)
+    if (directCount === 30) {
+      // Its credit predates action recording. Do not invent an example.
+      const legacy = db.prepare("SELECT * FROM assist_award WHERE player='b-tied'").get()
+      assert.equal(legacy.earned, 25)
+      assert.equal(legacy.rev, null)
+      assert.equal(legacy.action, null)
+    }
     assert.equal(xp('b-tied'), directCount === 30 ? 25 : 0)
     assert.equal(xp('a-old'), 0)
     assert.equal(xp('c-tied'), 0)
@@ -3083,4 +3110,73 @@ test('Watchfire quotes and immediate openers require an effective Guard on the a
   assert.equal((await asCap(cmd)).status,409)
   assert.equal((await asGuest(cmd)).status,200)
   assert.equal((await watch()).battle.setup,'cover')
+})
+
+test('guest awards survive a restart and retain four personal assists without extra revisions', async (t) => {
+  const { db, invoke, reopen } = clockWorld(t)
+  const join = async (name, role, party) => (await invoke('join', { name, role, party })).json()
+  const c = await join('Marshal', 'warden', ['Pathfinder'])
+  const g = await join('Pathfinder', 'ranger', [])
+  const captain = c.self.id
+  const target = 'e-0'
+  const foe = db.prepare('SELECT name FROM enemies WHERE id=?').get(target).name
+  const request = async (op, args, hero) => {
+    const response = await invoke(op, args, hero.token, hero.self.id)
+    assert.equal(response.status, 200, await response.clone().text())
+    return response.json()
+  }
+  let rev = 0
+  const cmd = async (action, other = {}) => {
+    t.mock.timers.tick(301)
+    return request('act', { rev: rev++, action, ...other }, c)
+  }
+  await cmd('assign', { member: g.self.name, controller: g.self.id })
+  const ledger = []
+  for (let i = 0; i < 6; i++) {
+    t.mock.timers.tick(20_001)
+    await cmd('engage', { target })
+    await cmd('guard')
+    t.mock.timers.tick(301)
+    db.prepare('UPDATE enemies SET hp=1,until=0 WHERE id=?').run(target)
+    const action = i % 2 ? 'mark' : 'strike'
+    const move = { rev: rev++, action, captain, target }
+    const turn = () => request('companion', move, g)
+    if (i === 2) {
+      db.exec(`CREATE TRIGGER interrupt_history BEFORE INSERT ON assist_award
+        BEGIN SELECT RAISE(ABORT, 'history interrupted'); END;`)
+      await assert.rejects(turn, /history interrupted/)
+      assert.equal(db.prepare('SELECT hp FROM enemies WHERE id=?').get(target).hp, 1)
+      assert.equal((await request('look', {}, c)).self.kills, 2)
+      const own = await request('look', {}, g)
+      assert.equal(own.self.xp, 50)
+      assert.deepEqual(own.tactics.assists, ledger)
+      db.exec('DROP TRIGGER interrupt_history')
+    }
+    const result = await turn()
+    assert.equal(result.self.kills, i + 1)
+    assert.equal(result.tactics.assists, undefined)
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM assist_turn').get().n, 0)
+    reopen()
+    await turn()
+    const total = 25 * (i + 1)
+    ledger.unshift({ captain, rev: move.rev, action, foe, earned: 25, total })
+    if (ledger.length > 4) ledger.pop()
+    const own = await request('look', {}, g)
+    assert.deepEqual(own.tactics.assists, ledger)
+    assert.equal(own.self.rev, 0)
+    assert.equal(own.self.kills, 0)
+    assert.equal(own.self.xp, total)
+    assert.equal(own.self.level, 1 + Math.floor(total / 50))
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM assist_award').get().n, ledger.length)
+  }
+  t.mock.timers.tick(20_001)
+  await cmd('engage', { target })
+  await cmd('guard')
+  db.prepare('UPDATE enemies SET hp=1,until=0 WHERE id=?').run(target)
+  await cmd('strike', { target }) // Captain covers the linked seat.
+  assert.deepEqual((await request('look', {}, g)).tactics.assists, ledger)
+  const publicView = await (await invoke('watch', { id: g.self.id, replay: true })).json()
+  assert.equal(publicView.self.xp, 150)
+  assert.equal(publicView.tactics.assists, undefined)
+  assert.deepEqual(publicView.replay, [])
 })

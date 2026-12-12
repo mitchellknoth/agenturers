@@ -1167,7 +1167,19 @@ test('Take Point upgrades a saved battle and wakes the assigned opener for a dur
   await waitForCooldown(played)
   const win = await act({ action: 'strike', target, rev: 5 })
   assert.equal(win.self.xp, 175)
-  assert.equal((await play('inspect_world', guestAuth)).self.xp, 25)
+  const award = { foe: chosen.enemies.find(e => e.id === target).name, earned: 25, total: 25,
+    captain: captain.self.id, rev: 4, action: 'strike' }
+  const personal = await play('inspect_world', guestAuth)
+  assert.equal(personal.self.xp, 25)
+  assert.deepEqual(personal.tactics.assists, [award])
+  for (const other of [
+    played, win, await play('inspect_world', auth),
+    await play('view_world', guestAuth),
+    await play('watch_world', { id: guest.self.id, replay: true }),
+    await play('act_in_world', { ...guestAuth, action: 'guard', rev: 0 })
+  ]) assert.ok(!JSON.stringify(other).includes('"assists"'))
+  await restart()
+  assert.deepEqual((await play('inspect_world', guestAuth)).tactics.assists, [award])
   const trail = await play('watch_world', { id: captain.self.id, replay: true })
   const [start, hit, finish] = trail.replay.slice(-3)
   assert.deepEqual(start.battle, chosen.battle)
