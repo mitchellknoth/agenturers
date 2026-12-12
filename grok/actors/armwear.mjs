@@ -21,16 +21,115 @@ const silks = {
   11: [0x7f354e, 0xe599a4, ivory, 0xffded2],
 }
 
-// Fit the exact arm profile used by the skin mesh. Evaluate at the
-// sloping hem's height, not at the midpoint of an entire horizontal ring.
-function armRadius(cap, y) {
-  const i = cap.findIndex(([h]) => h <= y)
-  const [top, a] = cap[i - 1]
-  const [base, b] = cap[i]
-  return lerp(a, b, (top - y) / (top - base))
+// Cross sections through the shoulder, upper arm and elbow in arm space.
+const contours = [
+  // Height, across-arm and front-to-back radii.
+  [0.054, 0.003, 0.004],
+  [0.05, 0.025, 0.024],
+  [0.04, 0.041, 0.039],
+  [0.022, 0.053, 0.049],
+  [-0.004, 0.056, 0.054],
+  [-0.035, 0.055, 0.054],
+  [-0.067, 0.05, 0.052],
+  [-0.099, 0.044, 0.049],
+  [-0.13, 0.042, 0.048],
+  [-0.165, 0.043, 0.05],
+  [-0.2, 0.042, 0.048],
+  [-0.235, 0.038, 0.044],
+  [-0.267, 0.033, 0.038],
+  [-0.286, 0.034, 0.035],
+  [-0.3, 0.037, 0.034],
+  [-0.311, 0.035, 0.033],
+  [-0.322, 0.03, 0.029],
+  [-0.332, 0.022, 0.021],
+  [-0.34, 0.011, 0.01],
+  [-0.343, 0.002, 0.002],
+]
+
+function skinSurface(a, y, side, lift = 0) {
+  const row = Math.max(
+    1,
+    contours.findIndex(([height]) => y >= height),
+  )
+  const [top, x0, z0] = contours[row - 1]
+  const [bottom, x1, z1] = contours[row]
+  const t = (top - y) / (top - bottom)
+  const sine = Math.sin(a),
+    cosine = Math.cos(a)
+  const cap = smoothstep(y, -0.125, 0.045)
+  const belly = Math.exp(-(((y + 0.17) / 0.07) ** 2))
+  const elbow = Math.exp(-(((y + 0.309) / 0.036) ** 2))
+  const outer = Math.max(0, side * sine)
+  const deltoid = Math.exp(-(((y + 0.043 + 0.022 * outer) / 0.046) ** 2)) * outer
+  const triceps = Math.exp(-(((y + 0.16) / 0.083) ** 2)) * Math.max(0, -cosine)
+  // Crown leans into the acromion. The biceps projects forward and
+  // the tip of the ulna rolls behind the pivot as the forearm bends.
+  return [
+    sine * (lerp(x0, x1, t) + 0.0045 * deltoid + lift) - side * (0.017 * cap * cap + 0.0025 * belly),
+    y,
+    cosine * (lerp(z0, z1, t) + 0.004 * triceps + lift) +
+      0.005 * belly +
+      0.008 * elbow -
+      0.009 * elbow * Math.max(0, -cosine) ** 2,
+  ]
 }
 
-export function armwear(w, arm, side, tile, cap, shoulder) {
+export function bareSleeve(w, arm, hand, side, tile, skin) {
+  const tint = new Color(),
+    base = new Color(skin)
+  const shadowDye = base.clone().multiply(new Color(0.78, 0.61, 0.65))
+  const at = (v) => contours[Math.round(v * (contours.length - 1))][0]
+  w.shell(
+    arm,
+    (u, v) => {
+      const a = tau * u - (side * Math.PI) / 2,
+        y = at(v)
+      const inside = 0.5 - 0.5 * side * Math.sin(a)
+      const crook = Math.exp(-(((y + 0.284) / 0.04) ** 2)) * Math.max(0, Math.cos(a))
+      const warmth = inside * (0.22 + 0.28 * smoothstep(y, -0.17, -0.05)) + 0.25 * crook
+      const shoulderLight = Math.exp(-(((y + 0.013) / 0.055) ** 2)) * (1 - inside)
+      return tint
+        .copy(base)
+        .lerp(shadowDye, warmth)
+        .multiplyScalar(1 + 0.055 * shoulderLight)
+        .getHex()
+    },
+    18,
+    contours.length - 1,
+    (u, v) => skinSurface(tau * u - (side * Math.PI) / 2, at(v), side),
+    true,
+  )
+  // The proximal forearm turns with the bracer. Its rounded head overlaps
+  // the upper-arm return through flexion; the narrow end slips under the lip.
+  const join = [
+    [0.037, 0.006],
+    [0.03, 0.021],
+    [0.021, 0.031],
+    [0.01, 0.035],
+    [-0.002, 0.036],
+    [-0.013, 0.034],
+    [-0.023, 0.029],
+  ]
+  w.shell(
+    hand,
+    (u, v) =>
+      tint
+        .copy(base)
+        .lerp(shadowDye, 0.13 + 0.21 * Math.max(0, Math.cos(tau * u)) * Math.sin(Math.PI * v))
+        .getHex(),
+    12,
+    join.length - 1,
+    (u, v) => {
+      const [y, radius] = join[Math.round(v * (join.length - 1))]
+      const angle = tau * u
+      return [radius * Math.sin(angle), y, radius * 0.97 * Math.cos(angle)]
+    },
+    true,
+  )
+  armwear(w, arm, side, tile)
+}
+
+function armwear(w, arm, side, tile) {
   const [cloth, face, edge, inlay] = silks[tile]
   const wing = tile === 4 && side === 1
   const folded = (tile === 3 && side === 1) || tile === 9 || tile === 10
@@ -39,19 +138,8 @@ export function armwear(w, arm, side, tile, cap, shoulder) {
   const compass = tile === 8
   const span = flared ? 0.08 : compass ? 0.05 : tile === 4 ? 0.021 : cross ? 0.034 : 0.031
   const base = flared ? -0.081 : compass ? -0.136 : -0.124
-  const fall = cross
-    ? tile === 2
-      ? 0.027
-      : 0.034
-    : flared
-      ? 0.018
-      : compass
-        ? side * 0.016
-        : -0.012
-  const around = (a, y, lift) => {
-    const r = armRadius(cap, y) * shoulder + lift
-    return [Math.sin(a) * r, y, Math.cos(a) * r * 1.112]
-  }
+  const fall = cross ? (tile === 2 ? 0.027 : 0.034) : flared ? 0.018 : compass ? side * 0.016 : -0.012
+  const around = (angle, y, lift) => skinSurface(angle, y, side, lift)
   const clasp = tile === 2 ? -0.71 : tile === 7 ? 0.21 : 0.55
   const seam = (a) => base - fall * Math.sin(a * side - clasp)
   const band = (u, t, lift = 0) => {
