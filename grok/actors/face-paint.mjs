@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { portraitLighting } from './face-light.mjs'
 import { pilots } from '../pilots.mjs'
 
 // One color texture for the entire stage. The first 13 cells of this 4×4
@@ -85,8 +86,15 @@ const vertexShader = /* glsl */ `
   varying vec3 view;
   varying vec3 n;
   varying vec2 paint;
+  varying vec3 keyLocal;
+  varying vec3 sceneTint;
+  ${portraitLighting}
   #include <fog_pars_vertex>
   void main() {
+    vec3 key;
+    portraitLight(key,sceneTint);
+    keyLocal=vec3(dot(normalize(modelMatrix[0].xyz),key),dot(normalize(modelMatrix[1].xyz),key),
+      dot(normalize(modelMatrix[2].xyz),key));
     local = position;
     paint = uv;
     n = normalize(normalMatrix * normal);
@@ -109,8 +117,9 @@ const fragmentShader = /* glsl */ `
   varying vec3 view;
   varying vec3 n;
   varying vec2 paint;
+  varying vec3 keyLocal;
+  varying vec3 sceneTint;
   #include <common>
-  uniform mat4 modelMatrix;
   #include <fog_pars_fragment>
   void main() {
     vec2 uv = paint;
@@ -121,7 +130,10 @@ const fragmentShader = /* glsl */ `
     float fade = (1.-smoothstep(.205 + .211*eyelash,.49,x))
       * smoothstep(.05,.151,uv.y) * (1.-smoothstep(.842,.975,uv.y))
       * smoothstep(.041,.104,local.z);
-    vec3 ink = texture2D(atlas,(cell + clamp(uv,.025,.975)) * .25).rgb;
+    // Filter stippled cheek pigment while leaving lashes and lips crisp.
+    float cheekPaint = smoothstep(.05,.10,abs(local.x)) *
+      (1.-smoothstep(.018,.055,abs(local.y-.009)));
+    vec3 ink = texture2D(atlas,(cell + clamp(uv,.025,.975)) * .25,1.65*cheekPaint).rgb;
     ink *= mix(vec3(1.),skin/ground,smoothstep(.04,.23,ink.r));
     vec3 albedo = mix(skin,ink,fade);
     vec2 blush = vec2((abs(local.x)-.101)/.056,(local.y-.017)/.030);
@@ -150,20 +162,17 @@ const fragmentShader = /* glsl */ `
     albedo = mix(albedo,vec3(.026,.009,.018),weight*(1.-smoothstep(.005,.014,abs(gap))));
     // A broad directional cheek shadow, independent of the fine nose and
     // eyelid normals. Run it up under the bangs, then turn it below the jaw.
-    vec3 key = normalize(vec3(-.5,.71,.49));
-    vec3 light = vec3(dot(normalize(modelMatrix[0].xyz),key),
-                      dot(normalize(modelMatrix[1].xyz),key),
-                      dot(normalize(modelMatrix[2].xyz),key));
+    vec3 light=keyLocal;
     float side = local.x / .181;
     float cheek = .13*smoothstep(.005,.04,local.y) - .21*smoothstep(.03,.086,local.y)
                 - .24*(1.-smoothstep(-.087,-.031,local.y));
     float shade = light.z + side * light.x * 1.57 - .34*side*side + cheek * abs(side)
       - .5 * smoothstep(.098,.21,local.y) - .77 * (1.-smoothstep(-.16,-.112,local.y));
-    vec3 band = mix(vec3(.745,.604,.695),vec3(1.095,1.055,1.045),smoothstep(-.29,-.205,shade));
+    vec3 band = mix(vec3(.81,.71,.75),vec3(1.075,1.04,1.025),smoothstep(-.52,.22,shade));
     vec2 maskUV = (local.xy + vec2(.2,.1) + light.xy * vec2(.022,.031)) / .4;
-    float contact = texture2D(fringe,maskUV,1.).r * smoothstep(.014,.11,local.z)
-      * smoothstep(.013,.103,local.y);
-    band *= mix(vec3(1.),vec3(.68,.505,.58),contact);
+    float contact = texture2D(fringe,maskUV,1.75).r * smoothstep(.014,.11,local.z)
+      * smoothstep(.013,.085,local.y);
+    band *= mix(vec3(1.),vec3(.73,.616,.646),contact);
     band *= mix(vec3(1.),vec3(.84,.72,.73),smoothstep(.085,.19,local.y));
     float edge = max(dot(normalize(n),normalize(view)),0.);
     vec3 outgoing = albedo * band;
@@ -173,9 +182,9 @@ const fragmentShader = /* glsl */ `
     float tip = 1.-smoothstep(.008,.015,abs(local.y+.012+flank*.22));
     float nose = smoothstep(.001,.009,flank)*(1.-smoothstep(.008,.018,flank));
     outgoing *= 1.-vec3(.109,.266,.195)*nose*tip*fade*smoothstep(.13,.59,abs(light.x));
-    outgoing += vec3(.25,.12,.082) * (1.-smoothstep(.0,.36,edge)) * max(shade,0.);
-    outgoing *= mix(vec3(.32,.20,.20),vec3(1.),smoothstep(.06,.155,edge));
-    gl_FragColor = vec4(outgoing,1.);
+    outgoing += vec3(.074,.034,.022) * (1.-smoothstep(.0,.36,edge)) * smoothstep(.02,.82,shade);
+    outgoing *= mix(vec3(.82,.73,.74),vec3(1.),smoothstep(.025,.36,edge));
+    gl_FragColor = vec4(outgoing*sceneTint,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
@@ -188,8 +197,9 @@ export function faceMaterial(alias, skin, eyelids) {
     vertexShader,
     fragmentShader,
     fog: true,
+    lights: true,
     uniforms: {
-      ...T.UniformsUtils.clone(T.UniformsLib.fog),
+      ...T.UniformsUtils.merge([T.UniformsLib.fog, T.UniformsLib.lights]),
       atlas: sheet,
       hasPaint,
       fringe: { value: null },
