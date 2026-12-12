@@ -47,11 +47,13 @@ const proportions = {
 const sections = new T.CatmullRomCurve3(
   [
     [-0.161, 0.006, 0.022],
-    [-0.146, 0.042, 0.066],
-    [-0.119, 0.081, 0.108],
-    [-0.078, 0.116, 0.138],
-    [-0.028, 0.148, 0.158],
-    [0.007, 0.164, 0.167],
+    [-0.157, 0.022, 0.042],
+    [-0.146, 0.045, 0.067],
+    [-0.119, 0.082, 0.108],
+    [-0.083, 0.114, 0.135],
+    [-0.049, 0.135, 0.151],
+    [-0.012, 0.155, 0.165],
+    [0.015, 0.169, 0.17],
     [0.041, 0.18, 0.173],
     [0.106, 0.184, 0.179],
     [0.183, 0.181, 0.169],
@@ -77,17 +79,24 @@ function section(y) {
 
 // One continuous indexed surface from the jaw to the crown. Forehead, cheeks
 // and chin have independent sections so the lips also read in silhouette.
-function sculpt({ breadth, mandible, extension, bridge, spacing, span, tilt, top, bottom }) {
+function sculpt(
+  { breadth, mandible, extension, bridge, spacing, span, tilt, top, bottom },
+  openSmile,
+) {
   const vertices = [],
     indices = [],
     uv = []
   const columns = 64,
     rows = 48
   for (let j = 0; j <= rows; j++) {
-    const y = -0.161 + (0.506 * j) / rows
+    // Put the closely spaced contour rings under the chin and across
+    // the mouth. The covered crown can use a wider spacing.
+    const t = j / rows
+    const y = -0.161 + 0.506 * (t - 0.138 * Math.sin(Math.PI * t))
     const r = section(y)
     const chin = 0.094 * Math.exp(-((y + 0.161) / 0.051))
-    const jaw = 1 + (mandible - 1) * Math.exp(-(((y + 0.087) / 0.069) ** 2))
+    const angularity = (mandible - 1) * (1 + 0.55 * (1 - T.MathUtils.smoothstep(y, -0.156, -0.082)))
+    const jaw = 1 + angularity * Math.exp(-(((y + 0.115) / 0.056) ** 2))
     const radius = r.x * T.MathUtils.lerp(breadth, 1, T.MathUtils.smoothstep(y, 0.044, 0.17)) * jaw
     const underside = 1 - T.MathUtils.smoothstep(y, -0.162, -0.027)
     for (let i = 0; i < columns; i++) {
@@ -96,17 +105,18 @@ function sculpt({ breadth, mandible, extension, bridge, spacing, span, tilt, top
       const x = radius * Math.sin(a)
       const cheek = Math.abs(x)
       const relief =
-        0.013 * bridge * gaussian(x, y, 0, 0.025, 0.023, 0.057) +
-        0.022 * bridge * gaussian(x, y, 0, -0.01, 0.019, 0.022) +
-        0.004 * gaussian(cheek, y, 0.018, -0.019, 0.014, 0.013) +
+        0.016 * bridge * gaussian(x, y, 0, 0.023, 0.024, 0.05) +
+        0.02 * bridge * gaussian(x, y, 0, -0.01, 0.021, 0.021) +
+        0.005 * gaussian(cheek, y, 0.015, -0.022, 0.014, 0.013) +
         0.013 * gaussian(cheek, y, 0.105, 0.017, 0.058, 0.051) -
         0.006 * gaussian(cheek, y, 0.079, 0.067, 0.051, 0.029) +
-        0.011 * gaussian(x, y, 0, -0.062, 0.053, 0.016) +
-        0.008 * gaussian(x, y, 0, -0.077, 0.035, 0.007) +
-        0.009 * gaussian(x, y, 0, -0.119, 0.05, 0.024)
+        // The open smile has a wider gap between its painted lip edges.
+        0.013 * gaussian(x, y, 0, openSmile ? -0.052 : -0.06, 0.048, 0.013) +
+        0.012 * gaussian(x, y, 0, openSmile ? -0.088 : -0.079, 0.034, openSmile ? 0.01 : 0.008) +
+        0.008 * gaussian(x, y, 0, -0.119, 0.05, 0.023)
       // Taper the underside toward the ear and keep the mouth fixed. This
       // gives the chin a readable edge in profile without stretching the lips.
-      const rise = 0.017 * (1 - c) * T.MathUtils.smoothstep(cheek, 0.02, 0.117) * underside
+      const rise = 0.021 * (1 - c) * T.MathUtils.smoothstep(cheek, 0.02, 0.117) * underside
       vertices.push(x, y - extension * underside + rise, chin + r.z * c + relief * Math.max(0, c))
       // Preserve the painted width of the nose and mouth in elevation. Wrap
       // the outer lash over the cheek rather than projecting through the ear.
@@ -155,7 +165,10 @@ export function portrait(w, head, kind, alias, iris) {
   const [hair, shine, skin, sweep, length] = looks[alias]
   const fit = proportions[alias]
   const { breadth, top, bottom } = fit
-  const face = new T.Mesh(sculpt(fit), faceMaterial(alias, skin, [top, bottom]))
+  const face = new T.Mesh(
+    sculpt(fit, alias === 'goldveil'),
+    faceMaterial(alias, skin, [top, bottom]),
+  )
   face.name = 'facePaint'
   head.add(face)
   joint(head, 'lashes', 0, 0.062, 0)

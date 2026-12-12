@@ -12,6 +12,16 @@ The comparison pairs Release 22 with the revised eye paint on the same four WebG
 - Set the lower lid before softening the cheek. A single height across all faces blurred the lower lashes of the taller eyes.
 - Inspect a slow turn under the same light and then a full party. Keep the original texture filtering and vary the weight of the painted line with screen size. Check the nose in profile and the jaw against the neck.
 
+## Checking profiles against the painting
+
+[Front](../proof/face-profiles/front.jpg) · [Side light](../proof/face-profiles/side.jpg) · [Backlight](../proof/face-profiles/backlight.jpg) · [Profile](../proof/face-profiles/profile.jpg) · [Turn and blink](../proof/face-profiles/turn.mp4) · [Party](../proof/face-profiles/party.jpg) · [Phone](../proof/face-profiles/phone.jpg)
+
+Compare the upper row from Release 27 to the lower row under the same light. The film rotates each pair through 174 degrees. It sets both eyelids to the same opening for each frame. Party and phone are captures of the packaged game.
+
+The tip of the nose, the lip edges and the underside of the chin should read in silhouette. [Portrait](../actors/portrait.mjs) spaces the horizontal rings more closely below the nose, keeping the same triangle count. Match the center of the painted lip line to a shallow recess between two curved edges. For an open smile, check the larger gap and the lower position of the highlight. [The profile test](../actors/face-paint.test.mjs) samples depth at those paint coordinates on every head.
+
+Check the side light during the turn. A single horizontal threshold casts a straight stripe across the chin. Use cheek width and the depth of the chin to turn the shadow underneath. Leave the directional break on the cheek. Then inspect the full party while moving the camera, since fine eye paint can disappear at this scale or sparkle as it moves.
+
 ## Fitting the costumes
 
 [Original and revised](../proof/fastenings/compareCostume.jpg) · [Full length](../proof/fastenings/compareFull.jpg) · [All thirteen](../proof/fastenings/pose.jpg) · [Party](../proof/fastenings/party.jpg) · [Turn](../proof/fastenings/party-turn.jpg) · [Phone](../proof/fastenings/party-390.jpg)
