@@ -1,3 +1,4 @@
+import { bakeContact } from './contact-print.mjs'
 import * as T from 'three'
 import { portraitLighting } from './face-light.mjs'
 import { pilots } from '../pilots.mjs'
@@ -48,48 +49,7 @@ export function loadFacePaint(url, ready) {
 // The coat and the trailing locks live on other joints and cast no shadows
 // here. The mask covers x = ±0.2, y = -0.1…0.3. No extra shadow draw per frame.
 export function bakeFringe(head) {
-  const size = 128
-  const coverage = new Uint8Array(size * size)
-  const scale = size / 0.4
-  for (const mesh of head.children) {
-    if (!mesh.isMesh || mesh.name === 'facePaint') continue
-    const p = mesh.geometry.attributes.position
-    // Hair ribbons reuse vertices. Rigid ornament batches are triangle lists.
-    const indices = mesh.geometry.index?.array
-    for (let i = 0; i < (indices?.length ?? p.count); i += 3) {
-      const a = indices ? indices[i] : i
-      const b = indices ? indices[i + 1] : i + 1
-      const c = indices ? indices[i + 2] : i + 2
-      if (Math.max(p.getZ(a), p.getZ(b), p.getZ(c)) < 0.106) continue
-      const x = (p.getX(a) + 0.2) * scale - 0.5
-      const y = (p.getY(a) + 0.1) * scale - 0.5
-      const ax = (p.getX(b) - p.getX(a)) * scale
-      const ay = (p.getY(b) - p.getY(a)) * scale
-      const bx = (p.getX(c) - p.getX(a)) * scale
-      const by = (p.getY(c) - p.getY(a)) * scale
-      const determinant = ax * by - ay * bx
-      if (Math.abs(determinant) < 1e-6) continue
-      const left = Math.max(0, Math.ceil(x + Math.min(0, ax, bx)))
-      const right = Math.min(size - 1, Math.floor(x + Math.max(0, ax, bx)))
-      const bottom = Math.max(0, Math.ceil(y + Math.min(0, ay, by)))
-      const top = Math.min(size - 1, Math.floor(y + Math.max(0, ay, by)))
-      for (let row = bottom; row <= top; row++) {
-        for (let col = left; col <= right; col++) {
-          const s = ((col - x) * by - (row - y) * bx) / determinant
-          const t = ((row - y) * ax - (col - x) * ay) / determinant
-          if (s >= 0 && t >= 0 && s + t <= 1) coverage[row * size + col] = 255
-        }
-      }
-    }
-  }
-  const mask = new T.DataTexture(coverage, size, size, T.RedFormat)
-  mask.generateMipmaps = true
-  mask.magFilter = T.LinearFilter
-  mask.minFilter = T.LinearMipMapLinearFilter
-  mask.needsUpdate = true
-  const material = head.getObjectByName('facePaint').material
-  material.uniforms.fringe.value = mask
-  material.addEventListener('dispose', () => mask.dispose())
+  bakeContact(head, 'facePaint', 'fringe', { originY: -0.1, minZ: 0.106 })
 }
 
 const vertexShader = /* glsl */ `
