@@ -62,6 +62,16 @@ The coat swatches use a common diamond motif. A mask lets the principal clasp ch
 
 The sleeves taper into the roll. Its lining, tab and button move with the forearm. The two hip pockets have different shapes, materials and closures. Check their folded sides in a turned view, the gloved fingertips at rest, and the bent elbow during a counter. The new geometry uses existing textures.
 
+## Reading a hit
+
+[Four reactions](../proof/guardian-reactions/lantern.jpg) · [Silhouettes](../proof/guardian-reactions/shape.jpg) · [Castellan comparison in motion](../proof/guardian-reactions/reply.mp4) · [Phone](../proof/guardian-reactions/mark.jpg)
+
+Try the same opponent with three classes and then use Mark. The Warden turns the shoulders across the sweep. The Ranger folds the torso around the arrow. The Seer lifts the elbows. Mark brings the head down and holds the shoulders low. These poses take their cue from the technique already in flight. Each projectile delivers its own cue, including when several turns arrive in one spectator poll.
+
+[PlatinumGames shows the effect of changing the reaction for each attack](https://www.platinumgames.com/official-blog/article/6647). In [the CEDEC session on balance](https://gamemakers.jp/article/2026_10_26_146064/), the point of contact leads and the lower body catches up. Here, [the reaction](../actors/acting.mjs) starts on the damage frame. The delayed leg bend uses the existing planted-foot solve. A floating spirit has its own lift and no planted feet. Watch the crowned figures gather their cloaks as they crouch.
+
+In the movie, the original pose is on the left. Each side shows the same four turns on a fresh local Worker. In the two still studies, the upper row is the original. The effects are hidden to make the poses readable. [The regression tests](../actors/impact.test.mjs) check overlapping projectiles, the different responses, recovery, planted feet and clearance above the terrace. Reduced motion keeps the immediate damage readout.
+
 ## Following an exchange
 
 [Before](../proof/turn-camera/before.jpg) · [Wraith contact](../proof/turn-camera/impact.jpg) · [Castellan reply](../proof/turn-camera/reply.jpg) · [Rook wings](../proof/turn-camera/wings.jpg) · [Queued turns](../proof/turn-camera/queued.jpg)

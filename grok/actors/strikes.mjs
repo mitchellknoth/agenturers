@@ -167,7 +167,7 @@ export function strikeEffects(scene) {
       if (p < 1) continue
       if (!v.hit) {
         v.hit = true
-        impact(v.b, v.to, color, v.amount)
+        impact(v.b, v.to, color, v.amount, v.style)
       }
       const fade = Math.max(0, (v.age - windup - travel) / 0.29)
       if (fade >= 1) {
