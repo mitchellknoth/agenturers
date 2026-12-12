@@ -26,6 +26,7 @@ test('brief keeps decision targets, nearby options and trophy state without repe
     tactics: snapshot.tactics,
     nearbyPlayers: 1,
     trophies: ['past'],
+    rallies: [],
     enemies: foes.slice(1)
   })
   const road = actionBrief({
