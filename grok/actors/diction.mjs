@@ -59,6 +59,8 @@ export function scoreLine(speaker, mood, text, sounds, direction = {}) {
     t += span
     return at
   }
+  // Hold the lips closed through a directed pause before the first word.
+  if (direction.wait) put(' ', direction.wait)
   put(' ', 0.22)
   for (const [i, word] of sounds.split(' ').entries()) {
     starts.push(t)
@@ -94,7 +96,11 @@ export function scoreLine(speaker, mood, text, sounds, direction = {}) {
     accent,
     strokes,
     duration: t + 0.2,
-    down: down?.map((i) => starts[i] ?? t),
+    // A negative cue starts during the pause before the first word.
+    down: down?.map((i) => (i < 0 ? 0 : (starts[i] ?? t))),
+    restraint: direction.restraint ?? 1,
+    response: direction.response,
+    close: direction.close,
     to,
     change: starts[change],
     jolt: starts[jolt],
@@ -167,7 +173,7 @@ export function performanceAt(line, seconds, still = false) {
     smile: bound(smile * beat + 0.115 * reply),
     brow: bound(brow * beat + (question ? 0.24 : 0) * finish + 0.125 * reply),
     lower: glance(t),
-    beat: strength,
+    beat: strength * line.restraint,
     wide: wide * beat - 0.18 * smileEyes,
     gaze: 0.012 * eyeLead - 0.026 * aside,
     nod:

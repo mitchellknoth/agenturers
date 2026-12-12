@@ -6,6 +6,7 @@ import { showSigils, sigilTitle } from './sigils.mjs'
 import { afterAction, reviewBasis } from './sigil-history.mjs'
 import { copyText } from './clipboard.mjs'
 import { counterWarning } from './forecast.mjs'
+import { townStory } from './town-stories.mjs'
 import { storyPanel } from './dialogue-panel.mjs'
 import { stage } from './stage.mjs'
 import { watchedOpponent, watchedRally } from './framing.mjs'
@@ -76,6 +77,8 @@ function clearApproachHint() {
   if ($('notice').textContent === approachHint) $('notice').hidden = true
 }
 function notice(text, finish = false) {
+  // New messages such as a lost connection take priority over a story.
+  if ($('realm').classList.contains('telling')) story.close()
   clearTimeout(noticeTimer)
   $('notice').classList.toggle('expedition-finish', finish)
   $('notice').hidden = false
@@ -336,6 +339,21 @@ $('company').onclick = () => {
           ? 'Choose companions in turn order. Remove one to free a slot. Party members fight using the captain’s HP and level.'
           : 'Visit a town to change your party. Select a town on the map to travel.',
   )
+  const play = world && !historyView.active && townStory(snapshot)
+  if (play) {
+    const opened = snapshot.self
+    option('Town story · ' + play.title, (event) => {
+      if ($('saveParty')?.dataset.dirty === 'true') {
+        $('order').textContent = 'Confirm your formation before the story.'
+        return
+      }
+      if (locked || historyView.active || townStory(snapshot) !== play ||
+          snapshot.self.id !== opened.id || snapshot.self.rev !== opened.rev) return
+      keys.clear()
+      $('panel').close()
+      story.enter(snapshot, event)
+    }).id = 'townStory'
+  }
   offerWatchfire()
   const shield = snapshot.tactics?.shield
   if (!watch && !expedition && (shield?.ask || shield?.answer))
@@ -461,7 +479,8 @@ $('company').onclick = () => {
 }
 let detail = '',
   following = true
-const story = storyPanel(world)
+const { transition: shieldRoadTransition, repeated: repeatedRoadTap } = roadGestures()
+const story = storyPanel(world, shieldRoadTransition)
 let cast = []
 $('talk').onclick = (event) => story.open(cast, event)
 function describeModel(p, group) {
@@ -1027,6 +1046,7 @@ const historyView = theater(
   notice,
 )
 function update(s) {
+  story.observe(s)
   if (watch) {
     const {
       self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay,
@@ -1327,6 +1347,7 @@ function update(s) {
 function controls() {
   const busy = locked || performance.now() < ready
   for (const id of ['camp', 'flee', 'engage']) $(id).disabled = busy
+  if ($('townStory') && $('panel').open) $('townStory').disabled = locked
   if ($('saveParty') && snapshot) $('saveParty').disabled = busy || !canEdit()
   if (snapshot && $('panel').open) {
     refreshFire?.(snapshot, busy)
@@ -1535,7 +1556,7 @@ function stopTravel() {
 }
 $('stop').onclick = stopTravel
 function onPoint(d) {
-  if (historyView.active || !snapshot || snapshot.battle || !snapshot.self.hp) return
+  if (story.visiting || historyView.active || !snapshot || snapshot.battle || !snapshot.self.hp) return
   cancelTravel()
   if (d.kind) {
     setTarget(d, true)
@@ -1548,9 +1569,9 @@ function onPoint(d) {
 }
 const directions = ['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright']
 document.onkeydown = (e) => {
-  if (e.altKey || e.ctrlKey || e.metaKey || $('panel').open || watch) return
+  if (e.altKey || e.ctrlKey || e.metaKey || $('panel').open) return
+  if (story.key(e) || watch) return
   const k = e.key.toLowerCase()
-  if (story.key(e)) return
   if (detail) {
     if (k === 'escape') $('leaveStudio').click()
     if (k === 'home' || k === 'arrowleft' || k === 'arrowright') {
@@ -1566,11 +1587,14 @@ document.onkeydown = (e) => {
   }
   if (!snapshot.battle && directions.includes(k)) {
     e.preventDefault()
+    // The movement clock already samples held keys. A repeat from a
+    // dismissed story or menu must never start a new trip.
+    if (e.repeat) return
     keys.add(k)
     cancelTravel()
   }
   if (!e.repeat && !$('action').hidden && /^[1-4]$/.test(k)) buttons[Number(k) - 1].click()
-  if (k === 'm') $('map').click()
+  if (k === 'm' && !e.repeat) $('map').click()
   if (k === 'escape') stopTravel()
 }
 document.onkeyup = (e) => {
@@ -1582,6 +1606,7 @@ setInterval(() => {
     !snapshot ||
     watch ||
     snapshot.battle ||
+    story.visiting ||
     document.hidden ||
     locked ||
     $('panel').open ||
@@ -1618,7 +1643,6 @@ setInterval(() => {
 }, 70)
 // Travel starts on pointerup on the field and click in the map. Discard
 // both parts of a repeated tap across the change of controls.
-const { transition: shieldRoadTransition, repeated: repeatedRoadTap } = roadGestures()
 for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'keydown']) {
   document.addEventListener(type, event => {
     if (repeatedRoadTap(event)) {

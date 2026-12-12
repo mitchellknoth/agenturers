@@ -22,14 +22,15 @@ export function sameRoadChoice(reviewed, state, id) {
 }
 
 // A crossing button can uncover another travel control at the same place.
-// Remember only taps that changed the panel. Start the window at the
-// transition, then compare the input timestamp rather than delivery time.
+// Compare input timestamps, including when rendering delayed delivery.
+// On automatic dismissal, count from the earlier tap in the panel so an
+// old tap cannot claim a fresh input on the road.
 export function roadGestures() {
   let last, released
   const held = new Set()
-  function transition(event) {
+  function transition(event, start = performance.now()) {
     if (event?.detail > 0) {
-      last = { x: event.clientX, y: event.clientY, until: performance.now() + 450 }
+      last = { x: event.clientX, y: event.clientY, until: start + 450 }
     }
   }
   function repeated(event) {

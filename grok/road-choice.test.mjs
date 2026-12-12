@@ -73,3 +73,14 @@ test('cancellation, keyboard activation and a different location remain intentio
   assert.equal(repeated({ type: 'keydown' }), false)
   assert.equal(repeated({ ...point, type: 'pointerdown' }), false)
 })
+
+test('an interrupted story carries only the remaining time from the previous tap', (t) => {
+  t.mock.method(performance, 'now', () => 9070)
+  const { transition, repeated } = roadGestures()
+  const point = { clientX: 297, clientY: 788, detail: 1, pointerId: 3, timeStamp: 9010 }
+  transition(point, point.timeStamp)
+  assert.ok(repeated({ ...point, type: 'pointerdown', timeStamp: 9195 }))
+  assert.ok(repeated({ ...point, type: 'pointerup', timeStamp: 9210 }))
+  assert.ok(repeated({ ...point, type: 'click', timeStamp: 9210 }))
+  assert.equal(repeated({ ...point, type: 'pointerdown', timeStamp: 9460 }), false)
+})

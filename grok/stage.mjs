@@ -22,6 +22,7 @@ import {
   travelPitch,
 } from './framing.mjs'
 import { turnTrack } from './turn-track.mjs'
+import { townStage } from './town-stage.mjs'
 import { dialogueShot } from './dialogue-stage.mjs'
 import { inspectionTurn } from './inspection-turn.mjs'
 import { companyStride, exchangeReady } from './travel.mjs'
@@ -105,7 +106,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
   }
   loadFacePaint(faces, painted)
   loadVestments([coats, mantles, sleeves, hems], painted)
-  let dialogue
+  let dialogue, court
   document.addEventListener('visibilitychange', () => dialogue?.pause())
   motion.addEventListener('change', () => {
     dialogue?.pause()
@@ -310,6 +311,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
   }
   function resetScene(history) {
     dialogue = undefined
+    court?.clear()
     resetShot()
     cancelPhoto()
     turntable.reset()
@@ -652,7 +654,8 @@ export function stage(canvas, labels, onPoint, onBeat) {
       light.intensity = 0
     }
     replayEvents(dt, reduced)
-    const shot = preview && dialogue?.frame(now, reduced, canvas.clientWidth, canvas.clientHeight)
+    const take = dialogue?.frame(now, reduced, canvas.clientWidth, canvas.clientHeight)
+    const shot = preview && take
     const start = player.root.position
     const end = player.destination
     let stride
@@ -963,7 +966,10 @@ export function stage(canvas, labels, onPoint, onBeat) {
     }
     signals.update(reduced ? 0 : dt, player.root.position)
     land.update(camera, reduced ? 0 : dt, preview, player.root.position, battle, shot ? 'face' : detail, terraceRise)
-    renderer.render(scene, camera)
+    // Keep the live world current under a cutaway. A new poll can
+    // interrupt it and return to the road or enter combat immediately.
+    if (take && !preview) court.draw(renderer, take, camera.aspect, reduced ? 0 : dt)
+    else renderer.render(scene, camera)
     if (pendingPhoto && !turntable.moving) {
       const { ready, after } = pendingPhoto
       pendingPhoto = null
@@ -1032,12 +1038,18 @@ export function stage(canvas, labels, onPoint, onBeat) {
     setWorld,
     roster,
     resetScene,
-    dialogue(line, other, side) {
-      if (!preview) return
+    dialogue(line, other, side, story) {
+      if (!preview && line) {
+        if (!story || battle || watchingHistory) return false
+        court ??= townStage()
+        court.open(story)
+      }
+      if (!line) court?.clear()
       cancelPhoto()
-      drag = null
+      drag = start = null
       dialogue = line ? dialogueShot(line, other, side) : undefined
       invalidate()
+      return true
     },
     inspect(mode) {
       if (!preview) return
