@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Raycaster, Vector3 } from 'three'
+import { jacketSurface } from './fastenings.mjs'
 import { createActor } from '../actors.mjs'
 import { pilots } from '../pilots.mjs'
 
@@ -114,6 +115,50 @@ test('the facing sits above the jacket with its print registered to the shirt', 
   }
 })
 
+test('the print, neckline and fastener follow the curved front of each jacket', () => {
+  const open = new Set([
+    'Pathfinder',
+    'Runekeeper',
+    'Glasswing',
+    'Thorn',
+    'Astrolabe',
+    'Goldveil',
+    'Augur',
+  ])
+  for (const { role, name } of pilots) {
+    const actor = createActor(role, name)
+    try {
+      const jacket = actor.root.getObjectByName('jacket').clone()
+      jacket.updateMatrixWorld()
+      const place = jacketSurface(jacket.geometry)
+      const pin = new Raycaster(new Vector3(), new Vector3(0, 0, -1))
+      for (const x of [-0.113, -0.051, 0, 0.067, 0.104]) {
+        for (const y of [0.323, 0.399, 0.462, 0.498]) {
+          pin.ray.origin.set(x, y, 1)
+          const [hit] = pin.intersectObject(jacket)
+          assert.ok(hit && hit.point.z > 0, name)
+          const raised = new Vector3(...place(x, y, 0.006))
+          assert.ok(
+            raised.distanceTo(hit.point.clone().add(new Vector3(0, 0, 0.006))) < 0.00001,
+            name,
+          )
+        }
+      }
+      const { opening, position } = jacket.geometry.attributes
+      let neck = false
+      for (let i = 0; i < position.count; i++) {
+        if (Math.abs(position.getX(i)) > 0.019 || position.getZ(i) <= 0) continue
+        const y = position.getY(i)
+        if (y > 0.491 && y < 0.533 && opening.getX(i) > 0.78) neck = true
+        if (y < 0.374) assert.equal(opening.getX(i), 0, name + ' jacket front')
+      }
+      assert.equal(neck, open.has(name), name + ' neckline')
+    } finally {
+      actor.dispose()
+    }
+  }
+})
+
 test('the shoulder mask meets the sleeved side and the roll ends at the glove', () => {
   for (const [i, { role, name }] of pilots.slice(0, 4).entries()) {
     const actor = createActor(role, name)
@@ -126,13 +171,16 @@ test('the shoulder mask meets the sleeved side and the roll ends at the glove', 
         assert.equal(!!arm.getObjectByName('sleeve'), !bare, name)
         let cut = 0
         for (let n = 0; n < opening.count; n++) {
-          if (side * position.getX(n) > 0 && opening.getX(n) > 0.8) cut++
+          // Only the outer shoulder meets a sleeve. A separate neckline
+          // may open at the clavicle on the sleeved side.
+          if (side * position.getX(n) > 0.118 && opening.getX(n) > 0.8) cut++
         }
         assert.equal(cut > 0, bare, name + ' shoulder')
         const forearm = arm.getObjectByName('bracer').geometry.attributes
         let exposed = 0
         for (let n = 0; n < forearm.position.count; n++) {
           if (forearm.opening.getX(n) > 0.8) {
+            assert.ok(forearm.position.getY(n) < -0.022, 'elbow roll remains lined')
             assert.ok(forearm.position.getY(n) > -0.17, 'glove remains covered')
             exposed++
           }
@@ -209,7 +257,7 @@ test('the two lead wardens have a covered seat with clearance at the inner thigh
       // Exclude the moving thighs. The stationary seat must cover the
       // waist but should end above the split when the legs step apart.
       const body = actor.root.getObjectByName('body')
-      const seat = body.children.filter(child => child.isMesh)
+      const seat = body.children.filter((child) => child.isMesh)
       actor.root.updateMatrixWorld(true)
       function across(y) {
         const at = body.localToWorld(new Vector3(0, y, 1))

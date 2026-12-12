@@ -44,6 +44,7 @@ export function weave(print, tile, dye, skin = dye) {
       ...T.UniformsUtils.clone(T.UniformsLib.fog),
       ...prints[print],
       cell: { value: new T.Vector2(tile % 4, Math.floor(tile / 4)) },
+      bodice: { value: print === 'front' },
       silk: { value: new T.Color(dye) },
       skin: { value: new T.Color(skin) },
     },
@@ -52,6 +53,7 @@ export function weave(print, tile, dye, skin = dye) {
       attribute float opening;
       varying float fill;
       varying float bare;
+      varying vec3 local;
       varying vec2 cloth;
       varying vec3 wn;
       varying vec3 ray;
@@ -65,6 +67,7 @@ export function weave(print, tile, dye, skin = dye) {
         gl_Position=projectionMatrix*mvPosition;
         wn=inverseTransformDirection(normalMatrix*normal,viewMatrix);
         ray=inverseTransformDirection(-mvPosition.xyz,viewMatrix);
+        local=position;
         cloth=uv;
         fill=inset;
         bare=opening;
@@ -75,9 +78,11 @@ export function weave(print, tile, dye, skin = dye) {
       uniform bool painted;
       uniform vec3 silk;
       uniform vec3 skin;
+      uniform bool bodice;
       uniform vec2 cell;
       varying float fill;
       varying float bare;
+      varying vec3 local;
       varying vec2 cloth;
       varying vec3 wn;
       varying vec3 ray;
@@ -99,8 +104,20 @@ export function weave(print, tile, dye, skin = dye) {
         vec3 coat=base*band*(1.02-.16*cloth.y);
         coat+=vec3(.13,.11,.08)*metal*smoothstep(.87,.98,glint);
         coat+=vec3(.072,.067,.078)*edge*(.24+.76*lit);
-        coat=mix(coat,skin*mix(vec3(.64,.5,.56),vec3(1.03,.98,.96),lit),
-          smoothstep(.27,.69,bare));
+        vec3 warmth=skin*mix(vec3(.64,.5,.56),vec3(1.03,.98,.96),lit);
+        if(bodice){
+          // A soft clavicle highlight and a narrow shadow under the
+          // neckline. Work in torso space so the accents turn with it.
+          float x=abs(local.x);
+          float ridge=local.y-(.495+.17*x);
+          float hollow=exp(-10000.*(ridge-.003)*(ridge-.003));
+          float edgeLight=exp(-21904.*(ridge+.006)*(ridge+.006));
+          float influence=smoothstep(.01,.05,local.z)*smoothstep(.0,.035,x)*(1.-smoothstep(.08,.117,x));
+          warmth*=1.+influence*(.12*edgeLight-.16*hollow);
+          float shade=smoothstep(.47,.556,local.y)*(1.-smoothstep(.036,.11,x));
+          warmth*=mix(vec3(1.),vec3(.79,.63,.61),shade);
+        }
+        coat=mix(coat,warmth,smoothstep(.27,.69,bare));
         gl_FragColor=vec4(coat,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -154,6 +171,7 @@ export function surface(parent, name, material, columns, rows, point, layers = [
   mesh.name = name
   mesh.castShadow = true
   parent.add(mesh)
+  return main
 }
 
 // Two relative shape keys lift the front pleats independently. Keeping the
