@@ -8,7 +8,7 @@ export function portraitLens(detail, width, height) {
   const close = detail === 'face'
   const full = detail === 'full'
   const span = full ? 2.19 : close ? 0.54 : 1.21
-  const breadth = full ? 1.04 : close ? 0.435 : 0.94
+  const breadth = full ? 1.04 : close ? 0.435 : 1.15
   const compact = width < 730
   const top = compact ? 72 : 24
   const bottom = compact ? 120 : 24
@@ -83,9 +83,9 @@ export function partyPortrait(count, width, height) {
     const z = i === 0 ? 0.085 : i === 2 ? -0.18 : -0.054
     return { x, z, yaw: i === 0 ? 0 : -0.16 * x }
   })
-  // An upright pair needs space at the outer wrists. The fourth seat has
-  // priority over empty margins on the narrowest screens.
-  const margin = count <= 2 ? 1.05 : count === 4 && upright ? 0.85 : 0.95
+  // The outer elbows of a four-seat phone portrait reach past the seats
+  // when the company turns. Preserve their margin throughout the orbit.
+  const margin = count <= 2 ? 1.05 : count === 4 && upright ? 1.18 : 0.95
   const actorWidth = (count - 1) * space + margin
   const top = Math.min(0.2, Math.max(0.11, 78 / height))
   const view = Math.max(1.49, actorWidth / aspect)

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Raycaster, Vector3 } from 'three'
+import { Matrix4, PerspectiveCamera, Raycaster, Vector3 } from 'three'
 import { createActor } from '../actors.mjs'
 import { pilots } from '../pilots.mjs'
+import { partyPortrait, portraitLens } from '../lenses.mjs'
+import { fieldOfView } from '../framing.mjs'
 
 test('selection and field share each pilot mesh but keep grip visibility and joint poses independent', () => {
   for (const { role, name } of pilots) {
@@ -170,6 +172,47 @@ test('leaving a roster gesture restores equipped field and encounter wrists', (t
     } finally {
       preview.dispose()
       field.dispose()
+    }
+  }
+})
+
+test('phone inspection contains the outer arm silhouettes as the roster breathes and turns', (t) => {
+  t.mock.method(Math, 'random', () => 0)
+  const width = 390, height = 844
+  for (const [role, name, side, seat] of [['warden', 'Ironwright', -1, 1], ['seer', 'Runekeeper', 1, 3]]) {
+    const actor = createActor(role, name)
+    try {
+      for (const s of [-1, 1]) actor.root.getObjectByName('grip' + s).visible = false
+      for (const [detail, angle] of [['outfit', 30 * side], ['party', 0], ['party', 30 * side]]) {
+        const lens = detail === 'outfit' ? portraitLens(detail, width, height) : partyPortrait(4, width, height)
+        const offset = lens.offsets?.[seat]
+        actor.root.position.set(offset?.x ?? 0, 0.1, offset?.z ?? 0)
+        actor.root.rotation.y = (offset?.yaw ?? 0) + angle * Math.PI / 180
+        const camera = new PerspectiveCamera(fieldOfView, width / height, 0.08, 300)
+        camera.position.set(0, lens.center, lens.distance)
+        camera.zoom = lens.zoom
+        camera.updateProjectionMatrix()
+        camera.updateMatrixWorld()
+        const projection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+        const matrix = new Matrix4(), point = new Vector3()
+        let margin = Infinity
+        for (let frame = 0; frame <= 90; frame++) {
+          actor.update(frame ? 0.1 : 0)
+          actor.poseForRoster()
+          actor.root.updateMatrixWorld(true)
+          actor.root.getObjectByName('arm' + side).traverseVisible(mesh => {
+            if (!mesh.isMesh) return
+            matrix.multiplyMatrices(projection, mesh.matrixWorld)
+            for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+              mesh.getVertexPosition(i, point).applyMatrix4(matrix)
+              margin = Math.min(margin, width * (1 - Math.abs(point.x)) / 2)
+            }
+          })
+        }
+        assert.ok(margin >= 5, name + ' ' + detail + ' at ' + angle + ' degrees: ' + margin + 'px')
+      }
+    } finally {
+      actor.dispose()
     }
   }
 })
