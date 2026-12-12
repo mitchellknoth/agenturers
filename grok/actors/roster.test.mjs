@@ -45,3 +45,50 @@ test('selection and field share each pilot mesh but keep grip visibility and joi
     }
   }
 })
+
+test('both boots remain planted while each pilot settles into the roster stance', () => {
+  for (const { role, name } of pilots) {
+    const actor = createActor(role, name)
+    try {
+      const ankles = [-1, 1].map(s => actor.root.getObjectByName('ankle' + s))
+      const plant = () => ankles.map(a => a.getWorldPosition(new Vector3()))
+      actor.poseForRoster()
+      const start = plant()
+      for (let i = 0; i < 28; i++) {
+        actor.update(0.13)
+        actor.poseForRoster()
+        for (const [k, foot] of plant().entries()) {
+          assert.ok(Math.abs(foot.y - 0.115) < 0.001, name + ' heel height')
+          assert.ok(foot.distanceTo(start[k]) < 0.001, name + ' foot drift')
+        }
+      }
+      const mantle = actor.root.getObjectByName('mantle')
+      const rotation = mantle.rotation.y
+      actor.poseForRoster()
+      assert.equal(mantle.rotation.y, rotation, 'resampling a still pose is idempotent')
+      actor.update(0)
+      for (const ankle of ankles) assert.equal(ankle.rotation.z, 0)
+    } finally {
+      actor.dispose()
+    }
+  }
+})
+
+test('the walking pilot swings the forward foot opposite its own shoulder', () => {
+  const actor = createActor('warden', 'Marshal')
+  try {
+    const position = (name) => actor.root.getObjectByName(name).getWorldPosition(new Vector3())
+    let samples = 0
+    for (let i = 0; i < 120; i++) {
+      actor.update(1 / 60, true, 2 / 60)
+      const reach = position('ankle-1').z - position('ankle1').z
+      if (Math.abs(reach) < 0.37) continue
+      const swing = position('hand-1').z - position('hand1').z
+      assert.ok(reach * swing < 0)
+      samples++
+    }
+    assert.ok(samples > 20)
+  } finally {
+    actor.dispose()
+  }
+})

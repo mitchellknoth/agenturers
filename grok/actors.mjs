@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { buildModel, kinds, runeColor, trimColor } from './actors/models.mjs'
 import { guardianFor } from './actors/guardians.mjs'
-import { rosterPose } from './actors/poses.mjs'
+import { fieldCarriage, rosterPose } from './actors/poses.mjs'
 import { pilotFor } from './actors/pilots.mjs'
 import { actStrike, reactToHit } from './actors/acting.mjs'
 import { technique, timing } from './actors/combat.mjs'
@@ -111,8 +111,17 @@ export function createActor(kind, alias, id) {
       elapsed = 0
     }
   }
+  let posedForRoster = false
   function update(dt, moving = false, distance) {
     if (disposed || death >= 0.82 || !Number.isFinite(dt) || dt < 0) return
+    if (posedForRoster) {
+      for (let i = 0; i < 2; i++) {
+        hips[i].rotation.set(0, 0, 0, 'XYZ')
+        bone['ankle' + (i ? 1 : -1)].rotation.set(0, 0, 0)
+        hands[i].rotation.set(0, 0, 0)
+      }
+      posedForRoster = false
+    }
     age += dt
     if (guardian && death < 0) guardian.animate(bone.guardianMotif, age, bone.guardianMirror)
     moveTime = Math.max(0, moveTime - dt)
@@ -181,7 +190,7 @@ export function createActor(kind, alias, id) {
       hips[i].rotation.x = -leg * 0.68 - 0.57 * rest
       knees[i].rotation.x = Math.max(0, -leg) * 0.75 + rest * 0.87
       arms[i].rotation.set(
-        leg * 0.54 - 0.12 - 0.87 * guard - 1.26 * cast,
+        (canEquip ? -leg : leg) * 0.54 - 0.12 - 0.87 * guard - 1.26 * cast,
         0,
         sign * (0.13 + 0.07 * breathe + 0.34 * cast),
       )
@@ -204,7 +213,12 @@ export function createActor(kind, alias, id) {
         0.18 * rest +
         0.12 * guard +
         0.055 * recoil
-      body.position.y = -crouch + 0.022 * Math.abs(Math.cos(gait)) * stride
+      // Extend the settled pilot stance. Fade back to the combat and stride
+      // height before loading a planted leg into a lunge or a full step.
+      const upright = canEquip ? 0.042 * (1 - stride) *
+        (1 - Math.max(draw, cut, rest, guard, recoil)) : 0
+      const passingRise = canEquip ? 0.027 * stride * (1 - step * step) * (1 - sprint) : 0
+      body.position.y = upright + passingRise - crouch + 0.022 * Math.abs(Math.cos(gait)) * stride
       for (let i = 0; i < 2; i++) {
         const phase = gait + i * Math.PI
         let reach = (2 / Math.PI) * Math.asin(Math.sin(phase)) * stepReach * stride
@@ -320,6 +334,8 @@ export function createActor(kind, alias, id) {
       seal.scale.setScalar(0.22 + cast)
     }
     if (canEquip) {
+      const carriage = (1 - Math.max(draw, cut, wind, pulse, guard, rest, recoil, easeFall)) * (1 - 0.6 * stride)
+      fieldCarriage(kind, carriage, chest, head, arms, hands)
       const breath = Math.sin(age * 1.8)
       const sway = Math.sin(age * 1.28 + 0.7)
       // The planted legs stay on the IK chain. Upper-body counterweight and
@@ -353,8 +369,13 @@ export function createActor(kind, alias, id) {
           .applyQuaternion(toChest)
         bone.panels.morphTargetInfluences[i + 2] = clamp((knee.z - 0.139) * 3.25, 0, 1)
       }
-      hands[0].rotation.x += 0.22 * Math.sin(gait - 0.58) * stride
-      hands[1].rotation.x -= 0.22 * Math.sin(gait - 0.58) * stride
+      const forearm = 0.19 * Math.sin(gait - 0.53) * stride
+      hands[0].rotation.x -= forearm
+      hands[1].rotation.x += forearm
+      // Counter-rotate the shoulders against the advancing knee. Let the
+      // gaze follow less than the collar throughout the walking cycle.
+      chest.rotation.y += 0.10 * Math.sin(gait - 0.22) * stride
+      head.rotation.y -= 0.067 * Math.sin(gait - 0.32) * stride
       head.rotation.z -= 0.047 * gaitRoll
       head.rotation.y -= 0.13 * drape.hairSwing
       bone.tresses.rotation.y = -0.32 * drape.hairSwing
@@ -391,6 +412,7 @@ export function createActor(kind, alias, id) {
   const pilot = design && canEquip ? alias.trim().toLowerCase() : 'marshal'
   function poseForRoster() {
     rosterPose(bone, pilot, root.rotation.y, age)
+    posedForRoster = true
   }
   function dispose() {
     if (disposed) return
