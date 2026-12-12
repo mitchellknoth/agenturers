@@ -16,7 +16,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
   const lead = scout || smith || alias === 'marshal' || alias === 'runekeeper'
   if (lead) leadLocks(brush, head, loose, alias)
   const mass =
-    alias === 'runekeeper' ? 1.26 : long ? length * 1.32 : smith ? 0.126 : short ? 0.165 : 0.248
+    alias === 'runekeeper' ? 1.26 : long ? length * 1.32 : smith ? 0.126 : scout ? 0.19 : short ? 0.165 : 0.248
   // A single flowing mantle under the crown eliminates the gaps between
   // parallel strips at the nape. Its ends separate below the neckline.
   // The interior is a continuous scalloped hem. Only the free ends of a few
@@ -27,10 +27,12 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
     const sweep = Math.sin(t * 5.1 + a * 1.4) * t * (long ? 0.062 : 0.027)
     const spill = long ? T.MathUtils.smoothstep(t, 0.065, 0.68) : 0
     const radius = 0.149 + 0.052 * Math.sin(Math.PI * t * 0.77) + 0.005 * t
+    // Gather the scout’s nape toward the tie, behind the raised jacket collar.
+    const gather = scout ? 0.16 * Math.max(0, -Math.sin(a)) * t * t : 0
     return [
       (radius + (long ? 0.043 : 0.011) * t) * Math.sin(a + bend) + sweep + hand * 0.016 * t * t,
       mix(0.164, -reach, t),
-      -0.009 - 0.018 * t - spill * (0.10 + (alias === 'runekeeper' ? 0.52 : 0.19) * Math.sin(Math.PI * u)) + (radius + 0.022 * t) * Math.cos(a + bend),
+      -0.009 - 0.018 * t - gather - spill * (0.10 + (alias === 'runekeeper' ? 0.52 : 0.19) * Math.sin(Math.PI * u)) + (radius + 0.022 * t) * Math.cos(a + bend),
     ]
   }
   if (smith) {
@@ -106,6 +108,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
       const f = i,
         a = s * (1.1 + 0.27 * f)
       const end =
+        scout && dominant ? 0.13 - 0.035 * f :
         alias === 'runekeeper'
           ? 1.22 - 0.27 * f
           : alias === 'glasswing'
@@ -325,11 +328,11 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
             [-0.071, 0.251, -0.06],
             [-0.146, 0.294, -0.087],
             [-0.223, 0.358, -0.097],
-            [-0.306, 0.36, -0.087],
-            [-0.395, 0.167, -0.142],
-            [-0.363, -0.086, -0.196],
-            [-0.394, -0.338, -0.159],
-            [-0.515, -0.526, -0.086],
+            [-0.32, 0.363, -0.133],
+            [-0.404, 0.193, -0.237],
+            [-0.411, -0.035, -0.354],
+            [-0.463, -0.296, -0.465],
+            [-0.558, -0.501, -0.525],
           ]
     pony(brush, bun ? head : loose, knots, bun ? 0.117 : lowTail ? 0.077 : 0.094, bun, !lowTail)
   }
