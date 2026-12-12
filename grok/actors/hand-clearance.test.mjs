@@ -70,9 +70,12 @@ test('fingers and cuffs clear the thighs in the roster, at rest and through the 
       for (const [phase, speed] of [
         ['roster', 0],
         ['road', 0],
+        ['party', 16],
         ['walk', 3.3],
         ['sprint', 16],
       ]) {
+        for (const side of [-1, 1])
+          actor.root.getObjectByName('grip' + side).visible = !['party', 'roster'].includes(phase)
         actor.update(3)
         if (phase === 'roster') actor.poseForRoster()
         actor.root.updateMatrixWorld(true)

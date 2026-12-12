@@ -38,7 +38,23 @@ test('equipped fingers follow 20 carried props independently of cloth, roster an
     try {
       preview.poseForRoster()
       field.poseForRoster()
+      const showGear = (visible) => {
+        for (const side of [-1, 1]) field.root.getObjectByName('grip' + side).visible = visible
+      }
+      showGear(false)
+      field.update(1 / 60, true, 0.25)
+      for (const side of [-1, 1]) {
+        const wrist = field.root.getObjectByName('wrist' + side)
+        assert.equal(wrist.quaternion.w, 1, name)
+        const glove = closedGlove(wrist)
+        if (glove) assert.deepEqual(glove.morphTargetInfluences, [0], name)
+      }
+      showGear(true)
       field.update(0)
+      for (const side of [-1, 1]) {
+        const glove = closedGlove(field.root.getObjectByName('wrist' + side))
+        if (glove) assert.deepEqual(glove.morphTargetInfluences, [1], name)
+      }
       for (let i = 0; i < 50; i++) {
         field.root.rotation.y += 0.05
         field.update(1 / 60, true, 0.24)
