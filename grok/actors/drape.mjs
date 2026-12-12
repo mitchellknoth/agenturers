@@ -79,23 +79,31 @@ export function secondaryMotion(rig) {
   })
   const locks = spring(7, 11),
     ends = spring(5.8, 8),
+    waist = spring(5.8, 8),
     hairLift = spring(8, 12),
     hemLift = spring(5.4, 9),
     scarfSwing = spring(4.8, 7.2),
     scarfLift = spring(5, 7.7)
-  let lastHeading
+  let lastHeading, lastWaist
   return {
-    update(dt, heading, sway, drive) {
+    update(dt, heading, sway, drive, waistHeading = heading) {
       if (!dt) {
-        if (lastHeading !== undefined) lastHeading = heading
+        if (lastHeading !== undefined) {
+          lastHeading = heading
+          lastWaist = waistHeading
+        }
         return
       }
       const delta = heading - (lastHeading ?? heading)
+      const beltDelta = waistHeading - (lastWaist ?? waistHeading)
       lastHeading = heading
+      lastWaist = waistHeading
       const turn = MathUtils.clamp(Math.atan2(Math.sin(delta), Math.cos(delta)), -1.8, 1.8)
       // Rearward fibers initially swing toward local +X as the rig turns right.
       locks.advance(sway * 0.72, dt, 8.6 * turn)
       ends.advance(sway, dt, 12.8 * turn)
+      const beltTurn = Math.atan2(Math.sin(beltDelta), Math.cos(beltDelta))
+      waist.advance(sway, dt, 12.8 * MathUtils.clamp(beltTurn, -1.8, 1.8))
       hairLift.advance(drive, dt)
       hemLift.advance(drive, dt)
       // The loose shoulder streamers follow the coat, then overtake it
@@ -111,7 +119,7 @@ export function secondaryMotion(rig) {
         weights[1] = MathUtils.clamp(hairLift.value, -0.35, 1.2)
       }
       for (const weights of fabric) {
-        weights[0] = MathUtils.clamp(ends.value, -1, 1)
+        weights[0] = MathUtils.clamp(waist.value, -1, 1)
         weights[1] = MathUtils.clamp(hemLift.value, -0.35, 1.2)
       }
     },

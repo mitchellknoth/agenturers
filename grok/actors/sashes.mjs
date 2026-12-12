@@ -1,6 +1,7 @@
 // Each cut sets the fastening angle, bias across the hips, and fall of its free end.
 // The scout and smith close away from the hand resting on the belt.
 import { Color, MathUtils } from 'three'
+import { waistPin } from './insignia.mjs'
 import { patch } from './cloth.mjs'
 
 const { lerp } = MathUtils
@@ -10,7 +11,7 @@ const cuts = [
   ['frog', 0x853341, 0xc66c58, 0xe3c395, -0.46, 0.023, 0.058, 0.3],
   ['slide', 0x43495b, 0x788497, 0xb7c3cd, 0.45, -0.011, 0.06, 0.24],
   ['toggle', 0x59634a, 0x97a16c, 0xd5bf83, -0.67, 0.031, 0.045, 0.31],
-  ['knot', 0x65516e, 0xc7b3ce, 0xe3cce7, -0.43, -0.029, 0.056, 0.39],
+  ['knot', 0x65516e, 0xc7b3ce, 0xe3cce7, -0.53, -0.029, 0.056, 0.39],
   ['wing', 0x3b6470, 0x9bd1d3, 0xd4dfdc, 0.49, 0.028, 0.062, 0.39],
   ['slide', 0x3e4e60, 0x657b85, 0xbdc9ce, -0.48, 0.016, 0.054, 0.23],
   ['frog', 0x48645e, 0x819787, 0xbfc4a0, 0.55, -0.022, 0.055, 0.33],
@@ -58,7 +59,8 @@ export function fitSash(w, chest, tile, shell) {
       tile === 1
         ? 0.0068 * Math.exp(-5 * (a + 0.84) ** 2)
         : tile === 0
-          ? 0.023 * MathUtils.smoothstep(Math.abs(a), 0.57, 1.18)
+          ? 0.023 * MathUtils.smoothstep(Math.abs(a), 0.57, 1.18) +
+            0.023 * MathUtils.smoothstep(a, 0.22, 0.55) * (1 - MathUtils.smoothstep(a, 0.78, 1.32))
           : scoutTuck
     const relief = 0.0005 + (0.005 + pleat) * front + lift - tuck - 0.24 * Math.max(0, y - 0.104)
     return [x + s * relief, y, z + f * relief]
@@ -130,72 +132,7 @@ export function fitSash(w, chest, tile, shell) {
     },
     true,
   )
-  const pin = (u, t, lift = 0) => band(seat + u, 0.47 + t, lift + 0.0045)
-  if (cut === 'slide') {
-    // Two brushed jaws fasten the canvas. Leave open webbing between them.
-    for (const edge of [-1, 1])
-      w.shell(chest, metal, 4, 3, (u, t) =>
-        pin(edge * (0.1 + 0.07 * u) + 0.038 * t, -0.41 + 0.82 * t, 0.0015 * Math.sin(Math.PI * u)),
-      )
-  } else if (cut === 'frog' || cut === 'toggle') {
-    // Braided frog loops interlock; the field toggle crosses its single eye.
-    const eyes = cut === 'frog' ? [-0.09, 0.09] : [0]
-    for (const offset of eyes)
-      w.shell(chest, metal, 16, 2, (u, t) => {
-        const a = tau * u,
-          radius = 0.71 + 0.29 * t
-        return pin(offset + 0.12 * radius * Math.cos(a), 0.29 * radius * Math.sin(a), 0.002)
-      })
-    if (cut === 'frog')
-      w.shell(chest, metal, 3, 2, (u, t) => pin(-0.032 + 0.064 * u, -0.24 + 0.48 * t, 0.004))
-    if (cut === 'toggle')
-      w.shell(
-        chest,
-        light.getHex(),
-        6,
-        2,
-        (u, t) => pin((u - 0.5) * 0.31, -0.23 + 0.42 * u + 0.11 * t, 0.005),
-        true,
-      )
-  } else {
-    // Pearl fold, paired vanes or an open crescent; the cut of the
-    // textile remains visible through each fastening.
-    if (cut === 'knot') {
-      // Bias binding pinches a pair of satin folds into a long rhombus.
-      for (const side of [-1, 1])
-        w.shell(
-          chest,
-          facing,
-          8,
-          3,
-          (u, t) =>
-            pin(
-              side * (0.04 + 0.23 * u),
-              0.36 * (2 * t - 1) * Math.sin(Math.PI * u) - 0.18 * u,
-              0.003 + 0.005 * Math.sin(Math.PI * u),
-            ),
-          true,
-        )
-      w.shell(chest, metal, 4, 2, (u, t) => {
-        const a = tau * u,
-          radius = 0.63 + 0.37 * t
-        return pin(0.102 * radius * Math.cos(a), 0.39 * radius * Math.sin(a), 0.009)
-      })
-    } else {
-      const wings = cut === 'crescent' ? [1] : [-1, 1]
-      for (const edge of wings)
-        w.shell(chest, metal, 12, 3, (u, t) => {
-          const arc = Math.sin(Math.PI * u)
-          return pin(
-            edge * 0.29 * u,
-            (cut === 'crescent' ? 0.38 : 0.12) -
-              0.5 * u +
-              arc * (0.15 + (cut === 'crescent' ? 0.73 : 0.42) * t),
-            0.002 + 0.003 * arc,
-          )
-        })
-    }
-  }
+  waistPin(w, chest, tile, band, seat, metal)
 
   // The free tab grows from the fastening. Sample a quiet piece of each
   // pilot's existing printed cloth. All layers acquire the skirt's four bends.

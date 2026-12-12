@@ -1,11 +1,13 @@
 import { shadeShell, lightResponse, studioKey } from './surface-light.mjs'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { layThread, trimPanels } from './brocade.mjs'
 import { bakeDrape } from './drape.mjs'
 
 const panel = () => ({ map: { value: null }, painted: { value: false } })
 const prints = { front: panel(), back: panel(), arms: panel(), belts: panel() }
 export function loadVestments([coats, mantles, sleeves, hems], ready) {
+  layThread()
   const loader = new T.TextureLoader()
   const sheets = [
     [coats, prints.front],
@@ -54,6 +56,10 @@ export function weave(print, tile, dye, skin = dye) {
     vertexShader: /* glsl */ `
       attribute float inset;
       attribute float opening;
+      #ifdef BROCADE
+        attribute vec2 stitch;
+        varying vec2 patternUV;
+      #endif
       varying float fill;
       varying float bare;
       varying vec3 local;
@@ -63,23 +69,36 @@ export function weave(print, tile, dye, skin = dye) {
       #include <common>
       ${studioKey}
       #include <morphtarget_pars_vertex>
+      #include <skinning_pars_vertex>
       #include <fog_pars_vertex>
       void main(){
         portraitLight(actorKey,actorTint);
+        #include <beginnormal_vertex>
+        #include <skinbase_vertex>
+        #include <skinnormal_vertex>
         #include <begin_vertex>
         #include <morphtarget_vertex>
+        #include <skinning_vertex>
         vec4 mvPosition=modelViewMatrix*vec4(transformed,1.);
         gl_Position=projectionMatrix*mvPosition;
-        wn=inverseTransformDirection(normalMatrix*normal,viewMatrix);
+        wn=inverseTransformDirection(normalMatrix*objectNormal,viewMatrix);
         ray=inverseTransformDirection(-mvPosition.xyz,viewMatrix);
         local=position;
         cloth=uv;
+        #ifdef BROCADE
+          patternUV=stitch;
+        #endif
         fill=inset;
         bare=opening;
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D map;
+      #ifdef BROCADE
+        uniform sampler2D thread;
+        uniform bool threaded;
+        varying vec2 patternUV;
+      #endif
       uniform bool painted;
       uniform vec3 silk;
       uniform vec3 skin;
@@ -96,6 +115,10 @@ export function weave(print, tile, dye, skin = dye) {
       void main(){
         vec3 color=texture2D(map,(cell + .025 + .95*cloth)*.25).rgb;
         vec3 base=mix(silk,color,painted ? fill : 0.);
+        #ifdef BROCADE
+          vec4 facingThread=texture2D(thread,patternUV);
+          base=mix(base,facingThread.rgb,threaded ? facingThread.a : 0.);
+        #endif
         vec3 n=normalize(wn)*(gl_FrontFacing?1.:-1.);
         vec3 v=normalize(ray);
         float direct=dot(n,actorKey);
@@ -157,8 +180,9 @@ export function patch(columns, rows, point) {
 }
 
 // Merge an outfit’s additional cloth before computing the relative bends.
-export function surface(parent, name, material, columns, rows, point, layers = []) {
+export function surface(parent, name, material, columns, rows, point, layers = [], trim) {
   const main = patch(columns, rows, point)
+  if (trim != null) trimPanels(material, main, layers, columns, trim)
   const geo = layers.length ? mergeGeometries([main, ...layers]) : main
   if (name === 'train') {
     geo.userData.flexible = true
@@ -189,9 +213,9 @@ function fitPleats(geo) {
         smoothstep(z, -0.08, 0.11) *
         smoothstep(x * side, -0.084, 0.077)
       const k = weight * 32767
-      offsets[i * 3] = side * k * 0.058
-      offsets[i * 3 + 1] = k * 0.17
-      offsets[i * 3 + 2] = k * 0.29
+      offsets[i * 3] = side * k * 0.022
+      offsets[i * 3 + 1] = k * 0.021
+      offsets[i * 3 + 2] = k * 0.03
     }
     geo.morphAttributes.position.push(new T.BufferAttribute(offsets, 3, true))
   }

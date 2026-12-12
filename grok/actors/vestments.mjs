@@ -2,6 +2,7 @@ import * as T from 'three'
 import { bareSleeve, bracer } from './armwear.mjs'
 import { cutaway, dressForm, fastenings, neckline } from './fastenings.mjs'
 import { cutRoadHem, dressRoadMantle } from './road-mantles.mjs'
+import { stitch } from './brocade.mjs'
 import { fitSash } from './sashes.mjs'
 import { patch, surface, weave } from './cloth.mjs'
 export { loadVestments } from './cloth.mjs'
@@ -547,7 +548,7 @@ export function sleeve(w, arm, hand, side, style) {
 // Sample two extra pieces from Runekeeper's fitted sash. Merge them with
 // the skirt before fitting the knee bends. Both strips inherit all four
 // motion channels and the material without extra draw calls.
-function wrapLayers() {
+function wrapLayers(named) {
   const violet = patch(9, 22, (u, t) => {
     const x = -0.112 + 0.082 * u - 0.124 * t - 0.028 * Math.sin(t * 5)
     const over = 0.09 * Math.sin(Math.PI * t * 0.94) + 0.06 * t
@@ -567,6 +568,10 @@ function wrapLayers() {
       1,
     ]
   })
+  if (named) {
+    stitch(ivory, 14, 13, true)
+    stitch(violet, 9, 14, true)
+  }
   return [ivory, violet]
 }
 
@@ -637,7 +642,7 @@ export function waist(chest, style, w) {
       named && v <= 1 / rows ? 0 : paint * (f > 0 ? 1 : 0.72),
     ]
   }
-  const layers = tile === 3 ? wrapLayers() : []
+  const layers = tile === 3 ? wrapLayers(style.order >= 0) : []
   if (style.order >= 0) layers.push(...fitSash(w, chest, tile, panel))
   // Attach the printed panels after the rigid chest batches, as on the field rig.
   return () =>
@@ -649,6 +654,7 @@ export function waist(chest, style, w) {
       rows,
       (u, v) => panel(tau * (u - 0.5), v, true),
       layers,
+      slim && style.order >= 0 ? tile : null,
     )
 }
 
