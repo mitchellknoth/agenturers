@@ -33,3 +33,21 @@ test('ground cover keeps the planting layout, terrain contact and downstream ran
   assert.equal(detail() * 4294967296, 3896646465)
   for (const shape of Object.values(shapes)) shape.dispose()
 })
+
+test('spring silhouettes fit the existing culling envelopes and R23 triangle budgets', () => {
+  const limits = { spruce: 222, crown: 798, sedge: 40, fern: 55, rosette: 28 }
+  const shapes = vegetationShapes()
+  try {
+    for (const [type, limit] of Object.entries(limits)) {
+      const g = shapes[type], positions = g.attributes.position
+      assert.ok((g.index?.count ?? positions.count) / 3 <= limit, type)
+      const { center, radius } = g.boundingSphere
+      for (let i = 0; i < positions.count; i++) {
+        assert.ok(Math.hypot(positions.getX(i) - center.x, positions.getY(i) - center.y,
+          positions.getZ(i) - center.z) <= radius, type + ' outside its planting envelope')
+      }
+    }
+  } finally {
+    for (const g of Object.values(shapes)) g.dispose()
+  }
+})

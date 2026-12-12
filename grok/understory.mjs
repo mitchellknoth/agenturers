@@ -28,67 +28,77 @@ function plant(draw) {
 export function vegetationShapes() {
   const spruce = spruceGeometry()
   const sedge = plant((triangle) => {
-    // Broad at the soil, turning edge-on as each blade arches outwards.
-    for (let j = 0; j < 8; j++) {
+    // Four bends carry each blade from the rooted sheath to a fine tip.
+    // The upper blade turns edge-on as it falls away from the clump.
+    for (let j = 0; j < 4; j++) {
       const a = j * 2.4,
-        reach = 0.19 + 0.12 * Math.sin(j * 1.7),
-        height = 0.25 + 0.16 * Math.cos(j * 2.1)
-      const width = 0.021 + 0.013 * (j % 3)
-      const p = (t, s) => {
-        const r = 0.027 + reach * t * t
-        const edge = width * (1 - t) * s
+        reach = 0.16 + 0.1 * Math.sin(j * 1.7)
+      const height = 0.25 + 0.13 * Math.cos(j * 2.1)
+      function edge(t, side) {
+        const angle = a + 0.58 * t * t
+        const r = 0.018 + reach * t ** 1.7
+        const w = (0.015 + 0.003 * (j % 3)) * (1 - t * t) * side
         return [
-          Math.sin(a) * r + Math.cos(a) * edge,
-          -0.045 + height * Math.sin(t * 2.12),
-          Math.cos(a) * r - Math.sin(a) * edge,
+          Math.sin(angle) * r + Math.cos(angle) * w,
+          -0.045 + height * Math.sin(t * 2.1) + w * t,
+          Math.cos(angle) * r - Math.sin(angle) * w,
         ]
       }
-      const left = p(0.53, -1),
-        right = p(0.53, 1),
-        mid = p(0.53, 0)
-      mid[1] += 0.025
-      triangle(p(0, -1), left, mid, 0x535e54, 0x92a182, 0xa6b692)
-      triangle(p(0, -1), mid, p(0, 1), 0x768b72)
-      triangle(mid, right, p(0, 1), 0x93a585)
-      triangle(left, p(1, 0), mid, 0xabb78e, 0xd8cd9d, 0x9baa85)
-      triangle(mid, p(1, 0), right, 0x9ab499)
+      const shades = [0x607966, 0x839d78, 0x9fb48a, 0xb2c294, 0xc6cb9d, 0xd0ca95]
+      for (let i = 0; i < 5; i++) {
+        const t = i / 5,
+          u = (i + 1) / 5,
+          l = edge(t, -1),
+          r = edge(t, 1)
+        triangle(l, r, edge(u, -1), shades[i], shades[i], shades[i + 1])
+        if (i < 4) triangle(r, edge(u, 1), edge(u, -1), shades[i], shades[i + 1], shades[i + 1])
+      }
     }
   })
   const fern = plant((triangle) => {
-    for (let j = 0; j < 5; j++) {
+    for (let j = 0; j < 3; j++) {
       const a = j * 2.4,
-        r = 0.46 + 0.12 * Math.sin(j),
-        h = 0.28 + 0.14 * Math.cos(j)
-      const stem = (t) => polar(a, r * t, h * Math.sin(t * 2.15) - 0.035)
-      triangle(stem(0), polar(a - 0.055, r * 0.66, h * 0.98), stem(1.12), 0xc8cda0)
-      for (let k = 1; k <= 5; k++) {
-        const t = k / 6,
-          reach = 0.42 * (1 - 0.65 * t)
-        for (const s of [-1, 1])
-          triangle(
-            stem(t - 0.12),
-            polar(a + s * reach, r * (t + 0.18), stem(t)[1] + 0.065),
-            stem(t + 0.065),
-            s === 1 ? 0xb6d2aa : 0x799e85,
-          )
+        r = 0.41 + 0.09 * Math.sin(j),
+        h = 0.26 + 0.09 * Math.cos(j)
+      const stem = (t) => polar(a + 0.28 * t * t, r * t, h * Math.sin(t * 2.3) - 0.045)
+      // A narrow rachis follows the arched line through every leaflet.
+      // A single triangle spanning the arch would fill the space below it.
+      for (let i = 0; i < 3; i++) {
+        const start = stem(i / 3),
+          end = stem((i + 1) / 3)
+        const edge = (p) => [p[0] + 0.008 * Math.cos(a), p[1], p[2] - 0.008 * Math.sin(a)]
+        triangle(start, edge(start), end, 0x90a87c)
+        triangle(edge(start), edge(end), end, 0xa7b48c)
+      }
+      for (let k = 1; k <= 3; k++) {
+        const t = (k - 0.28) / 3.95
+        for (const side of [-1, 1]) {
+          const mid = a + 0.28 * t * t + side * (0.48 - 0.2 * t)
+          const shoulder = polar(mid, r * (t + 0.11), stem(t)[1] + 0.041)
+          const tip = polar(mid + side * 0.07, r * (t + 0.3), stem(t)[1] + 0.026)
+          const start = stem(t),
+            heel = stem(t + 0.041)
+          triangle(start, shoulder, heel, 0x719780, 0xafc799, 0x859e77)
+          triangle(heel, shoulder, tip, 0x859e77, 0xafc799, 0xc1cda1)
+        }
       }
     }
   })
   const rosette = plant((triangle) => {
-    // Soft, spoon-shaped leaves turn back toward the ground at the tip.
-    for (let j = 0; j < 7; j++) {
+    for (let j = 0; j < 5; j++) {
       const a = j * 2.4,
-        r = 0.24 + 0.1 * Math.sin(j * 3.8),
-        h = 0.11 + 0.1 * Math.cos(j)
-      const root = polar(a, 0.016, -0.03),
-        left = polar(a - 0.26, r * 0.7, h * 0.88)
-      const vein = polar(a, r * 0.72, h * 1.1),
-        right = polar(a + 0.29, r * 0.71, h * 0.86)
-      const tip = polar(a + 0.09, r, h * 0.84)
-      triangle(root, left, vein, 0x596e6b, 0x899f87, 0xaab79c)
-      triangle(root, vein, right, 0x526865, 0xaab79c, 0x829981)
-      triangle(left, tip, vein, 0x899f87, 0xa8b59a, 0xafbca1)
-      triangle(vein, tip, right, 0xafbca1, 0xb2b698, 0x829981)
+        r = 0.23 + 0.09 * Math.sin(j * 3.8),
+        h = 0.13 + 0.06 * Math.cos(j)
+      const root = polar(a, 0.013, -0.035),
+        tip = polar(a + 0.23, r, h * 0.72)
+      const baseL = polar(a - 0.2, r * 0.42, h * 0.76),
+        baseR = polar(a + 0.2, r * 0.42, h * 0.81)
+      const rimL = polar(a - 0.07, r * 0.82, h * 0.93),
+        rimR = polar(a + 0.32, r * 0.79, h)
+      triangle(root, baseL, baseR, 0x5c7468, 0x99ad8e, 0x829b83)
+      triangle(baseL, rimL, baseR, 0x99ad8e, 0xb2bd9a, 0x829b83)
+      triangle(rimL, rimR, baseR, 0xb2bd9a, 0xa1b594, 0x829b83)
+      triangle(rimL, tip, rimR, 0xb2bd9a, 0xbdc5a1, 0xa1b594)
     }
   })
   const crown = canopyGeometry()
@@ -117,7 +127,19 @@ export function vegetationShapes() {
       }
     }
   })
-  return { spruce, sedge, fern, rosette, crown, flowers }
+  const shapes = { spruce, sedge, fern, rosette, crown, flowers }
+  // The terrain batches use these R23 planting envelopes for frustum and
+  // distance culling. Keep their centres stable as the silhouettes change.
+  const envelopes = {
+    spruce: [0.01923843, 0.49387035, -0.04383691, 0.55012961],
+    sedge: [0.02066754, 0.15234093, -0.00404494, 0.33132121],
+    fern: [-0.08894601, 0.20551903, 0.01515388, 0.70173846],
+    rosette: [-0.08708546, 0.1005, -0.01975936, 0.29075462],
+    crown: [-0.08418441, 0.05119145, -0.04238760, 1.31089882],
+  }
+  for (const [type, [x, y, z, radius]] of Object.entries(envelopes))
+    shapes[type].boundingSphere = new T.Sphere(new T.Vector3(x, y, z), radius)
+  return shapes
 }
 
 // Palette and dominant leaf shape change together across the eight regions.
