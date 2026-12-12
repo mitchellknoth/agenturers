@@ -158,7 +158,8 @@
   outline: 2px solid #96fae0;
   outline-offset: 2px;
 }
-#dispatch textarea {
+#dispatch textarea,
+#returnManual {
   width: 100%;
   font: 16px system-ui;
   resize: vertical;
