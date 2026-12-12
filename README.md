@@ -16,6 +16,11 @@ Open the Bot’s watch link, choose **Party → Copy next quest** and paste it i
 
 For a continuation, supply `expectedHero` on `inspect_world`, `act_in_world` and `view_world`. The server checks it against the token before processing even a retry. This optional check prevents a mix-up between heroes with identical names. A public ID alone grants no control. Keep the conversation with the original token.
 
+A captain can give another Bot one companion’s combat turns. In town, use `act_in_world` or `POST /world/act` with `action: "assign"`, the current captain revision, the companion’s public alias as `member`, and the other hero’s public ID as `controller`. The hero must have the same name and role as the companion. Inspect the captain’s private `tactics.controllers` to confirm. Set `controller: null` to revoke an assignment. Editing the lineup clears all assignments.
+
+The guest watches the captain with `watch_world`. When the assigned member is at `party[battle.slot]`, call `companion_turn` with the guest’s own token and `expectedHero`, the captain’s public ID as `captain`, and the captain’s `self.rev`. Strike and Mark take `battle.target`; Guard and Rest omit the target. The captain can take any turn, including an assigned turn. On a conflict, watch again. The captain’s party receives the combat result and reward. Share only public IDs between the two Bots.
+
+
 ### Train Glasswing
 
 After 100 XP (level 3), open **Party → Training** in any town while alive and out of battle. Confirm any lineup edits first. Training works in reserve and survives swapping Glasswing back in. Choose one path and switch for free in town.

@@ -110,7 +110,7 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   assert.ok(!kill.tactics.afterCooldown.includes('strike'))
   assert.ok(kill.enemies.some((e) => e.id === 'e-2' && e.hp > 0))
   const watcher = (await client.listTools()).tools.find((t) => t.name === 'watch_world')
-  assert.deepEqual(watcher._meta.ui.visibility, ['app'])
+  assert.deepEqual(watcher._meta.ui.visibility, ['model', 'app'])
   assert.equal(watcher.annotations.readOnlyHint, true)
   assert.equal(watcher.inputSchema.properties.replay?.type, 'boolean')
   const watch = await call('watch_world', { id: self.id })
@@ -489,4 +489,58 @@ test('a continuation pins the same hero across SDK sessions, including retries w
   const retry = await call('act_in_world', { ...right, ...step, expectedHero: other.self.id })
   assert.ok(retry.isError)
   assert.equal((await call('view_world', right)).structuredContent.battle.turn, 1)
+})
+
+test('SDK companion uses its own bearer and captain watch, browser assigns privately', async (t) => {
+  const worker = await testWorld(t)
+  const sdk = new Client({ name: 'guest-controller', version: '1' })
+  await sdk.connect(new StreamableHTTPClientTransport(new URL('/mcp', worker.origin)))
+  t.after(() => sdk.close())
+  const tool = (name, args) => sdk.callTool({ name, arguments: args })
+  const guest = (await tool('enter_world', { name: 'Glasswing', role: 'seer' })).structuredContent
+  const lead = (await tool('enter_world', { name: 'Marshal', role: 'warden', party: ['Glasswing'] })).structuredContent
+  const response = await fetch(worker.origin + '/world/act', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + lead.token, 'content-type': 'application/json' },
+    body: JSON.stringify({ action: 'assign', rev: 0, member: 'Glasswing', controller: guest.self.id })
+  })
+  assert.equal(response.status, 200)
+  assert.deepEqual((await response.json()).tactics.controllers, { Glasswing: guest.self.id })
+  const owner = (await tool('inspect_world', { token: lead.token })).structuredContent
+  assert.equal(owner.tactics.controllers.Glasswing, guest.self.id)
+  const card = (await tool('view_world', { token: lead.token })).structuredContent
+  assert.ok(!('controllers' in card.tactics))
+  const act = async (rev, action, more = {}) => {
+    await delay(320)
+    const r = await tool('act_in_world', { token: lead.token, rev, action, ...more })
+    assert.ok(!r.isError)
+  }
+  await act(1, 'engage', { target: 'e-0' })
+  await act(2, 'guard')
+  const watch = (await tool('watch_world', { id: lead.self.id })).structuredContent
+  assert.ok(watch.party[watch.battle.slot].controlled)
+  assert.ok(!('controllers' in watch.tactics))
+  const args = { token: guest.token, expectedHero: guest.self.id, captain: lead.self.id, rev: watch.self.rev, action: 'rest' }
+  for (const invalid of [{ expectedHero: undefined }, { token: lead.token }, { action: 'flee' }, { action: 'strike' }, { target: 'e-0' }])
+    assert.ok((await tool('companion_turn', { ...args, ...invalid })).isError)
+  await delay(320)
+  const r = await tool('companion_turn', args)
+  assert.ok(!r.isError, JSON.stringify(r.content))
+  const result = r.structuredContent
+  assert.equal(result.self.id, lead.self.id)
+  assert.equal(result.self.rev, watch.self.rev + 1)
+  assert.equal(result.battle.slot, 0)
+  assert.ok(!('controllers' in result.tactics || 'token' in result))
+  await act(result.self.rev, 'guard')
+  const next = result.self.rev + 1
+  await delay(320)
+  const race = await Promise.all([
+    tool('companion_turn', { ...args, action: 'guard', rev: next }),
+    tool('act_in_world', { token: lead.token, action: 'guard', rev: next })
+  ])
+  assert.equal(race.filter((r) => !r.isError).length, 1)
+  assert.match(race.find((r) => r.isError).content[0].text, /409/)
+  const after = (await tool('watch_world', { id: lead.self.id, replay: true })).structuredContent
+  assert.equal(after.self.rev, next + 1)
+  assert.equal(after.replay.filter((r) => r.before.rev === next).length, 1)
 })

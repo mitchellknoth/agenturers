@@ -32,6 +32,7 @@ export function partyActions(hero, mode, sigils) {
   const actions = ['move', 'engage', 'rest']
   if (mode.town) {
     actions.push('party')
+    if (mode.party.length > 1) actions.push('assign')
     if (hero.level >= 3 && mode.training) actions.push('train')
   }
   if (sigils.length) actions.push('attune')

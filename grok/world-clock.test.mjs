@@ -34,11 +34,11 @@ function clockWorld(t) {
     }
   }
   let room = new WorldRoom(context)
-  const invoke = async (op, body, token) =>
+  const invoke = async (op, body, token, expectedHero) =>
     room.fetch(
       new Request('https://room/' + op, {
         method: 'POST',
-        headers: token ? { authorization: 'Bearer ' + token } : {},
+        headers: { ...(token && { authorization: 'Bearer ' + token }), ...(expectedHero && { 'x-expected-hero': expectedHero }) },
         body: JSON.stringify(body)
       })
     )
@@ -952,4 +952,79 @@ test('custom leaders colliding with Glasswing cannot buy an unusable skill', asy
     const body = { rev: 0, action: 'train', member: 'Glasswing', skill: 'trace' }
     assert.equal((await invoke('act', body, token)).status, 409)
   }
+})
+
+test('delegated turns bind the grant, captain revision and current enemy life', async (t) => {
+  const { db, invoke, reopen } = clockWorld(t)
+  const join = async (name, role, party) => (await invoke('join', { name, role, party })).json()
+  const captain = await join('Marshal', 'warden', ['Glasswing'])
+  const guest = await join('Glasswing', 'seer')
+  const wrongRole = await join('Glasswing', 'warden')
+  const other = await join('Runekeeper', 'seer')
+  let rev = 0
+  const act = async (action, more = {}, status = 200) => {
+    t.mock.timers.tick(301)
+    const r = await invoke('act', { action, rev, ...more }, captain.token)
+    assert.equal(r.status, status, await r.clone().text())
+    if (r.ok) rev++
+    return r.json()
+  }
+  const turn = (action, more = {}, hero = guest, expected = hero.self.id) =>
+    invoke('companion', { captain: captain.self.id, action, rev, ...more }, hero.token, expected)
+  const assign = { member: 'Glasswing', controller: guest.self.id }
+  const target = { target: 'e-0' }
+  await act('assign', { ...assign, controller: wrongRole.self.id }, 409)
+  await act('assign', { ...assign, controller: other.self.id }, 409)
+  await act('assign', { ...assign, member: 'Marshal' }, 409)
+  await act('assign', { ...assign, member: 'Pathfinder' }, 409)
+  const granted = await act('assign', assign)
+  assert.deepEqual(granted.tactics.controllers, { Glasswing: guest.self.id })
+  assert.deepEqual(granted.party[1], { name: 'Glasswing', role: 'seer', controlled: true })
+  await act('engage', target)
+  t.mock.timers.tick(301)
+  assert.equal((await turn('guard')).status, 409)
+  await act('strike', target)
+  t.mock.timers.tick(301)
+  assert.equal((await turn('guard', {}, wrongRole)).status, 403)
+  assert.equal((await turn('guard', {}, guest, captain.self.id)).status, 409)
+  assert.equal((await turn('mark', { target: 'e-1' })).status, 409)
+  const oldRev = rev
+  const r = await turn('mark', target)
+  assert.equal(r.status, 200)
+  rev++
+  const win = await r.json()
+  assert.equal(win.self.xp, 25)
+  assert.equal(win.battle, null)
+  assert.ok(!('controllers' in win.tactics || 'training' in win.tactics || 'token' in win))
+  reopen()
+  assert.deepEqual((await (await turn('mark', { ...target, rev: oldRev })).json()).self, win.self)
+  assert.equal((await invoke('act', { ...target, action: 'mark', rev: oldRev }, captain.token)).status, 409)
+  const guestLook = await (await invoke('look', {}, guest.token)).json()
+  assert.deepEqual(guestLook.self, guest.self)
+  const watch = await (await invoke('watch', { id: captain.self.id, replay: true })).json()
+  assert.equal(watch.replay.length, rev)
+  assert.ok(!JSON.stringify(watch.replay).includes(guest.self.id))
+  assert.equal(watch.replay.at(-1).member.name, 'Glasswing')
+  await act('assign', { ...assign, controller: null })
+  assert.equal((await turn('mark', { ...target, rev: oldRev })).status, 403)
+  await act('assign', assign)
+  assert.equal((await turn('mark', { ...target, rev: oldRev })).status, 409)
+  const edited = await act('party', { party: ['Glasswing'] })
+  assert.deepEqual(edited.tactics.controllers, {})
+  assert.ok(!edited.party[1].controlled)
+  await act('assign', assign)
+  t.mock.timers.tick(20000)
+  await act('engage', target)
+  await act('guard')
+  // Captain overrides the assigned slot. The guest loses the revision race.
+  const stale = rev
+  await act('guard')
+  assert.equal((await turn('guard', { rev: stale })).status, 409)
+  await act('guard')
+  db.exec("UPDATE enemies SET hp=1,until=0 WHERE id='e-0'")
+  const kill = await (await invoke('act', { action: 'strike', rev: 0, ...target }, other.token)).json()
+  assert.equal(kill.enemies.find((e) => e.id === target.target).hp, 0)
+  t.mock.timers.tick(21000)
+  assert.equal((await turn('mark', target)).status, 409)
+  assert.equal((await (await invoke('look', {}, captain.token)).json()).battle, null)
 })

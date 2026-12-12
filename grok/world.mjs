@@ -8,6 +8,7 @@ import {
   refuge,
   townAt
 } from './encounters.mjs'
+import { pilots } from './pilots.mjs'
 import { hunts } from './regions.mjs'
 
 const roles = {
@@ -45,9 +46,10 @@ export const joinSchema = z.strictObject({
 })
 export const watchSchema = z.strictObject({ id, replay: z.boolean().optional() })
 export const actShape = {
-  action: z.enum(['move', 'strike', 'guard', 'mark', 'rest', 'attune', 'party', 'engage', 'flee', 'train']),
+  action: z.enum(['move', 'strike', 'guard', 'mark', 'rest', 'attune', 'party', 'engage', 'flee', 'train', 'assign']),
   party: partySchema.optional(),
-  member: z.literal('Glasswing').optional(),
+  member: z.enum(pilots.map((pilot) => pilot.name)).optional(),
+  controller: id.nullable().optional(),
   skill: z.enum(['trace', 'wellspring']).optional(),
   rev,
   sigil: z.enum(sigils).optional(),
@@ -64,13 +66,24 @@ export const actSchema = z.strictObject(actShape).refine((a) => {
   return (
     (a.party !== undefined) === (a.action === 'party') &&
     (a.sigil !== undefined) === (a.action === 'attune') &&
-    (a.member !== undefined) === (a.action === 'train') &&
+    (a.member !== undefined) === (a.action === 'assign' || a.action === 'train') &&
+    (a.action !== 'train' || a.member === 'Glasswing') &&
+    (a.controller !== undefined) === (a.action === 'assign') &&
     (a.skill !== undefined) === (a.action === 'train') &&
     (a.x !== undefined) === move &&
     (a.z !== undefined) === move &&
     (a.target !== undefined) === combat
   )
 })
+export const companionShape = {
+  captain: id,
+  rev,
+  action: z.enum(['strike', 'mark', 'guard', 'rest']),
+  target: actShape.target
+}
+export const companionSchema = z.strictObject(companionShape).refine(
+  (a) => (a.target !== undefined) === (a.action === 'strike' || a.action === 'mark')
+)
 const actions = ['move', 'strike', 'guard', 'mark', 'rest']
 const fields = 'id,name,role,x,z,hp,maxHp,xp,level,kills,rev,sigil'
 const cell = (n) => Math.floor((n + 100) / 25)
@@ -83,6 +96,17 @@ export class WorldError extends Error {
     this.status = status
   }
 }
+function receiptFields(a, grant) {
+  if (grant) return ['companion', grant.guest, grant.granted, a.action, a.target]
+  switch (a.action) {
+    case 'assign': return ['assign', a.member, a.controller]
+    case 'party': return ['party', a.party]
+    case 'train': return ['train', a.member, a.skill]
+    case 'attune': return ['attune', a.sigil]
+    default: return [a.action, a.x, a.z, a.target] // Preserve legacy command receipts.
+  }
+}
+
 function replayState({ x, z, hp, xp, level, kills, rev, sigil, guard }) {
   return { x, z, hp, xp, level, kills, rev, sigil, guarding: Boolean(guard) }
 }
@@ -157,6 +181,7 @@ export class WorldRoom {
       CREATE INDEX IF NOT EXISTS presence ON players(cx,cz,seen DESC);
       CREATE TABLE IF NOT EXISTS enemies(id TEXT PRIMARY KEY,name TEXT,kind TEXT,x REAL,z REAL,hp INTEGER,maxHp INTEGER,level INTEGER,until INTEGER DEFAULT 0,marked INTEGER DEFAULT 0);
       CREATE TABLE IF NOT EXISTS parties(player TEXT PRIMARY KEY, companions TEXT NOT NULL, target TEXT, life INTEGER, turn INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS controllers(captain TEXT NOT NULL, member TEXT NOT NULL, hero TEXT NOT NULL, granted INTEGER NOT NULL, PRIMARY KEY(captain,member));
       CREATE TABLE IF NOT EXISTS elite_counters(enemy TEXT PRIMARY KEY, phase INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS trophies(player TEXT, enemy TEXT, PRIMARY KEY(player,enemy));
       CREATE TABLE IF NOT EXISTS hits(enemy TEXT,player TEXT,time INTEGER,PRIMARY KEY(enemy,player));
@@ -290,6 +315,16 @@ export class WorldRoom {
         const expected = req.headers.get('x-expected-hero')
         if (expected && expected !== p.id)
           throw new WorldError(409, 'This token belongs to a different hero. Stop this quest.')
+        if (op === 'companion') {
+          if (!expected || expected !== p.id) throw new WorldError(403, 'Guest identity required.')
+          const grant = this.first(
+            'SELECT member,granted FROM controllers WHERE captain=? AND hero=?', body.captain, p.id
+          )
+          if (!grant) throw new WorldError(403, 'No active assignment.')
+          const captain = this.first('SELECT * FROM players WHERE id=?', body.captain)
+          this.act(captain, body, now, { ...grant, guest: p.id })
+          return this.snapshot(captain.id, now)
+        }
         if (op === 'act') this.act(p, body, now)
         if (now - p.seen > 30000) this.sql.exec('UPDATE players SET seen=? WHERE id=?', now, p.id)
         const brief = op === 'act' && url.searchParams.get('brief') === '1'
@@ -304,6 +339,7 @@ export class WorldRoom {
   setParty(id, leader, names) {
     if (names.some((name) => name.toLowerCase() === leader.toLowerCase()))
       throw new WorldError(400, 'Leader already occupies slot zero.')
+    this.sql.exec('DELETE FROM controllers WHERE captain=?', id)
     this.sql.exec(
       'INSERT INTO parties(player,companions) VALUES(?,?) ON CONFLICT(player) DO UPDATE SET companions=excluded.companions',
       id,
@@ -311,13 +347,18 @@ export class WorldRoom {
     )
   }
   partyState(hero) {
-    return publicParty(
+    const mode = publicParty(
       hero,
       this.first(
         'SELECT p.companions,p.turn,p.glasswing,p.setup,e.id AS target FROM parties p LEFT JOIN enemies e ON e.id=p.target AND e.life=p.life WHERE p.player=?',
         hero.id
       )
     )
+    if (!mode) return null
+    const assignments = this.rows('SELECT member,hero FROM controllers WHERE captain=?', hero.id)
+    mode.controllers = Object.fromEntries(assignments.map((row) => [row.member, row.hero]))
+    mode.party = mode.party.map((m) => Object.hasOwn(mode.controllers, m.name) ? { ...m, controlled: true } : m)
+    return mode
   }
   startBattle(id, target) {
     this.sql.exec(
@@ -398,6 +439,7 @@ export class WorldRoom {
       restHp: restHp(self),
       sigils: choices,
       ...(owner && training && { training }),
+      ...(owner && mode && { controllers: mode.controllers }),
       guarding: Boolean(guard),
       cooldownMs,
       xpToLevel: self.level * 50 - self.xp,
@@ -490,17 +532,8 @@ export class WorldRoom {
       historySize
     )
   }
-  act(p, a, now) {
-    // Keep the original four-field receipt encoding for commands from older releases.
-    const key = JSON.stringify(
-      a.action === 'party'
-        ? ['party', a.party]
-        : a.action === 'train'
-          ? ['train', a.member, a.skill]
-          : a.action === 'attune'
-            ? ['attune', a.sigil]
-            : [a.action, a.x, a.z, a.target]
-    )
+  act(p, a, now, grant) {
+    const key = JSON.stringify(receiptFields(a, grant))
     if (p.rev !== a.rev) {
       if (
         this.first('SELECT body FROM receipts WHERE player=? AND rev=?', p.id, a.rev)?.body === key
@@ -513,6 +546,8 @@ export class WorldRoom {
     const before = replayState(p)
     const mode = this.partyState(p)
     const battle = mode?.battle
+    if (grant && (!battle || !battle.slot || mode.party[battle.slot].name !== grant.member))
+      throw new WorldError(409, 'Wait for the assigned battle slot.')
     if (mode && !partyActions(p, mode, sigilChoices(p)).includes(a.action))
       throw new WorldError(409, 'Action unavailable. Inspect current battle and town.')
     let combat
@@ -522,6 +557,19 @@ export class WorldRoom {
       if (!townAt(p)) throw new WorldError(409, 'Change the party in town.')
       this.setParty(p.id, p.name, a.party)
       this.event(p.id, p.id, 'party', 0, p.x, p.z)
+    } else if (a.action === 'assign') {
+      const seat = mode?.party.slice(1).find((m) => m.name === a.member)
+      if (!seat) throw new WorldError(409, 'Choose a current companion.')
+      if (a.controller === null) {
+        this.sql.exec('DELETE FROM controllers WHERE captain=? AND member=?', p.id, seat.name)
+      } else {
+        const guest = this.first('SELECT name,role FROM players WHERE id=?', a.controller)
+        if (!guest || guest.name !== seat.name || guest.role !== seat.role || a.controller === p.id)
+          throw new WorldError(409, 'Controller must match this companion.')
+        this.sql.exec('INSERT OR REPLACE INTO controllers(captain,member,hero,granted) VALUES(?,?,?,?)',
+          p.id, seat.name, a.controller, p.rev)
+      }
+      this.event(p.id, p.id, 'assign', 0, p.x, p.z)
     } else if (a.action === 'train') {
       if (!mode?.training || mode.training.Glasswing === a.skill)
         throw new WorldError(409, 'Form a party and choose a different Glasswing skill.')
