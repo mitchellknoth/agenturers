@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Color, Matrix4, Ray, Triangle, Vector3 } from 'three'
 import { createActor } from '../actors.mjs'
+import { pilots } from '../pilots.mjs'
 
 // The batches combine several pattern pieces. Locate a material by its dye,
 // without depending on the draw order or vertex offsets in the merged mesh.
@@ -74,6 +75,64 @@ function pierces({ a, b, c }, other) {
   }
   return crosses(a, b) || crosses(b, c) || crosses(c, a)
 }
+
+// The fingers can clear the printed panels while dipping into a coat or
+// a strand of hair. Compare the posed surfaces in the hand's local frame.
+function clearHand(hand, layers, where) {
+  const count = (mesh) => (mesh.geometry.index ?? mesh.geometry.attributes.position).count
+  const bounds = new Box3()
+  const glove = []
+  for (let i = 0; i < count(hand); i += 3) {
+    const face = triangle(hand, i)
+    bounds.expandByPoint(face.a).expandByPoint(face.b).expandByPoint(face.c)
+    glove.push(face)
+  }
+  const patch = new Triangle(),
+    region = new Box3()
+  for (const layer of layers) {
+    const matrix = new Matrix4().copy(hand.matrixWorld).invert().multiply(layer.matrixWorld)
+    for (let i = 0; i < count(layer); i += 3) {
+      triangle(layer, i, patch)
+      region.makeEmpty()
+      region.expandByPoint(patch.a.applyMatrix4(matrix))
+      region.expandByPoint(patch.b.applyMatrix4(matrix))
+      region.expandByPoint(patch.c.applyMatrix4(matrix))
+      if (!bounds.intersectsBox(region)) continue
+      for (const face of glove) {
+        if (!region.intersectsTriangle(face)) continue
+        if (pierces(face, patch) || pierces(patch, face)) {
+          assert.fail(where + ' crosses ' + layer.parent.name + '/' + layer.name)
+        }
+      }
+    }
+  }
+}
+
+test('party hands clear the coat, sash, hair and thigh in every seat', (t) => {
+  t.mock.method(Math, 'random', () => 0)
+  for (const { name, role } of pilots) {
+    const actor = createActor(role, name)
+    try {
+      const parts = (...bones) =>
+        bones.flatMap((key) =>
+          actor.root.getObjectByName(key).children.filter((mesh) => mesh.isMesh),
+        )
+      const hands = parts('wrist-1', 'wrist1', 'hand-1', 'hand1')
+      const layers = parts('chest', 'hip-1', 'hip1', 'mantle', 'tresses')
+      assert.ok(hands.length >= 4 && layers.length >= 4)
+      for (let seat = 0; seat < 4; seat++) {
+        actor.update(0.73)
+        actor.poseForRoster(seat, 4)
+        actor.root.updateMatrixWorld(true)
+        for (const hand of hands) {
+          clearHand(hand, layers, name + ' seat ' + seat + ' ' + hand.parent.name)
+        }
+      }
+    } finally {
+      actor.dispose()
+    }
+  }
+})
 
 test('Pathfinder’s bracer stays clear of the pouch flap from rest through the stride and return swing', (t) => {
   t.mock.method(Math, 'random', () => 0.25)
