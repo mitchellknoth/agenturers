@@ -6,10 +6,10 @@ import { ornaments } from './hair-accents.mjs'
 // Part position, sweep around the head, forehead length, temple length,
 // outward flick and number of primary sections. All dimensions are head-local.
 const styles = {
-  marshal: [-0.065, 1.22, 1.25, 0.54, 0.043, 19],
-  ironwright: [-0.085, 1.7, 1.12, 0.34, 0.039, 19],
-  pathfinder: [0.072, -1.36, 1.22, 0.58, 0.019, 18],
-  runekeeper: [-0.024, 0.51, 1.4, 0.47, 0.009, 21],
+  marshal: [-0.061, 0.74, 1.22, 0.6, 0.05, 14],
+  ironwright: [0.095, -1.05, 0.91, 0.25, 0.018, 13],
+  pathfinder: [0.072, -1.36, 1.22, 0.58, 0.019, 14],
+  runekeeper: [-0.024, 0.51, 1.4, 0.47, 0.009, 16],
   glasswing: [0.089, -1.57, 0.99, 0.68, 0.017, 16],
   watchtower: [-0.056, 1.53, 1.16, 0.48, 0.042, 17],
   aegis: [0.081, -1.84, 1.09, 0.37, 0.024, 16],
@@ -32,6 +32,7 @@ export function coiffure(w, head, alias, base, shine, length) {
   const loose = joint(head, 'tresses', 0, 0, -0.005),
     brush = hairBrush(loose, base, shine)
   const hand = Math.sign(twist)
+  const smith = alias === 'ironwright'
   // Keep the widths continuous around the head, then separate each section
   // below the hairline. Narrowing in longitude gives a true pointed tip
   // rather than cutting a sawtooth along the bottom of an ellipsoid.
@@ -45,28 +46,37 @@ export function coiffure(w, head, alias, base, shine, length) {
     const axis = ((sector + s + (center - s) * shrink + tipBias * envelope) / n) * tau - Math.PI
     const front = (1 + Math.cos(axis)) * 0.5,
       side = 1 - Math.max(0, Math.cos(axis))
-    const flow = 0.088 * Math.sin(3 * axis + 0.4) + 0.055 * Math.sin(5 * axis - 0.7)
+    const flow = 0.128 * Math.sin(3 * axis + 0.4) + 0.066 * Math.sin(5 * axis - 0.7)
     const longitude = axis + flow + twist * (1 - t) + hand * 0.23 * Math.sin(Math.PI * t)
     // A raised opening over the part; other locks reach the brow and temples.
     const opening = Math.exp(-(((axis + 0.71 * hand) / 0.52) ** 2))
     const end = brow + 0.54 + temple * side + 0.33 * (1 - Math.cos(axis)) * 0.5 - 0.29 * front * opening
-    const lat = t * end + (0.22 * seed + 0.07 * Math.sin(sector * 1.37)) * envelope
+    const templeFade = smith ? 0.24 * Math.sin(axis) + 0.1 * front : 0
+    const lat = t * (end - templeFade) + (0.22 * seed + 0.07 * Math.sin(sector * 1.37)) * envelope
     const ridge = Math.sin(Math.PI * s) ** 2
     const wave = Math.sin(lat)
     const shell =
       0.005 * ridge * Math.sin(Math.PI * t) + 0.002 * Math.cos(3 * axis) * Math.sin(Math.PI * t)
     const flare = flick * (0.66 + 0.44 * seed) * envelope
-    const lean = hand * 0.012 * envelope * Math.sin(sector)
+    const lean = hand * 0.02 * envelope * Math.sin(sector)
+    const quiff = smith ? Math.max(0, Math.cos(lat)) * (0.029 + 0.024 * Math.cos(axis + 1.1)) : 0
     // Rotate the longitude grid around the ellipsoid to locate the whorl.
     // Translating the crown sideways would expose the opposite temple.
     const tilt = (part / 0.215) * (1 - t) ** 1.25
     const x = wave * Math.sin(longitude),
       y = Math.cos(lat)
-    return [
+    const point = [
       (0.217 + shell + flare) * (x * Math.cos(tilt) + y * Math.sin(tilt)) + lean,
-      0.108 + (0.263 + shell) * (y * Math.cos(tilt) - x * Math.sin(tilt)) + flare * 0.31,
+      0.108 + (0.263 + shell) * (y * Math.cos(tilt) - x * Math.sin(tilt)) + flare * 0.31 + quiff,
       -0.004 + (0.212 + shell + flare) * wave * Math.cos(longitude),
     ]
+    // Lift the lower fringe on its approach to each iris. The brow opening
+    // blends out over the center part and both temples.
+    const iris =
+      smooth((Math.abs(point[0]) - 0.036) / 0.025) * (1 - smooth((Math.abs(point[0]) - 0.114) / 0.031))
+    const clearance = iris * smooth((point[2] - 0.127) / 0.035)
+    point[1] += Math.max(0, 0.108 - point[1]) * clearance
+    return point
   }
   // The narrow openings between lofted tips reveal the shadow of the
   // roots. This fitted lining is wholly beneath the crown, including
@@ -91,6 +101,6 @@ export function coiffure(w, head, alias, base, shine, length) {
   )
   for (let k = 0; k < n; k++) brush.grid(head, 4, 16, (u, t) => surface((k + u) / n, t, k), 1, 1, k)
   dressHair(brush, head, loose, alias, surface, hand, length)
-  ornaments(w, head, alias)
+  ornaments(w, head, loose, alias)
   brush.finish()
 }

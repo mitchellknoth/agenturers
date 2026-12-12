@@ -11,43 +11,89 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
   const long = longHair.has(alias),
     short = cropped.has(alias),
     scout = alias === 'pathfinder'
-  const mass = alias === 'runekeeper' ? 1.26 : long ? length * 1.32 : short ? 0.13 : 0.215
+  const smith = alias === 'ironwright'
+  const mass =
+    alias === 'runekeeper' ? 1.26 : long ? length * 1.32 : smith ? 0.126 : short ? 0.165 : 0.248
   // A single flowing mantle under the crown eliminates the gaps between
   // parallel strips at the nape. Its ends separate below the neckline.
-  const count = long ? 12 : 10
-  for (let k = 0; k < count; k++)
+  // The interior is a continuous scalloped hem. Only the free ends of a few
+  // broad outer sections separate, so turning never opens a bald V at the nape.
+  const count = long ? 7 : 6
+  function mantle(u, t, reach, bend) {
+    const a = 1.09 + u * (tau - 2.18)
+    const radius = 0.149 + 0.052 * Math.sin(Math.PI * t * 0.77) + 0.005 * t
+    return [
+      (radius + (long ? 0.043 : 0.011) * t) * Math.sin(a + bend) + hand * 0.016 * t * t,
+      mix(0.164, -reach, t),
+      -0.009 - 0.018 * t + (radius + 0.022 * t) * Math.cos(a + bend),
+    ]
+  }
+  if (smith) {
+    // One fitted undercut runs from the forehead around the ear to the
+    // nape. Its curved outline belongs to the head even when the quiff turns.
     grid(
-      short ? head : loose,
-      4,
-      13,
+      head,
+      60,
+      16,
       (u, t) => {
-        const narrow = Math.max(0, (t - 0.67) / 0.33) ** 1.6
-        const s = u + (0.47 - u) * narrow
-        const a = 1.12 + ((k + s) / count) * (tau - 2.24)
-        const end = mass * (0.85 + 0.12 * Math.cos(3 * a) + narrow * (0.18 + 0.1 * Math.sin(2 * k)))
-        const y = mix(0.165, -end, t)
-        const bend =
-          (long ? 0.16 : 0.21) * Math.sin(Math.PI * t * 1.62 + a * 0.72) * t + hand * 0.18 * (1 - t)
-        // Start inside the covered dome. At .165 high a full-width horizontal
-        // ring would cut a straight line across the visible rear crown.
-        const radius = 0.146 + 0.053 * Math.sin(Math.PI * t * 0.72) + 0.012 * t
+        const a = ((u % 1) - 0.5) * tau,
+          q = Math.abs(a),
+          back = (1 - Math.cos(a)) * 0.5
+        const sideburn = 0.62 * Math.exp(-(((q - 1.16) / 0.23) ** 2))
+        const earArch = 0.28 * Math.exp(-(((q - 1.61) / 0.25) ** 2))
+        const lat = (1.25 + 1.45 * back + sideburn - earArch) * t
+        const radius = Math.sin(lat) + 0.2 * T.MathUtils.smoothstep(lat, 1.9, 2.72)
         return [
-          (radius + (long ? 0.04 : 0.014) * t) * Math.sin(a + bend) + hand * 0.025 * t * t,
-          y,
-          -0.008 - 0.015 * t + (radius + 0.026 * t) * Math.cos(a + bend),
+          0.213 * radius * Math.sin(a),
+          0.104 + 0.26 * Math.cos(lat),
+          -0.002 + 0.204 * radius * Math.cos(a),
         ]
       },
-      1,
-      0.93,
-      52 + k,
+      5,
+      0.69,
+      111,
     )
+  } else {
+    grid(
+      short ? head : loose,
+      24,
+      10,
+      (u, t) => {
+        const rear = Math.sin(Math.PI * u)
+        const reach = mass * (0.28 + 0.65 * rear + 0.036 * Math.sin(4 * Math.PI * u))
+        const p = mantle(u, t, reach, hand * 0.12 * (1 - t))
+        return [0.93 * p[0], p[1], p[2] * 0.94]
+      },
+      3,
+      0.82,
+      68,
+    )
+    for (let k = 0; k < count; k++) {
+      grid(
+        short ? head : loose,
+        4,
+        13,
+        (u, t) => {
+          const split = Math.max(0, (t - 0.77) / 0.23) ** 1.5
+          const s = u + (0.34 + 0.23 * Math.sin(k * 2) - u) * split
+          const span = (k + s) / count
+          const reach = mass * (0.45 + 0.63 * Math.sin(Math.PI * span) + 0.1 * Math.sin(k * 1.9))
+          const wave = (0.21 + 0.12 * Math.sin(span * tau)) * Math.sin(t * 4.5 + span * 5.8) * t
+          return mantle(span, t, reach, hand * (0.12 * (1 - t) + wave))
+        },
+        1,
+        0.95,
+        52 + k,
+      )
+    }
+  }
   // Face-framing sections start underneath the finished crown. The part
   // determines which cheek stays open and which receives the long taper.
   for (const side of [-1, 1]) {
     const s = side,
       dominant = s === hand
-    for (let i = 0; i < 3; i++) {
-      const f = i / 2,
+    for (let i = 0; i < (smith ? 0 : 2); i++) {
+      const f = i,
         a = s * (1.1 + 0.27 * f)
       const end =
         alias === 'runekeeper'
@@ -71,7 +117,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
           [s * (0.209 + 0.075 * f), -end * 0.79, forward + 0.024 * f],
           [s * (0.151 + 0.126 * f), -end * (dominant ? 1 : 0.78), forward + 0.03],
         ],
-        0.041 - 0.009 * f,
+        0.052 - 0.029 * f,
         1 - 0.055 * i,
       )
     }
@@ -81,9 +127,11 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
   const sprays =
     alias === 'marshal'
       ? [-2.21, -1.83, -1.39, 1.24, 1.59, 2.08, 2.66]
-      : short
-        ? [-2.32, -1.55, -1.2, 1.49, 1.91, 2.38]
-        : [-1.71, 1.58]
+      : smith
+        ? []
+        : short
+          ? [-2.32, -1.55, -1.2, 1.49, 1.91, 2.38]
+          : [-1.71, 1.58]
   sprays.forEach((a, i) => {
     const sign = Math.sign(a),
       kick = (short ? 0.054 : 0.07) * (1 + 0.22 * Math.sin(i * 2))
@@ -105,6 +153,45 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
     ])
     ribbon(head, path, short ? 0.03 : 0.038, 0.96)
   })
+  if (smith) {
+    // Rolled forelock over a close-cut temple. The off-centre crest curls
+    // backwards, leaving a single falling lock to cut across the brow.
+    const wave = [
+      [
+        [0.128, 0.278, 0.095],
+        [0.1, 0.337, 0.118],
+        [0.034, 0.363, 0.155],
+        [-0.04, 0.323, 0.185],
+        [-0.097, 0.247, 0.2],
+        [-0.14, 0.184, 0.182],
+        [-0.138, 0.134, 0.171],
+      ],
+      [
+        [0.111, 0.298, 0.037],
+        [0.069, 0.363, 0.064],
+        [-0.015, 0.383, 0.099],
+        [-0.09, 0.338, 0.12],
+        [-0.157, 0.279, 0.094],
+        [-0.217, 0.269, 0.058],
+      ],
+      [
+        [0.103, 0.276, -0.056],
+        [0.05, 0.347, -0.049],
+        [-0.026, 0.374, -0.035],
+        [-0.097, 0.345, -0.053],
+        [-0.177, 0.329, -0.075],
+      ],
+      [
+        [0.078, 0.308, 0.094],
+        [0.048, 0.348, 0.139],
+        [-0.037, 0.329, 0.186],
+        [-0.096, 0.256, 0.207],
+        [-0.153, 0.185, 0.175],
+        [-0.175, 0.142, 0.14],
+      ],
+    ]
+    wave.forEach((path, i) => ribbon(head, path, [0.053, 0.049, 0.038, 0.023][i], 1.06 + 0.03 * i))
+  }
   if (alias === 'watchtower' || alias === 'herald' || alias === 'aegis' || alias === 'astrolabe') {
     const sweep = alias === 'watchtower' ? -1 : hand
     for (let i = 0; i < 4; i++) {
@@ -144,16 +231,17 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
   // edge of the primary sections. Their endpoints break up the brow line.
   const faceZ = (x, y) =>
     0.207 * Math.sqrt(Math.max(0.04, 1 - (x / 0.216) ** 2 - ((y - 0.108) / 0.262) ** 2)) - 0.008
-  const offsets =
-    alias === 'runekeeper'
-      ? [-0.121, -0.073, -0.011, 0.048, 0.108]
+  const offsets = smith
+    ? []
+    : alias === 'runekeeper'
+      ? [-0.133, -0.013, 0.13]
       : alias === 'glasswing'
         ? [-0.145, -0.097, 0.105]
         : [-0.127, -0.064, 0.005, 0.091]
   offsets.forEach((tip, i) => {
     const x = tip * hand,
       rootX = x + hand * (0.048 + 0.017 * Math.sin(i)),
-      endY = (short ? 0.081 : alias === 'runekeeper' ? 0.083 : 0.073) + 0.028 * Math.sin(1.82 * i)
+      endY = (short ? 0.081 : alias === 'runekeeper' ? 0.083 : 0.103) + 0.012 * Math.sin(1.82 * i)
     function at(x, y, lift) {
       return [x, y, faceZ(x, y) + lift]
     }
@@ -170,14 +258,13 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
       1.015,
     )
   })
-  if (alias === 'marshal' || alias === 'ironwright' || alias === 'watchtower' || alias === 'thorn') {
-    const smith = alias === 'ironwright',
-      dir = alias === 'thorn' ? -1 : 1
+  if (alias === 'marshal' || alias === 'watchtower' || alias === 'thorn') {
+    const dir = alias === 'thorn' ? -1 : 1
     // Low broad roots under the whorl, sweeping up and out on a tangent.
     for (let i = 0; i < 7; i++) {
       const side = (i < 3 ? -1 : 1) * dir,
         f = i < 3 ? i / 3 : (i - 3) / 4
-      const spread = smith ? 0.025 : 0.052
+      const spread = 0.052
       const y = (alias === 'watchtower' ? 0.323 : alias === 'thorn' ? 0.296 : 0.346) - 0.128 * f
       ribbon(
         head,
@@ -186,11 +273,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
           [side * (0.07 + 0.067 * f), y + 0.016, -0.008],
           [side * (0.113 + 0.062 * f), y + 0.03, 0.017 - 0.055 * f],
           [side * (0.155 + 0.061 * f), y + 0.013, 0.024 - 0.083 * f],
-          [
-            side * (0.175 + 0.06 * f + spread),
-            y + (smith ? 0.019 : -0.006) + 0.017 * Math.cos(2 * i),
-            -0.014 - 0.101 * f,
-          ],
+          [side * (0.175 + 0.06 * f + spread), y - 0.006 + 0.017 * Math.cos(2 * i), -0.014 - 0.101 * f],
         ],
         0.028 + 0.007 * Math.sin(i),
         1.04 - 0.06 * (i % 3),
@@ -210,7 +293,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
     0.0035,
     1.12,
   )
-  for (const s of [-1, 1]) {
+  for (const s of smith ? [] : [-1, 1]) {
     ribbon(
       loose,
       [
@@ -249,10 +332,10 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
             [-0.146, 0.294, -0.087],
             [-0.218, 0.32, -0.097],
             [-0.267, 0.286, -0.087],
-            [-0.303, 0.145, -0.052],
-            [-0.282, -0.023, 0.027],
-            [-0.324, -0.193, 0.069],
-            [-0.373, -0.304, 0.098],
+            [-0.31, 0.142, -0.124],
+            [-0.287, -0.032, -0.118],
+            [-0.333, -0.205, -0.053],
+            [-0.429, -0.297, -0.017],
           ]
     pony(brush, bun ? head : loose, knots, bun ? 0.117 : lowTail ? 0.077 : 0.07, bun, !lowTail)
   }
@@ -310,32 +393,49 @@ function pony(brush, joint, knots, width, bun, flyaways) {
       const r =
         width *
         Math.sin(Math.PI * t ** (bun ? 0.92 : 0.72)) ** (bun ? 0.63 : 0.59) *
-        (1 + 0.065 * Math.sin(8 * u * tau))
+        (1 + 0.037 * Math.sin(3 * u * tau))
       return p
         .clone()
         .addScaledVector(side, r * Math.cos(a))
-        .addScaledVector(normal, r * 0.9 * Math.sin(a))
+        .addScaledVector(normal, r * (bun ? 0.9 : 0.64) * Math.sin(a))
         .toArray()
     },
-    8,
+    bun ? 5 : 3,
     1.05,
     82,
+    !bun && flyaways ? (t) => t : undefined,
   )
-  if (!bun && flyaways)
+  if (!bun && flyaways) {
+    // Two unequal tips continue the flattened sweep. Their arc coordinates
+    // match the body at the attachment so the strands follow it in a turn.
     for (let i = 0; i < 2; i++) {
-      const path = []
-      for (let j = 0; j < 7; j++) {
-        const t = 0.39 + j * 0.1,
-          frame = frames[Math.round(t * rows)]
-        const a = 1.1 + i * 2.0 + 1.78 * t
-        const radius = width * Math.sin(Math.PI * t ** 0.72) ** 0.59 * (0.83 + 0.48 * t)
-        const p = frame.p
-          .clone()
-          .addScaledVector(frame.side, radius * Math.cos(a))
-          .addScaledVector(frame.normal, 0.88 * radius * Math.sin(a))
-        if (j > 3) p.x -= (j - 3) ** 2 * 0.003
-        path.push(p.toArray())
-      }
-      brush.ribbon(joint, path, 0.009, 1.09)
+      const arc = (t) => 0.53 + 0.47 * t
+      brush.grid(
+        joint,
+        3,
+        12,
+        (u, t) => {
+          const at = arc(t),
+            frame = frames[Math.round(at * rows)]
+          const a = (i === 0 ? 0.68 : 2.74) + 1.78 * at
+          const r = width * Math.sin(Math.PI * at ** 0.72) ** 0.59
+          return curve
+            .getPoint(at)
+            .addScaledVector(
+              frame.side,
+              r * Math.cos(a) + (0.025 - 0.009 * i) * Math.sin(t * Math.PI) * (2 * u - 1),
+            )
+            .addScaledVector(frame.normal, r * 0.64 * Math.sin(a))
+            .add(
+              new T.Vector3(-0.048 * t * t, (-0.075 + 0.098 * i) * t * t, (0.04 - 0.085 * i) * t * t),
+            )
+            .toArray()
+        },
+        1,
+        i === 0 ? 1.04 : 0.91,
+        96 + i,
+        arc,
+      )
     }
+  }
 }
