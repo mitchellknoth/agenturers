@@ -2,7 +2,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { fieldOfView, aimYaw } from './framing.mjs'
-import { blocksSightline, portraitLens, roadLens, followYaw, heading } from './lenses.mjs'
+import {
+  blocksSightline,
+  partyPortrait,
+  portraitLens,
+  roadLens,
+  followYaw,
+  heading,
+} from './lenses.mjs'
 
 const screens = [
   [320, 568],
@@ -92,4 +99,36 @@ test('local occlusion distinguishes the sightline from neighbors and the far sid
   assert.ok(!blocksSightline(hero, new Vector3(-1.5, 0.5, -6.1)))
   assert.ok(!blocksSightline(hero, new Vector3(-0.5, 2, -2)))
   assert.ok(!blocksSightline(hero, new Vector3(0, 0.5, 2)))
+})
+
+test('group portraits frame the active party with room for faces and camera controls', () => {
+  for (const [w, h] of screens) {
+    for (const size of [1, 2, 3, 4]) {
+      const { distance, center, zoom, offsets } = partyPortrait(size, w, h)
+      const camera = new PerspectiveCamera(fieldOfView, w / h, 0.08, 300)
+      camera.position.set(0, center, distance)
+      camera.zoom = zoom
+      camera.updateProjectionMatrix()
+      camera.updateMatrixWorld()
+      assert.equal(offsets.length, size)
+      const at = (x, y, z) => new Vector3(x, y, z).project(camera)
+      const check = w + '×' + h + ' · ' + size
+      const centers = []
+      for (const { x, z } of offsets) {
+        for (const edge of [-0.18, 0.18]) {
+          const face = at(x + edge, 1.842, z + 0.15)
+          assert.ok(Math.abs(face.x) < 0.97, check + ' cheeks')
+          const eyeLine = (h * (1 - face.y)) / 2
+          assert.ok(
+            eyeLine > 65 && eyeLine < h - (w < 730 ? 114 : 65),
+            check + ' eye height ' + eyeLine,
+          )
+        }
+        centers.push(at(x, 1.842, z).x)
+      }
+      centers.sort((a, b) => a - b)
+      for (let i = 1; i < size; i++)
+        assert.ok(((centers[i] - centers[i - 1]) * w) / 2 > 54, check + ' face spacing')
+    }
+  }
 })

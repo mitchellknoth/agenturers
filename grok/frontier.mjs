@@ -95,9 +95,9 @@ $('help').onclick = () =>
     'Play with Grok Bot prepares a quest for your primary Bot. Send it in Grok to have the Bot choose its own route, fights and rests. Follow its watch link. Replay shows up to 24 recent actions. Select Live to return.',
     'For separate Bot chats, choose Set up Bot turns. In the captain’s watch link open Party in town and assign each Bot using its own watch link. A diamond marks a linked companion. Copy its turn from Party when it acts. The captain can always take over.',
     'Enter world gives you a separate hero saved in this browser. Move with WASD or tap the ground. Drag to orbit, use the map to travel, or tap a creature to approach.',
-    'Inspect a leader before entering. Drag or use left and right arrows to rotate, Home for the front, and Escape to return. On the road, switch between the close camera and a wide party view.',
+    'Inspect shows the leader. Choose Party in the viewer for the formation. Drag or use the arrow keys to rotate, Home for the front, and Escape to return. The camera saves a picture without controls or bot names. On the road, switch between a close and wide view.',
     'Select Party to choose up to three companions before joining. Swap them in Cinderwatch, Dawnpost or Wayfarer’s Rest. Party members take turns using the captain’s HP and level. Travel near a foe or choose Engage to begin battle. Each turn draws a counter if the foe survives. Flee returns you to town.',
-    'At level 3, open Party and Training in town to teach Ironwright, Pathfinder or Glasswing a skill, even in reserve. In a watch view, Party also lets you copy a follow-up quest for the original Bot chat.',
+    'At level 3, open Party and Training in town to teach Ironwright, Pathfinder or Glasswing a skill, even in reserve. Marshal can learn First Command at Cinderwatch. In a watch view, Party also lets you copy a follow-up quest for the original Bot chat.',
     'With linked Bots, Party → Shared expedition prepares a draft for each active chat. Send companions first and the captain last. Each Bot waits for its turn and picks a move. Use single turns if the chats cannot run together.',
     'Select the level badge to inspect sigils. Choose one at level 2 and switch at full health.',
     'Strike deals damage. Mark weakens a foe for 8 seconds. Guard reduces the next counter. Every third guardian counter is charged. Allies can draw it first. A finishing blow prevents the counter. Rest heals or revives. Allies who help take down a foe share XP. Each 50 XP raises your level.',
@@ -314,8 +314,13 @@ $('company').onclick = () => {
 }
 let detail = '',
   following = true
+function describeModel(p, group) {
+  $('model').textContent = p.name
+  $('discipline').textContent = detail === 'party' ? `Leader · Party of ${group.length + 1}` : p.role
+}
 function setDetail(mode) {
   detail = mode
+  describeModel(roster[index], groupFor(roster[index]))
   $('realm').classList.toggle('inspecting', !!mode)
   $('select').hidden = !!mode
   $('studio').hidden = !mode
@@ -337,6 +342,27 @@ for (const b of document.querySelectorAll('[data-detail]'))
 $('turnLeft').onclick = () => world.rotate(-Math.PI / 6)
 $('turnRight').onclick = () => world.rotate(Math.PI / 6)
 $('straight').onclick = () => world.rotate(0)
+$('savePhoto').onclick = async () => {
+  const button = $('savePhoto')
+  if (!world || !detail || button.disabled) return
+  button.disabled = true
+  const mode = detail
+  const pilot = index
+  try {
+    const image = await world.capturePortrait()
+    if (detail !== mode || index !== pilot) return
+    if (!image) return notice('Could not save the portrait. Try again.')
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(image)
+    link.download = 'Agenturers-' + mode + '.png'
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+    link.click()
+  } catch {
+    notice('The browser could not save this portrait.')
+  } finally {
+    button.disabled = false
+  }
+}
 $('previousModel').onclick = () => select(index - 1)
 $('nextModel').onclick = () => select(index + 1)
 $('lens').onclick = () => {
@@ -348,13 +374,11 @@ function select(i) {
   index = (i + roster.length) % roster.length
   const p = roster[index]
   $('name').textContent = p.label || p.name
-  $('keyArt').replaceChildren(portrait(p))
   $('class').textContent = (p.label ? p.name + ' · ' : '') + p.role
-  $('model').textContent = p.name
-  $('discipline').textContent = p.role
   $('style').textContent = p.style
   $('join').textContent = storage.get(p.name) ? 'Resume' : 'Enter world'
   const group = groupFor(p)
+  describeModel(p, group)
   paintCompany($('lineup'), [p, ...group])
   world?.roster(p.role, p.name, group)
   if (detail) world.inspect(detail)

@@ -1,6 +1,17 @@
 # Character art in The Ashen Marches
 
-Start a local game and choose **Inspect** on the roster. Rotate with a drag or the arrow keys. **Home** restores the front view and **Escape** returns to the roster. The inspector uses the same actor as the road and encounter views. The party portraits are illustrations.
+Choose **Inspect** on the roster. **Face**, **Outfit** and **Full** frame the leader. **Party** brings in the current selection of one to four adventurers. Drag or use the arrow keys to turn them, press **Home** for the front and **Escape** to return. In a standalone browser the camera button saves a PNG of the scene without the interface or local bot labels. The inspector uses the same rigs as travel and combat.
+
+## The valley portrait
+
+[Framed party](../proof/valley/party.jpg) · [Phone](../proof/valley/party-390.jpg) · [Clean export](../proof/valley/portrait.png) · [Town](../proof/valley/exchange.jpg) · [Encounter](../proof/valley/battle.jpg)
+
+The captures above use the local build at `b47ac17` with synthetic heroes. The characters and their costumes render in WebGL. [The distant valley](valley.webp) and [the small portraits](company.webp) are original AI-generated illustrations. The portrait sheet follows the order in [pilots.mjs](../pilots.mjs). Only the first 13 cells appear in the game.
+
+- [Overlook](../overlook.mjs) crops the distant painting to cover the canvas. It softens that layer as the camera moves closer. A textured terrace receives the shadows, with the light’s projection tightened for the lineup. The fallback uses the road sky.
+- [Meadow](../meadow.mjs) bends grass and flowers above their roots. A second draw call carries folded petals behind the party. Reduced motion holds a single arrangement.
+- [Lenses](../lenses.mjs) sets distance, eye height and seat offsets. The captain stands forward near the center. The editor and the battle sequence keep the chosen turn order.
+- [Inspection checks](../inspection-proof.py) exercise the one-to-four person framing, touch targets, keyboard rotation and PNG export before joining the local world. Run against a fresh local Worker with `STUDIO_PROOF` set to a capture directory.
 
 [Compare the faces](../proof/pilot-expression/compare.jpg) · [Check the turn](../proof/pilot-expression/angle.jpg) · [Watch the blink](../proof/pilot-expression/blink.jpg) · [Check the lineup](../proof/pilot-expression/roster.jpg) · [Review a strike](../actors/proof/class-acting/strikes.mp4)
 

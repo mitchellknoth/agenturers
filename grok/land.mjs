@@ -6,7 +6,8 @@ import { monument } from './monuments.mjs'
 import * as T from 'three'
 import slate from './art/slate.jpg'
 import horizon from './art/highlands.jpg'
-import { paintedSky, terrace, settlements } from './dawn.mjs'
+import { paintedSky, settlements } from './dawn.mjs'
+import { overlook } from './overlook.mjs'
 import { towns } from './settlements.mjs'
 import { furnish, sigil, hearth } from './ornaments.mjs'
 import { landmarks } from './regions.mjs'
@@ -361,31 +362,8 @@ export function landscape(scene) {
       scene.add(batch)
     }
   }
-  const court = new T.Group()
-  for (const [radius, y, c] of [
-    [3.5, 0, 0x467589],
-    [3.32, 0.06, 0xe4ab56],
-    [3.28, 0.08, 0x8196ad],
-  ]) {
-    const part = new T.Mesh(
-      new T.CylinderGeometry(radius, radius, 0.2, 64),
-      new T.MeshStandardMaterial({ color: c, map: grit }),
-    )
-    part.position.y = y - 0.1
-    court.add(part)
-  }
-  for (const radius of [1.34, 1.38, 2.82, 3.17]) {
-    const ring = new T.Mesh(
-      new T.RingGeometry(radius, radius + 0.025, 96),
-      new T.MeshBasicMaterial({ color: 0xe1af6a }),
-    )
-    ring.rotation.x = -Math.PI / 2
-    ring.position.y = 0.092
-    court.add(ring)
-  }
-  terrace(court)
-  court.add(seal)
-  scene.add(court)
+  const court = overlook(grit, random(6529))
+  scene.add(court.root)
   const halo = document.createElement('canvas')
   halo.width = halo.height = 128
   const brush = halo.getContext('2d'),
@@ -448,6 +426,16 @@ export function landscape(scene) {
         .lerp(new T.Color(0xf6aea2), red)
         .lerp(new T.Color(0xc1f2ff), frost)
       if (battle) scene.fog.color.set(0x93c8eb)
+      // Focus the same shadow map on the row of boots in the portrait.
+      // Restore its full range when the camera leaves the terrace.
+      const radius = preview ? 3.5 : 17
+      const shadow = moon.shadow.camera
+      if (shadow.right !== radius) {
+        shadow.left = shadow.bottom = -radius
+        shadow.right = shadow.top = radius
+        moon.shadow.normalBias = preview ? 0.008 : 0.04
+        shadow.updateProjectionMatrix()
+      }
       moon.target.position.copy(player)
       moon.position.set(player.x - 15, player.y + 22, player.z - 10)
       moon.color.set(0xfff1ce).lerp(new T.Color(0xffbc87), red * 0.6)
@@ -481,10 +469,11 @@ export function landscape(scene) {
           fixture.light.intensity = visible ? fixture.intensity : 0
         }
       }
-      court.visible = preview
+      court.root.visible = preview
       floor.visible = !preview
       dome.material.uniforms.opening.value = preview || battle ? 1 : 0
-      dome.material.uniforms.portraitZoom.value = preview && inspecting ? camera.zoom : 0
+      dome.visible = !preview || !court.frame(camera, dt, inspecting)
+      embers.visible = !preview
       dome.position.copy(camera.position)
       embers.position.copy(camera.position)
       for (let i = 1; i < fire.length; i += 3) fire[i] = fire[i] > 16 ? -16 : fire[i] + dt * 0.42
