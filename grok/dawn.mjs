@@ -4,7 +4,16 @@ import * as T from 'three'
 // then ease into the zenith above the painting and haze below the valley.
 export const skyShader = `
       uniform sampler2D sky;
+      uniform sampler2D observatory;
+      uniform mat3 skyProjection;
+      uniform vec4 daylight;
       vec3 vista(vec3 p,float mode) {
+        if(daylight.a>.5) {
+          vec3 projected=skyProjection*p;
+          vec2 uv=.5+projected.xy/max(.01,projected.z);
+          vec3 distant=texture2D(observatory,uv).rgb;
+          return (distant*.86+vec3(.035,.047,.068))*daylight.rgb;
+        }
         float u=0.47+atan(p.x,-p.z)/3.14159265;
         float v=mix(.41,.47,mode)+asin(p.y)*.94;
         vec3 c=texture2D(sky,vec2(u,v)).rgb;
@@ -13,13 +22,13 @@ export const skyShader = `
         return c;
       }
 `
-export function paintedSky(sky) {
+export function paintedSky(vista) {
   return new T.Mesh(
     new T.SphereGeometry(200, 48, 32),
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { sky: { value: sky }, opening: { value: 1 } },
+      uniforms: { ...vista, opening: { value: 1 } },
       vertexShader: `varying vec3 ray;
       void main(){ ray=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
       fragmentShader: `varying vec3 ray;
