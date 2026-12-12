@@ -33,7 +33,7 @@ import {
 } from './lenses.mjs'
 import {
   company,
-  turnSlots,
+  encounterSeats,
   stagePosition,
   encounterEffects,
   encounterCamera,
@@ -68,7 +68,6 @@ export function stage(canvas, labels, onPoint, onBeat) {
     impacts = new Map(),
     replay = []
   let encounterReady = 0
-  let lastFighter = null
   let playbackTime = 0
   const ring = new T.Mesh(
     new T.RingGeometry(1.1, 1.18, 48),
@@ -307,7 +306,6 @@ export function stage(canvas, labels, onPoint, onBeat) {
     signals.setHunts(null)
     replay.length = 0
     encounterReady = 0
-    lastFighter = null
     playbackTime = shake = light.intensity = 0
     lift = pan = pullback = 0
   }
@@ -387,7 +385,6 @@ export function stage(canvas, labels, onPoint, onBeat) {
     if (changed) {
       resetShot()
       encounterReady = 0
-      lastFighter = null
       finishAfter = null
       if (battle) {
         const enemy = s.enemies.find((e) => e.id === battle.target)
@@ -460,19 +457,18 @@ export function stage(canvas, labels, onPoint, onBeat) {
       }
     field = members.map((d) => actors.get(d.id))
     if (battle) field.push(actors.get(target))
-    const slots = battle
-      ? turnSlots(events, hero, battle.target, members.length, incoming, lastBattle?.slot)
-      : new Map()
+    const seats = battle ? encounterSeats(events, hero, members.length, lastBattle, incoming) : null
     const involvesHero = (event) => event.actor === hero || event.target === hero
     for (const e of events) {
-      if (slots.has(e)) lastFighter = members[slots.get(e)].id
-      const a = actors.get(slots.has(e) ? lastFighter : e.actor),
-        b = actors.get(
-          lastFighter && e.target === hero && (slots.has(e) || e.actor === battle?.target)
-            ? lastFighter
-            : e.target,
-        )
       if (battle && !involvesHero(e)) continue
+      const slot = seats?.get(e)
+      // Leave an ambiguous counter on the wide shot. The HUD reports the
+      // shared HP change without assigning a reaction to the wrong pilot.
+      if (slot === null) continue
+      const pilot = members[slot]
+      const member = !!pilot && e.actor === hero
+      const a = actors.get(member ? pilot.id : e.actor)
+      const b = actors.get(pilot && e.target === hero ? pilot.id : e.target)
       if (!a || !b || e.action === 'move') continue
       const nearby = (actor) => Math.hypot(actor.data.x - s.self.x, actor.data.z - s.self.z) < 34
       if (!nearby(a) && !nearby(b)) continue
@@ -490,7 +486,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
             showDamage(old.b.root.position.clone().add(V(0, 1.2, 0)), old.e.amount, true)
         }
       }
-      replay.push({ a, b, e, member: slots.has(e) })
+      replay.push({ a, b, e, member })
     }
   }
   const valid = (a) => actors.get(a.data.id) === a
