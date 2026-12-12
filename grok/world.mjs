@@ -52,7 +52,7 @@ export const watchSchema = z.strictObject({ id, replay: z.boolean().optional() }
 export const actShape = {
   action: z.enum(['move', 'strike', 'guard', 'mark', 'rest', 'attune', 'party', 'engage', 'flee', 'train', 'assign', 'pin_bell', 'mount_pennant']),
   party: partySchema.optional(),
-  opener: z.enum(pilots.map(pilot => pilot.name)).optional().describe('Only for an exact retry of an accepted Engage. Pin expectedHero and repeat the original revision and alias. Omit for a new Engage.'),
+  opener: z.enum(pilots.map(pilot => pilot.name)).optional().describe('On deliberate L4+ engage only, choose one active companion by alias. Pin expectedHero. Omit for captain first.'),
   member: z.enum(pilots.map((pilot) => pilot.name)).optional(),
   controller: id.nullable().optional(),
   skill: z.enum(Object.values(lessons).flat()).optional(),
@@ -797,8 +797,6 @@ export class WorldRoom {
         return
       throw new WorldError(409, 'Revision conflict. Inspect current state.')
     }
-    // This rollback build reads prior openings but never initiates one.
-    if (a.opener) throw new WorldError(409, 'New opener choices are disabled.')
     const mode = this.partyState(p)
     const battle = mode?.battle
     if (window) {
@@ -863,7 +861,11 @@ export class WorldRoom {
       const enemy = row && enemyAt(row, now)
       if (!enemy?.hp || Math.hypot(p.x - enemy.x, p.z - enemy.z) > roles[p.role].reach)
         throw new WorldError(409, 'Enemy unavailable or out of range.')
-      combat = this.startBattle(p.id, a.target)
+      const slot = a.opener ? mode.party.findIndex(member => member.name === a.opener) : 0
+      if (a.opener && (p.level < 4 || slot < 1))
+        throw new WorldError(409, 'Take Point requires level 4 and an active companion.')
+      combat = this.startBattle(p.id, a.target, slot)
+      if (a.opener) combat.opener = a.opener
       this.event(p.id, a.target, 'engage', 0, p.x, p.z)
     } else if (a.action === 'flee') {
       if (!battle) throw new WorldError(409, 'No active battle.')

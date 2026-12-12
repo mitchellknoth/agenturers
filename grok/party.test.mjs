@@ -100,3 +100,15 @@ test('launch and resume ask for current seat ownership even when a copied lineup
     }
   }
 })
+
+test('solo, fully linked and mixed resumes leave the optional opener to the live party', () => {
+  const [leader, first, second] = pilots
+  const captain = { ...leader, id: 'p-52a05e65-fadd-4cb1-9632-ce35f033b378' }
+  const linked = { ...first, controlled: true }
+  for (const party of [[leader], [leader, linked], [leader, linked, second]]) {
+    const prompt = continueQuest(captain, party)
+    assert.match(prompt, /Omit opener unless L4\+ and choosing a live unlinked companion on engage/)
+    assert.match(prompt, /Stop before any controlled seat/)
+    for (const m of party.slice(1)) assert.ok(!prompt.includes(m.name))
+  }
+})

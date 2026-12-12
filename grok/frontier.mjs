@@ -302,6 +302,7 @@ $('company').onclick = () => {
           ? 'Choose companions in turn order. Remove one to free a slot. Party members fight using the captain’s HP and level.'
           : 'Visit a town to change your party. Select a town on the map to travel.',
   )
+  if (pointBasis(snapshot, current())) option('Who opens? · ' + current().name, openTakePoint)
   const hall = snapshot.tactics?.huntHall
   if (!watch && hall && (hall.status === 'won' || town?.name === 'Dawnpost' || snapshot.battle?.target === hall.target))
     option(town?.name === 'Dawnpost' ? 'Hunt Hall' : 'Under the Bell', openHuntHall)
@@ -592,6 +593,7 @@ $('sigils').onclick = () => {
   controls()
 }
 $('panel').addEventListener('close', () => {
+  pointDraft = null
   refreshTraining = null
   refreshDrill = null
   refreshExpedition = null
@@ -611,7 +613,53 @@ function current() {
 function range() {
   return snapshot.tactics?.reach ?? { warden: 10, seer: 14, ranger: 18 }[snapshot.self.role]
 }
+// Bind an opening decision to the observed party, its grants and this foe.
+let pointDraft
+function pointBasis(s, foe) {
+  if (watch || expedition || !s?.self.hp || s.self.level < 4 || !(s.party?.length > 1) ||
+      s.battle || !foe?.hp || !foe.inRange || !s.actions.includes('engage')) return null
+  return JSON.stringify([s.self.id, s.self.rev, s.self.hp, s.self.xp, foe.id, foe.hp, foe.markedMs > 0, foe.forecast?.charged, s.party])
+}
+function openTakePoint() {
+  cancelTravel()
+  const foe = current()
+  const basis = pointBasis(snapshot, foe)
+  if (!basis) return
+  const draft = { basis }
+  pointDraft = draft
+  const { id, rev } = snapshot.self
+  const party = snapshot.party
+  dialog('Who opens against ' + foe.name + '?',
+    'Pick the opener → next pilot. The party shares HP. Linked Bots decide their own turns and earn personal XP through effective contributions.')
+  $('copy').firstElementChild.className = 'point-guide'
+  const label = m => m.name + (m.controlled ? ' · linked Bot' : ' · captain plays')
+  party.forEach((m, slot) => option(label(m) + ' → ' + party[(slot + 1) % party.length].name, async () => {
+    if (draft.checking || pointDraft !== draft) return
+    draft.checking = true
+    try {
+      const fresh = await request('look', {}, id)
+      if (pointDraft !== draft || !$('panel').open) return
+      if (pointBasis(fresh, fresh.enemies.find(e => e.id === foe.id)) !== basis ||
+          pointBasis(snapshot, current()) !== basis || locked || performance.now() < ready || fresh.tactics.cooldownMs) {
+        $('panel').close()
+        notice('Opening changed or recovering. Review the target again.')
+        return
+      }
+      $('panel').close()
+      await act('engage', { rev, target: foe.id, ...(slot && { opener: m.name }) }, id)
+    } catch (err) {
+      if (pointDraft === draft) notice(err.message)
+    } finally {
+      draft.checking = false
+    }
+  }))
+}
 function setTarget(d, aim, rendered = false) {
+  if (pointDraft && pointBasis(snapshot, d) !== pointDraft.basis) {
+    pointDraft = null
+    if ($('panel').open) $('panel').close()
+    notice('Opening changed. Review the target again.')
+  }
   focus = d?.id || ''
   $('focus').hidden = !d
   $('engage').hidden = !d || !snapshot.self.hp

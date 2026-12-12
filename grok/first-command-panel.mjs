@@ -42,7 +42,7 @@ export function commandPanel(root, opened, { drill: preview, copy, train, close 
       strip.append(tile)
     }
     $('.charge small').textContent = (charges.length ? 'Marshal faces charges on ' + charges.join(', ') + '.' :
-      'No charge reaches Marshal in these 12 turns.') + ' Assumes a fresh, surviving foe and no outside hits.'
+      'No charge reaches Marshal in these 12 turns.') + ' Marshal opens this rehearsal. Assumes a fresh, surviving foe and no outside hits.'
     $('.learned').textContent = learned ? 'Current lesson · ' + skillName(learned) : 'No lesson learned yet.'
     $('.replace').hidden = !learned
     for (const button of root.querySelectorAll('[data-scene]')) button.onclick = () => {

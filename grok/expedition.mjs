@@ -44,7 +44,7 @@ const lastEvent = (events) => events.reduce((n, e) => Math.max(n, Number(e.id)),
 
 function instructions({ captain, startRev, startKills }, pilot, leader) {
   const task = leader
-    ? 'Use act_in_world. Choose move, engage, rest, flee or attune if empty. Play unlinked seats. Use hunts and forecasts.'
+    ? 'Use act_in_world. Choose move, engage, rest, flee or attune if empty. Play unlinked seats. L4+ engage may use opener=active companion alias. Weigh a safe win against giving a guest a turn. Use hunts and forecasts.'
     : 'Use companion_turn only for your linked party[battle.slot], with captain.'
   const identity = leader
     ? 'Verify self.id equals captain.'

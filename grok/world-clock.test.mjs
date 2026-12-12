@@ -2093,13 +2093,67 @@ test('a displaced Bell hit cannot return with delegated credit and a new persona
   assert.equal(finish.self.xp-normal.self.xp,125)
 })
 
-test('rollback accepts a pinned opener receipt but refuses new opening choices', async t => {
+test('Take Point checks the owner, unlock and active seat without changing formation or road contact', async t => {
+  const { db, invoke } = clockWorld(t)
+  const captain = await (await invoke('join', { name: 'Marshal', role: 'warden', party: ['Glasswing'] })).json()
+  const { token, self } = captain
+  const target = 'e-0'
+  const choose = { action: 'engage', target, opener: 'Glasswing', rev: 0 }
+  const attempt = (params, id = self.id) => invoke('act', params, token, id)
+  db.prepare('UPDATE players SET xp=149,level=3 WHERE id=?').run(self.id)
+  assert.equal((await attempt(choose)).status, 409)
+  db.prepare('UPDATE players SET xp=150,level=4 WHERE id=?').run(self.id)
+  assert.equal((await invoke('act', choose, token)).status, 400)
+  assert.equal((await attempt(choose, 'p-wrong')).status, 409)
+  for (const opener of ['Marshal', 'Pathfinder'])
+    assert.equal((await attempt({ ...choose, opener })).status, 409)
+  assert.equal((await attempt({ ...choose, target: 'e-40' })).status, 409)
+  const chosen = await (await attempt(choose)).json()
+  assert.deepEqual(chosen.battle, { target, turn: 1, slot: 1 })
+  assert.deepEqual(chosen.party.map(m => m.name), ['Marshal','Glasswing'])
+  assert.equal(chosen.self.xp, 150)
+  t.mock.timers.tick(301)
+  await attempt({ action: 'flee', rev: 1 })
+  t.mock.timers.tick(301)
+  const road = await (await attempt({ action: 'move', x: 10, z: -8, rev: 2 })).json()
+  assert.deepEqual(road.battle, { target, turn: 1, slot: 0 })
+})
+
+test('Take Point can put Regroup on all three Mire charges without changing XP', async t => {
+  const { db, invoke } = clockWorld(t)
+  const target = 'e-40'
+  const hunt = hunts.find(h => h.id === target)
+  for (const opener of [undefined, 'Runekeeper']) {
+    const { token, self } = await (await invoke('join', {
+      name: 'Marshal', role: 'warden', party: ['Runekeeper', 'Watchtower']
+    })).json()
+    db.prepare("UPDATE players SET xp=150,level=4,sigil='stone',x=?,z=? WHERE id=?").run(hunt.x, hunt.z, self.id)
+    db.prepare("UPDATE parties SET marshal='regroup' WHERE player=?").run(self.id)
+    let rev = 0
+    async function act(action, params) {
+      t.mock.timers.tick(301)
+      const result = await invoke('act', { action, rev: rev++, ...params }, token, self.id)
+      assert.equal(result.status, 200, await result.clone().text())
+      return result.json()
+    }
+    let s = await act('engage', { target, opener })
+    while (s.battle) {
+      assert.ok(rev <= 12)
+      const foe = s.enemies.find(e => e.id === target)
+      const defend = foe.hp > foe.forecast.strikeDamage && foe.forecast.charged
+      s = defend ? await act(s.party[s.battle.slot].name === 'Marshal' ? 'rest' : 'guard') : await act('strike', { target })
+    }
+    assert.deepEqual([s.self.hp, s.self.xp, rev], [opener ? 27 : 9, 290, 13])
+    t.mock.timers.tick(120001)
+  }
+})
+
+test('a pinned opener receipt from a previous deployment retains its seat', async t => {
   const { db, invoke } = clockWorld(t)
   const hero = await (await invoke('join', { name: 'Marshal', role: 'warden', party: ['Pathfinder'] })).json()
   const engage = { action: 'engage', target: 'e-0', rev: 0, opener: 'Pathfinder' }
   const act = (cmd, id = hero.self.id) => invoke('act', cmd, hero.token, id)
   db.exec('UPDATE players SET xp=150,level=4')
-  assert.equal((await act(engage)).status, 409)
   db.exec("UPDATE parties SET target='e-0',life=0,turn=1,openingSlot=1; UPDATE players SET rev=1")
   db.prepare('INSERT INTO receipts(player,rev,body) VALUES(?,0,?)').run(hero.self.id, JSON.stringify(['engage','e-0','Pathfinder']))
   const retried = await (await act(engage)).json()
