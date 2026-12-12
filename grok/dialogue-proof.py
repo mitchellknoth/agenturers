@@ -1,0 +1,117 @@
+"""Exercise the shipped scene on a local Worker. Opening Talk never enters the world."""
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+url = os.getenv("WORLD_URL", "http://127.0.0.1:4173")
+if urlsplit(url).hostname not in ("127.0.0.1", "localhost"):
+    raise ValueError("Use a loopback world")
+out = Path(os.environ["DIALOGUE_PROOF"]) if os.getenv("DIALOGUE_PROOF") else None
+if out:
+    out.mkdir(exist_ok=True, parents=True)
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"),
+                                 args=["--enable-unsafe-swiftshader"])
+    page = browser.new_page(viewport={"width": 550, "height": 320}, has_touch=True)
+    page.set_default_timeout(9000)
+    errors, requests, violations = [], [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda c: errors.append(c.text[:400]) if c.type == "error" else None)
+    page.on("request", lambda r: requests.append(r.method) if r.method != "GET" else None)
+    find = page.locator
+    keys = page.keyboard
+
+    def capture(name):
+        page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+        if out:
+            page.screenshot(path=out / (name + ".jpg"), quality=94)
+        assert not errors, errors
+
+    def check_controls(parent):
+        # Sampling the middle alone misses the edges covered by another button.
+        broken = find(parent).evaluate("""section => [...section.querySelectorAll('button')]
+          .filter(el => el.offsetWidth && !el.disabled).filter(el => {
+            const r = el.getBoundingClientRect()
+            return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight ||
+              ![r.left+4,r.right-4].every(x =>
+                 document.elementFromPoint(x,r.top+r.height/2)?.closest('button') === el)
+          }).map(el => el.id || el.textContent)""")
+        if broken:
+            violations.append((page.viewport_size, parent, broken))
+
+    page.goto(url)
+    page.evaluate("document.fonts.ready")
+    find("#inspect").tap()
+    find("#closeParty").tap()
+    find("#turnRight").tap()
+    for width, height in [(550, 320), (320, 568), (390, 844), (560, 320),
+                          (640, 320), (730, 390), (1280, 720)]:
+        page.set_viewport_size({"width": width, "height": height})
+        capture(f"inspect-{width}")
+        check_controls("#studio")
+        find("#talk").tap()
+        expect(find("#speaker")).to_have_text("Marshal")
+        expect(find("#nextLine")).to_be_focused()
+        capture(f"talk-{width}")
+        check_controls("#story")
+        keys.press("Escape")
+        expect(find("#talk")).to_be_focused()
+        expect(find("#closeParty")).to_have_attribute("aria-pressed", "true")
+
+    # On short landscape screens Talk and Next can share a touch target.
+    for width, height in [(568, 320), (667, 375)]:
+        page.set_viewport_size({"width": width, "height": height})
+        rect = find("#talk").bounding_box()
+        x, y = rect["x"] + rect["width"]/2, rect["y"] + rect["height"]/2
+        page.touchscreen.tap(x, y)
+        page.touchscreen.tap(x, y)
+        if find("#lineNumber").text_content() != "1 / 5":
+            violations.append(("Double tap skipped the speaker", width))
+        keys.down("Escape")
+        try:
+            expect(find("#talk")).to_be_focused()
+            keys.down("Escape")
+            if not find("#studio").is_visible():
+                violations.append(("Held Escape left Inspect", width))
+                find("#inspect").tap()
+                find("#talk").focus()
+        finally:
+            keys.up("Escape")
+    page.set_viewport_size({"width": 1280, "height": 720})
+    keys.press("Enter")
+    find("#nextLine").tap()
+    expect(find("#speaker")).to_have_text("Ironwright")
+    find("#repeatLine").focus()
+    keys.press("Space")
+    expect(find("#lineNumber")).to_have_text("2 / 5")
+    page.emulate_media(reduced_motion="reduce")
+    expect(find("#repeatLine")).to_be_hidden()
+    if page.evaluate("document.activeElement.id") != "nextLine":
+        violations.append("Replay lost focus on motion change")
+        find("#nextLine").focus()
+    for speaker in ["Pathfinder", "Runekeeper", "Marshal"]:
+        keys.press("Enter")
+        expect(find("#speaker")).to_have_text(speaker)
+    expect(find("#nextLine")).to_have_text("Finish")
+    keys.down("Enter")
+    try:
+        expect(find("#talk")).to_be_focused()
+        keys.down("Enter")
+        if find("#story").is_visible():
+            violations.append("Held Enter reopened Talk")
+            keys.press("Escape")
+    finally:
+        keys.up("Enter")
+    keys.press("Enter")
+    expect(find("#lineNumber")).to_have_text("1 / 5")
+    find("#endScene").tap()
+    expect(find("#talk")).to_be_focused()
+    find("#leaveStudio").click()
+    expect(find("#inspect")).to_be_focused()
+    assert not errors and not requests, (errors, requests)
+    print("Layout, focus and interruption findings", violations)
+    assert not violations, violations
+    browser.close()

@@ -22,6 +22,7 @@ import {
   travelPitch,
 } from './framing.mjs'
 import { turnTrack } from './turn-track.mjs'
+import { dialogueShot } from './dialogue-stage.mjs'
 import { inspectionTurn } from './inspection-turn.mjs'
 import { companyStride, exchangeReady } from './travel.mjs'
 import {
@@ -104,7 +105,10 @@ export function stage(canvas, labels, onPoint, onBeat) {
   }
   loadFacePaint(faces, painted)
   loadVestments([coats, mantles, sleeves, hems], painted)
+  let dialogue
+  document.addEventListener('visibilitychange', () => dialogue?.pause())
   motion.addEventListener('change', () => {
+    dialogue?.pause()
     if (motion.matches) for (const actor of actors.values()) sampleActor(actor, 3)
     invalidate()
   })
@@ -305,6 +309,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
     acting = null
   }
   function resetScene(history) {
+    dialogue = undefined
     resetShot()
     cancelPhoto()
     turntable.reset()
@@ -647,6 +652,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
       light.intensity = 0
     }
     replayEvents(dt, reduced)
+    const shot = preview && dialogue?.frame(now, reduced, canvas.clientWidth, canvas.clientHeight)
     const start = player.root.position
     const end = player.destination
     let stride
@@ -709,8 +715,9 @@ export function stage(canvas, labels, onPoint, onBeat) {
         a.dying = false
         a.shade.visible = false
       }
-      const onField =
-        detail && detail !== 'party' && detail !== 'party-close'
+      const onField = shot
+        ? !!shot.mark(d.name)
+        : detail && detail !== 'party' && detail !== 'party-close'
           ? a === player
           : !battle || a === player || d.partySlot != null || d.id === target
       a.shade.visible = onField && !a.dead
@@ -725,7 +732,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
     }
     let terraceRise = 0
     if (preview) {
-      const turn = turntable.sample(now, reduced || pendingPhoto?.after.length)
+      const turn = shot ? 0 : turntable.sample(now, reduced || pendingPhoto?.after.length)
       const width = canvas.clientWidth,
         height = canvas.clientHeight
       // A portrait can be requested after rotation but before ResizeObserver
@@ -734,13 +741,15 @@ export function stage(canvas, labels, onPoint, onBeat) {
         const size = renderer.getSize(new T.Vector2())
         if (size.x !== width || size.y !== height) resize()
       }
-      const lens = !detail
-        ? openingPortrait(actors.size, width, height)
-        : detail === 'party'
-          ? partyPortrait(actors.size, width, height, turn)
-          : detail === 'party-close'
-            ? closePartyPortrait(actors.size, width, height, turn)
-            : portraitLens(detail, width, height)
+      const lens =
+        shot ||
+        (!detail
+          ? openingPortrait(actors.size, width, height)
+          : detail === 'party'
+            ? partyPortrait(actors.size, width, height, turn)
+            : detail === 'party-close'
+              ? closePartyPortrait(actors.size, width, height, turn)
+              : portraitLens(detail, width, height))
       terraceRise = lens.rise ?? 0
       if (camera.zoom !== lens.zoom) {
         camera.zoom = lens.zoom
@@ -751,13 +760,14 @@ export function stage(canvas, labels, onPoint, onBeat) {
       let seat = 0
       for (const a of actors.values()) {
         if (!a.root.visible) continue
-        const { x, z, yaw, lift = 0 } = lens.offsets?.[seat] ?? { x: 0, z: 0, yaw: 0 }
+        const mark = shot?.mark(a.data.name)
+        const { x, z, yaw, lift = 0 } = mark ?? lens.offsets?.[seat] ?? { x: 0, z: 0, yaw: 0 }
         a.root.position.set(x, 0.1 + lift, z)
         a.shade.position.set(x, 0.11 + lift, z)
-        a.root.rotation.y = detail ? turn + yaw : a === player ? turn : yaw
+        a.root.rotation.y = detail || shot ? turn + yaw : a === player ? turn : yaw
         // The drape springs should see this frame's change of heading.
         sampleActor(a, reduced ? 0 : dt)
-        a.poseForRoster(lens.offsets ? seat : undefined, actors.size)
+        a.poseForRoster(lens.offsets ? seat : undefined, actors.size, mark?.acting)
         seat++
       }
     } else if (battle) {
@@ -952,7 +962,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
       }
     }
     signals.update(reduced ? 0 : dt, player.root.position)
-    land.update(camera, reduced ? 0 : dt, preview, player.root.position, battle, detail, terraceRise)
+    land.update(camera, reduced ? 0 : dt, preview, player.root.position, battle, shot ? 'face' : detail, terraceRise)
     renderer.render(scene, camera)
     if (pendingPhoto && !turntable.moving) {
       const { ready, after } = pendingPhoto
@@ -1022,6 +1032,13 @@ export function stage(canvas, labels, onPoint, onBeat) {
     setWorld,
     roster,
     resetScene,
+    dialogue(line, other, side) {
+      if (!preview) return
+      cancelPhoto()
+      drag = null
+      dialogue = line ? dialogueShot(line, other, side) : undefined
+      invalidate()
+    },
     inspect(mode) {
       if (!preview) return
       cancelPhoto()
@@ -1034,7 +1051,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
       invalidate()
     },
     capturePortrait() {
-      if (!preview || !detail || pendingPhoto) return null
+      if (!preview || !detail || dialogue || pendingPhoto) return null
       return new Promise((resolve) => {
         pendingPhoto = { ready: resolve, after: [] }
         invalidate()

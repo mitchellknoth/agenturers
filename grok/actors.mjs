@@ -11,7 +11,8 @@ import { bindCostume, waistTurn } from './actors/waist-rig.mjs'
 import { bindHair } from './actors/hair-fall.mjs'
 import { secondaryMotion } from './actors/drape.mjs'
 import { moveGolemHeart } from './actors/golems.mjs'
-import { express, portraitExpression } from './actors/expressions.mjs'
+import { express, perform, portraitExpression } from './actors/expressions.mjs'
+import { gesture } from './actors/gestures.mjs'
 import { buildEffects } from './actors/effects.mjs'
 
 const library = new Map()
@@ -52,10 +53,20 @@ export function createActor(kind, alias, id) {
     if (part.name) bone[part.name] = part
   })
   const { body, chest, head, mantle, slash, ward, seal, ascent, sparks } = bone
+  let acting
   if (bone.facePaint) {
     // Copies share a material, while each rig has its own blink phase.
     bone.facePaint.onBeforeRender = function () {
-      this.material.uniforms.openLid.value = bone.lashes.scale.y
+      const { openLid, vowel, feeling, lowerGaze } = this.material.uniforms
+      openLid.value = bone.lashes.scale.y
+      lowerGaze.value = acting?.lower ?? 0
+      if (acting) {
+        vowel.value.set(acting.open, acting.round, acting.teeth, acting.tongue)
+        feeling.value.set(acting.smile, acting.brow, acting.wide, acting.gaze)
+      } else {
+        vowel.value.set(0, 0, 0, -1)
+        feeling.value.set(0, 0, 0, 0)
+      }
       this.material.uniformsNeedUpdate = true
     }
   }
@@ -140,6 +151,7 @@ export function createActor(kind, alias, id) {
   let posedForRoster = false
   function update(dt, moving = false, distance, inBattle = false, span = 0) {
     if (disposed || death >= 0.82 || !Number.isFinite(dt) || dt < 0) return
+    acting = undefined
     if (posedForRoster) {
       root.scale.setScalar(1)
       for (let i = 0; i < 2; i++) {
@@ -538,7 +550,7 @@ export function createActor(kind, alias, id) {
   // Apply the selection pose after the animation sample. Preview instances
   // are discarded when entering the world, so field grips remain equipped.
   const pilot = design && canEquip ? alias.trim().toLowerCase() : 'marshal'
-  function poseForRoster(seat, count) {
+  function poseForRoster(seat, count, performance) {
     relaxHands()
     if (sweep !== undefined) bone.looseHair.morphTargetInfluences[sweep] = 0
     // In a pair, the companion stands to the captain's right.
@@ -546,6 +558,11 @@ export function createActor(kind, alias, id) {
     costume.reset()
     portraitExpression(bone.facePaint, pilot, age)
     root.scale.setScalar(rosterPose(bone, pilot, root.rotation.y, age, place))
+    acting = performance
+    if (acting) {
+      perform(bone, acting)
+      gesture(bone, pilot, acting)
+    }
     hairRig?.sample()
     posedForRoster = true
   }

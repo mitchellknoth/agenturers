@@ -5,12 +5,12 @@ import { BufferGeometry, MathUtils } from 'three'
 // Only the face moves. The UVs stay registered to the sculpted surface.
 export function sculptExpressions(geometry, alias) {
   const { position, uv } = geometry.attributes
-  const shapes = ['focus', 'flinch', 'relief'].map((name) => {
+  const shapes = ['focus', 'flinch', 'relief', 'speak'].map((name) => {
     const target = position.clone()
     target.name = name
     return target
   })
-  const [focus, flinch, relief] = shapes
+  const [focus, flinch, relief, speak] = shapes
   const open = alias === 'goldveil'
   const smiling = ['pathfinder', 'glasswing', 'thorn', 'augur', 'oathkeeper'].includes(alias)
   const lead = ['pathfinder', 'marshal', 'augur', 'thorn', 'herald'].includes(alias) ? -1 : 1
@@ -19,6 +19,18 @@ export function sculptExpressions(geometry, alias) {
     const x = position.getX(i),
       y = position.getY(i),
       z = position.getZ(i)
+    // Rotate the lower face around the hinge behind the cheek. Include
+    // the underside and the pole so they follow the tip of the chin.
+    const hinge = MathUtils.smoothstep(-y, 0.048, 0.129) * MathUtils.smoothstep(z, -0.048, 0.114)
+    const angle = hinge * 0.146
+    const dy = y + 0.028,
+      dz = z + 0.022
+    speak.setXYZ(
+      i,
+      x,
+      dy * Math.cos(angle) - dz * Math.sin(angle) - 0.028,
+      dy * Math.sin(angle) + dz * Math.cos(angle) - 0.022,
+    )
     if (z <= 0.075) continue
     const u = uv.getX(i) - 0.5,
       a = Math.abs(u),
@@ -68,23 +80,29 @@ export function sculptExpressions(geometry, alias) {
     )
   }
 
-  // Absolute shapes give the culler the union of the posed bounds. Adding
-  // relative brow displacement to the underside of the chin overstates it.
+  // Absolute targets let Three compute a bound for each sculpt. Include
+  // the lower edge of the jaw under a simultaneous flinch below.
   geometry.morphAttributes.position = shapes
   geometry.morphAttributes.normal = shapes.map((target) => {
     const posed = new BufferGeometry().setAttribute('position', target).setIndex(geometry.index)
     posed.computeVertexNormals()
     return posed.attributes.normal
   })
+  // A flinch adds up to .009 of downward travel beneath an open jaw.
+  geometry.computeBoundingBox()
+  geometry.boundingBox.expandByScalar(0.016)
+  geometry.computeBoundingSphere()
+  geometry.boundingSphere.radius += 0.016
 }
 
-// Keep reactions inside the envelope of the three sculpted shapes. A hit
+// Keep reactions inside the envelope of the three emotional shapes. A hit
 // interrupts a cast, while a level-up can outlast the recovery of a strike.
 export function express(face, intent, shock, relief) {
   const weights = face.morphTargetInfluences
   weights[0] = intent * (1 - shock)
   weights[1] = shock
   weights[2] = relief * (1 - shock) * (1 - intent)
+  weights[3] = 0
 }
 
 // A restrained three-quarter smile suits the portraits. Keep the same
@@ -107,4 +125,22 @@ const warmth = {
 
 export function portraitExpression(face, pilot, age) {
   express(face, 0, 0, (warmth[pilot] ?? 0.18) * (0.82 + 0.18 * Math.sin(age * 1.31)))
+}
+
+// Apply the acting pass after the standing pose and before fitting the
+// loose hair. Preserve the head angle and handedness of each pilot.
+export function perform(bone, acting) {
+  const { facePaint, head, lashes } = bone
+  const { smile, brow, wide, turn, nod, tilt, blink, open } = acting
+  express(facePaint, Math.max(0, -brow * 0.73), Math.max(0, wide * 0.41), Math.max(0, smile * 0.79))
+  // The hinge is additive. Speaking an open vowel must leave the
+  // eyebrows and cheek expression intact through the entire word.
+  facePaint.morphTargetInfluences[3] = open
+  head.rotation.x += nod
+  head.rotation.y += turn
+  head.rotation.z += tilt
+  bone.chest.rotation.x += nod * 0.36
+  bone.chest.rotation.y += turn * 0.23
+  bone.chest.rotation.z += tilt * 0.19
+  lashes.scale.y = Math.min(lashes.scale.y, 1 - 0.98 * blink)
 }

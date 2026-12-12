@@ -1,0 +1,186 @@
+// Directed dialogue is sampled by time, independent of the render rate.
+// A score has one group per word. Uppercase vowels take the stress.
+// M/B/P close the lips, F/V tuck them, S shows teeth, L lifts the tongue.
+// The quiet sounds 'd' and 't' lead into the next vowel.
+const shapes = {
+  // aperture, roundness, visible enamel, tongue
+  ' ': [0, 0, 0, 0],
+  m: [0, -0.22, 0, 0],
+  f: [0.13, -0.24, 1, 0],
+  s: [0.18, -0.67, 0.98, 0.03],
+  l: [0.34, -0.24, 0.36, 0.93],
+  n: [0.2, -0.08, 0.43, 0.55],
+  d: [0.17, 0.03, 0.27, 0.12],
+  t: [0.1, -0.09, 0.48, 0.26],
+  a: [1, -0.1, 0.32, 0.78],
+  e: [0.64, -0.68, 0.6, 0.44],
+  i: [0.36, -0.93, 0.82, 0.35],
+  o: [0.79, 0.68, 0.16, 0.35],
+  u: [0.44, 1, 0.08, 0.22],
+}
+
+// Smile, raised brow, eye opening, cant. Keep the expression through
+// a pause. The next thought starts in the eyes, before the chin moves.
+export const moods = {
+  alert: [-0.33, -0.91, -0.36, -0.16],
+  concern: [-0.59, 0.77, 0.17, 0.39],
+  wonder: [0.06, 0.97, 0.95, -0.52],
+  grin: [0.98, 0.33, -0.59, 0.65],
+  wry: [0.69, -0.26, -0.55, -0.75],
+  kind: [0.74, 0.43, -0.16, 0.67],
+}
+const pace = {
+  Marshal: 1.01,
+  Ironwright: 1.09,
+  Pathfinder: 0.92,
+  Runekeeper: 1.06,
+  Glasswing: 1.11,
+  Watchtower: 1.12,
+  Aegis: 1.02,
+  Thorn: 0.88,
+  Astrolabe: 1.05,
+  Oathkeeper: 1.08,
+  Goldveil: 0.93,
+  Augur: 1.04,
+  Herald: 0.91,
+}
+
+export function scoreLine(speaker, mood, text, sounds, direction = {}) {
+  const keys = [],
+    strokes = [],
+    starts = []
+  const words = text.split(/\s+/u)
+  const speed = pace[speaker] ?? 1
+  let t = 0,
+    accent = 0
+  const put = (sound, span, gain = 1) => {
+    const at = t + span * 0.44
+    keys.push({ at, sound, gain })
+    t += span
+    return at
+  }
+  put(' ', 0.22)
+  for (const [i, word] of sounds.split(' ').entries()) {
+    starts.push(t)
+    for (const c of word) {
+      const sound = c.toLowerCase()
+      const stress = sound !== c
+      const vowel = 'aeiou'.includes(sound)
+      const span = stress ? 0.178 : vowel ? 0.117 : sound === 'm' ? 0.103 : 0.078
+      const at = put(sound, span * speed, stress || !vowel ? 1 : 0.74)
+      if (stress && !accent) accent = at
+      if (stress && (!strokes.length || at - strokes.at(-1) > 0.6)) strokes.push(at)
+    }
+    const stop = words[i].slice(-1)
+    const rest = stop === '…' ? 0.48 : /[.?!]/u.test(stop) ? 0.32 : stop === ',' ? 0.19 : 0
+    if (rest) {
+      put(' ', 0.095)
+      put(' ', rest - 0.095)
+    } else t += 0.026
+  }
+  put(' ', 0.18)
+  // Direction uses word indices. Put the eye lead ahead of the nod
+  // even when a faster pilot takes over an existing line.
+  const { down, to, change, jolt, gesture, hold = 0.33 } = direction
+  // One sustained gesture can span several spoken stresses. The actor
+  // reaches the mark on a word, then relaxes through the phrase.
+  const reach = (starts[gesture] ?? accent) + 0.104
+  return {
+    speaker,
+    mood,
+    text,
+    sounds,
+    keys,
+    accent,
+    strokes,
+    duration: t + 0.2,
+    down: down?.map((i) => starts[i] ?? t),
+    to,
+    change: starts[change],
+    jolt: starts[jolt],
+    reach,
+    hold,
+  }
+}
+const ramp = (t, a, b) => {
+  const k = Math.max(0, Math.min(1, (t - a) / (b - a)))
+  return k * k * (3 - 2 * k)
+}
+const pulse = (t, at, width) => Math.exp(-(((t - at) / width) ** 2))
+
+export function performanceAt(line, seconds, still = false) {
+  const { keys, duration, accent, mood, strokes } = line
+  const t = still ? duration : Math.max(0, seconds)
+  let j = 1
+  while (j + 1 < keys.length && t > keys[j].at) j++
+  const left = keys[j - 1],
+    right = keys[j]
+  // Give bilabial closure a short plateau. Cheeks anticipate a rounded
+  // vowel a little sooner than the jaw reaches its widest point.
+  const mix = (n, advance = 0) => {
+    const a = shapes[left.sound][n],
+      b = shapes[right.sound][n]
+    const k = ramp(
+      t + advance,
+      left.at + (left.sound === 'm' ? 0.019 : 0),
+      right.at - (right.sound === 'm' ? 0.018 : 0),
+    )
+    const lo = a * (n === 0 ? left.gain : 1),
+      hi = b * (n === 0 ? right.gain : 1)
+    return lo + (hi - lo) * k
+  }
+  const attack = ramp(t, 0, 0.255)
+  const emphasis = pulse(t, accent + 0.065, 0.135)
+  const reply = strokes.length > 1 ? pulse(t, strokes.at(-1) + 0.067, 0.184) : 0
+  const take = line.to ? ramp(t, line.change - 0.15, line.change + 0.48) : 0
+  const glance = (now) =>
+    line.down
+      ? ramp(now, line.down[0] - 0.16, line.down[0] + 0.04) *
+        (1 - ramp(now, line.down[1] - 0.13, line.down[1] + 0.21))
+      : 0
+  const jolt = line.jolt ? pulse(t, line.jolt + 0.031, 0.153) : 0
+  const second = strokes[1] ?? duration * 0.52
+  const flick = pulse(t, second - 0.18, 0.084)
+  const question = line.text.endsWith('?')
+  const finish = ramp(t, duration - 0.85, duration - 0.38)
+  const beat = 0.52 + 0.48 * attack - 0.23 * finish + 0.1 * emphasis
+  const [smile, brow, wide, tilt] = moods[mood].map(
+    (v, i) => v + ((moods[line.to]?.[i] ?? v) - v) * take,
+  )
+  const eyeLead = 1 - ramp(t, 0.055, 0.265)
+  const aside = pulse(t, second - 0.05, 0.23)
+  const smileEyes =
+    !still && (mood === 'grin' || line.to === 'grin')
+      ? pulse(t, line.jolt ?? second + 0.44, 0.203)
+      : 0
+  const { reach, hold } = line
+  const strength = still
+    ? 0
+    : ramp(t, Math.max(0, reach - 0.48), reach) *
+      (1 - ramp(t, reach + hold * 0.25, Math.min(duration, reach + hold + 0.46)))
+  const bound = (value) => Math.max(-1, Math.min(1, value))
+  return {
+    open: mix(0),
+    round: mix(1, 0.021),
+    teeth: mix(2),
+    tongue: mix(3),
+    smile: bound(smile * beat + 0.115 * reply),
+    brow: bound(brow * beat + (question ? 0.24 : 0) * finish + 0.125 * reply),
+    lower: glance(t),
+    beat: strength,
+    wide: wide * beat - 0.18 * smileEyes,
+    gaze: 0.012 * eyeLead - 0.026 * aside,
+    nod:
+      0.059 * emphasis -
+      0.041 * pulse(t, accent - 0.12, 0.12) +
+      0.066 * reply +
+      finish * (question ? -0.055 : 0.023) +
+      0.139 * glance(t - 0.106) -
+      0.112 * jolt,
+    tilt: tilt * (0.05 + 0.072 * attack - 0.041 * finish) + 0.041 * reply + 0.087 * jolt,
+    turn: -0.105 * eyeLead - 0.089 * pulse(t, second + 0.12, 0.25) - 0.079 * glance(t - 0.127),
+    blink: still
+      ? 0
+      : Math.max(0.91 * flick, Math.min(1, 1.33 * smileEyes), pulse(t, duration - 0.36, 0.072)),
+  }
+}

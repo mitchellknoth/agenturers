@@ -113,6 +113,8 @@ The public watch link can show up to 24 recent actions per hero, beginning with 
 
 ## Play and watch
 
+Open **Inspect → Talk** at the selection screen for *Under the Bridge*. The cast follows the selected leader and up to three companions. Use **Next** at your own pace, replay a line, or press Escape to return to the same camera. The dialogue is silent. Reduced motion holds a still expression on each line. The scene runs locally in WebGL and never contacts a Bot or enters the world.
+
 **Enter world** makes a separate browser adventurer for the selected alias. Its private bearer stays in local storage. Resume with the same profile and origin. Losing the bearer loses access. The world is public. Use fictional names and share only the watch link. Spectators can follow an adventurer by ID, including position, actions and progression.
 
 - Drag to look, scroll to zoom, use WASD or tap ground to travel. Use the map to set a long destination. Escape stops travel.
@@ -167,6 +169,8 @@ When the captain has a sigil, is at full health and is free to switch outside ba
 Run `npm ci` and `npm start` with Node 24. Open http://127.0.0.1:4173. The local Worker serves both cards and uses local Durable Object storage. Run `npm run build:grok` to rebuild. Each [Grok Bot MCP App](https://docs.grok.com/grok-bot/mcp) bundles its own art, fonts, renderer and notices. WebGL 2 is required for the 3D view.
 
 Run `node grok/pilot-link.mjs /path/to/persona-catalog.json http://127.0.0.1:4173/` to preview a fleet preset. The URL fragment carries local display labels for supported active roles. Treat that link as private. Only game aliases, roles and tactics are used in quests. Instructions, memories, credentials and installation settings stay outside this mapping.
+
+Run `python3 grok/dialogue-proof.py` with Playwright and Chromium against a local Worker to check Talk, touch controls, keyboard focus and reduced motion. Set `WORLD_URL` for a different loopback port.
 
 Run `npm test` for the rules and SDK integration. Run `python3 grok/world-proof.py` with Playwright and Chromium against a fresh local server for the two-encounter spectator and touch test. Set WORLD_URL for another localhost port. The separate duel test is `python3 grok/browser-proof.py`.
 
