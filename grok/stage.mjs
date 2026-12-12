@@ -20,6 +20,7 @@ import {
   stageParty,
   travelPitch,
 } from './framing.mjs'
+import { turnTrack } from './turn-track.mjs'
 import { companyStride, exchangeReady } from './travel.mjs'
 import {
   blocksSightline,
@@ -64,6 +65,7 @@ export function stage(canvas, labels, onPoint) {
     ceremony = encounterEffects(scene, canvas),
     actors = new Map(),
     fx = strikeEffects(scene),
+    impacts = new Map(),
     replay = []
   let encounterReady = 0
   let lastFighter = null
@@ -254,7 +256,17 @@ export function stage(canvas, labels, onPoint) {
     pendingPhoto?.(null)
     pendingPhoto = null
   }
+  function resetShot() {
+    if (camera.zoom !== 1) {
+      camera.zoom = 1
+      camera.updateProjectionMatrix()
+    }
+    for (const tag of impacts.keys()) tag.remove()
+    impacts.clear()
+    acting = null
+  }
   function resetScene(history) {
+    resetShot()
     cancelPhoto()
     dirty = true
     drag = start = null
@@ -263,7 +275,7 @@ export function stage(canvas, labels, onPoint) {
     pitch = orbit
     manualOrbit = false
     formation = null
-    battle = finish = finishAfter = acting = previousSelf = null
+    battle = finish = finishAfter = previousSelf = null
     members = []
     town = null
     field = []
@@ -357,9 +369,10 @@ export function stage(canvas, labels, onPoint) {
     previousSelf = s.self
     if (battle) terraceHeight = elevation(s.self.x, s.self.z)
     if (changed) {
+      resetShot()
       encounterReady = 0
       lastFighter = null
-      acting = finishAfter = null
+      finishAfter = null
       if (battle) {
         const enemy = s.enemies.find((e) => e.id === battle.target)
         battleAxis = Math.atan2(s.self.x - enemy.x, s.self.z - enemy.z) + 1.03
@@ -465,15 +478,26 @@ export function stage(canvas, labels, onPoint) {
     }
   }
   const valid = (a) => actors.get(a.data.id) === a
+  function placeDamage(tag, point) {
+    const [x, y, out] = project(point)
+    tag.hidden = out
+    // The independent CSS translate carries the upward drift.
+    tag.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)'
+  }
   function showDamage(pos, amount, reduced) {
-    const [x, y, out] = project(pos)
-    if (out || preview) return
+    if (preview) return
     const tag = document.createElement('b')
     tag.textContent = '−' + amount
-    tag.style.cssText = 'left:' + x + 'px;top:' + y + 'px'
     if (reduced) tag.style.animation = 'none'
+    // The effect keeps tracking the moving chest. Freeze the point at
+    // contact and reproject it each frame while the camera is travelling.
+    if (battle) impacts.set(tag, pos.clone())
+    else placeDamage(tag, pos)
     labels.append(tag)
-    setTimeout(() => tag.remove(), 750)
+    setTimeout(() => {
+      impacts.delete(tag)
+      tag.remove()
+    }, 750)
   }
   function replayEvents(dt, reduced) {
     playbackTime += dt
@@ -514,13 +538,28 @@ export function stage(canvas, labels, onPoint) {
         if (encounterAction) {
           encounterReady = playbackTime + beat
           a.busyUntil = b.busyUntil = encounterReady
+          const next = replay[i]
+          const linked = member
+            ? next?.a.data.id === battle.target && next.b === a && next.e.action === 'strike'
+            : acting?.linked &&
+              !acting.counter &&
+              acting.a === b &&
+              playbackTime - acting.until <= 0.1
+          acting = {
+            a: member ? a : b,
+            style,
+            action: e.action,
+            counter: !member,
+            linked,
+            // The pose and flight already consume dt on this first frame.
+            start: playbackTime - dt,
+            until: encounterReady,
+          }
         } else if (style) {
           // Recorded theater shots and free-roaming fights use their original contact clock.
           const { windup, travel } = timing(style)
           a.busyUntil = b.busyUntil = playbackTime + windup + travel + 0.035
         }
-        if (member) acting = { a, until: playbackTime + beat }
-        else if (encounterAction) acting = { a: b, until: playbackTime + beat }
       }
       if (style) {
         const diff = b.root.position.clone().sub(a.root.position)
@@ -557,6 +596,7 @@ export function stage(canvas, labels, onPoint) {
     if (!player) return
     const reduced = motion.matches
     if (reduced) {
+      acting = null
       fx.finishStatic(valid, (b, amount) =>
         showDamage(b.root.position.clone().add(V(0, 1.2, 0)), amount, true),
       )
@@ -674,6 +714,7 @@ export function stage(canvas, labels, onPoint) {
         canvas.clientHeight,
         bar,
         hud,
+        !reduced && acting && valid(acting.a) ? turnTrack(acting, playbackTime) : undefined,
       )
       land.aimArena(camera, battleAxis, pitch, player.root.position, enemy.root.position)
       ring.position.copy(enemy.root.position).y += 0.09
@@ -812,6 +853,7 @@ export function stage(canvas, labels, onPoint) {
       },
       camera,
     )
+    for (const [tag, point] of impacts) placeDamage(tag, point)
     const placed = []
     land.beginView(player.root.position, actors.get(target)?.root.position)
     for (const a of [...actors.values()].sort(
@@ -833,7 +875,7 @@ export function stage(canvas, labels, onPoint) {
         a === player ||
         (battle && a.data.id === target) ||
         (closeView() && camera.aspect < 0.8 && a.data.kind && a.data.id !== target) ||
-        (a.data.partySlot != null && (!battle || a !== fighter)) ||
+        (a.data.partySlot != null && (!battle || a !== fighter || acting?.until > playbackTime)) ||
         a.dead ||
         out ||
         !a.root.visible ||
