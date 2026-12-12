@@ -45,7 +45,7 @@ export function glovePalm(
   }
   function piece(color, cols, rows, patch) {
     const sample = (fold) => (u, v) => surface(fold, ...patch(u, v))
-    w.shell(hand, color, cols, rows, sample(false), true, closed ? sample(true) : undefined)
+    w.shell(hand, color, cols, rows, sample(false), color === skin ? 'skin' : true, closed ? sample(true) : undefined)
   }
   piece(bare ? skin : leather, 16, 8, (u, v) => [u, v, 0])
   const turn = order === 0 ? 0.055 : order === 2 ? -0.045 : 0.018

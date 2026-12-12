@@ -76,28 +76,61 @@ export function tailor(w, chest, mantle, style) {
     return [x, y, z, u, t, coverage, Math.max(bare, cutaway(tile, x, y, a))]
   }
   const facings = tile === 0 ? [marshalLapel(w, chest, rings, fit, neck)] : []
+  // Carry exposed skin through the same rings all the way under the head.
+  // Two independent radial grids made a sawtooth at the old collar seam.
+  const rise = open ? 2 : 0
   const jacket = surface(
     chest,
     'jacket',
     shirt,
     48,
-    rows,
-    (u, v) => fit(rings[Math.round(v * rows)], tau * (u - 0.5), v),
+    rows + rise,
+    (u, v) => {
+      const j = Math.round(v * (rows + rise)) - rise
+      const a = tau * (u - 0.5)
+      if (j < 0) {
+        const [y, width, depth, center] =
+          j === -2 ? [0.704, 0.055, 0.064, 0.013] : [0.615, 0.044, 0.048, 0.004]
+        return [width * Math.sin(a), y, center + depth * Math.cos(a), 0.5, 0, 0, 1]
+      }
+      return fit(rings[j], a, j / rows)
+    },
     facings,
   )
-  // Finish the collar inwards to meet the neck, including from above.
-  w.shell(
-    chest,
-    open ? skin : 0x282431,
-    32,
-    2,
-    (u, t) => {
-      const [x, y, z] = fit(rings[0], tau * (u - 0.5), 0)
-      return [x * (1 - 0.42 * t), y - 0.004 * t, z * (1 - 0.42 * t)]
-    },
-    true,
-  )
-  if (!open)
+  // Closed collars conceal the base of the neck.
+  if (!open) {
+    const throat = [
+      [0.497, 0.084, 0.063, 0],
+      [0.558, 0.048, 0.048, 0],
+      [0.615, 0.044, 0.048, 0.004],
+      [0.704, 0.055, 0.064, 0.013],
+    ]
+    w.shell(
+      chest,
+      (_u, v) =>
+        new T.Color(skin)
+          .multiply(new T.Color(1, 0.92 - 0.27 * v, 0.9 - 0.18 * v))
+          .multiplyScalar(1.01 - 0.36 * v)
+          .getHex(),
+      16,
+      throat.length - 1,
+      (u, v) => {
+        const [y, x, z, d] = throat[Math.round(v * (throat.length - 1))]
+        return [x * Math.sin(u * tau), y, z * Math.cos(u * tau) + d]
+      },
+      'skin',
+    )
+    w.shell(
+      chest,
+      0x282431,
+      32,
+      2,
+      (u, t) => {
+        const [x, y, z] = fit(rings[0], tau * (u - 0.5), 0)
+        return [x * (1 - 0.42 * t), y - 0.004 * t, z * (1 - 0.42 * t)]
+      },
+      true,
+    )
     w.shell(
       chest,
       tile < 4 ? 0x55474a : gold,
@@ -113,6 +146,7 @@ export function tailor(w, chest, mantle, style) {
       },
       tile < 4,
     )
+  }
   // Raise the back edge of the formal collar. A short neckline sits flush
   // against the clavicle so it cannot project through the face in profile.
   if (high) {

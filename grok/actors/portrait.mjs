@@ -175,14 +175,14 @@ export function portrait(w, head, kind, alias, iris) {
   const metal = ['seer', 'ranger'].includes(kind) ? 0xd6b87c : 0xbac6d2
   for (const side of [-1, 1]) {
     const x = side * 0.177 * breadth
-    w.gem(head, skin, [x, 0.043, -0.002], [0.026, 0.047, 0.022], null, 'textile')
+    w.gem(head, skin, [x, 0.043, -0.002], [0.026, 0.047, 0.022], null, 'skin')
     w.gem(
       head,
       new T.Color(skin).multiplyScalar(0.61).getHex(),
       [x + 0.011 * side, 0.048, 0.012],
       [0.012, 0.027, 0.008],
       null,
-      'textile',
+      'skin',
     )
     w.ring(head, metal, [side * 0.19, 0.004, 0.016], 0.016, 0.0027, [0, side * 0.5, 0])
     if (side === Math.sign(sweep) || length > 0.39) {

@@ -1,3 +1,4 @@
+import { shadeShell, lightResponse, studioKey } from './surface-light.mjs'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { bakeDrape } from './drape.mjs'
@@ -39,9 +40,11 @@ export function loadVestments([coats, mantles, sleeves, hems], ready) {
 export function weave(print, tile, dye, skin = dye) {
   return new T.ShaderMaterial({
     fog: true,
+    lights: true,
     side: T.DoubleSide,
     uniforms: {
       ...T.UniformsUtils.clone(T.UniformsLib.fog),
+      ...T.UniformsUtils.clone(T.UniformsLib.lights),
       ...prints[print],
       cell: { value: new T.Vector2(tile % 4, Math.floor(tile / 4)) },
       bodice: { value: print === 'front' },
@@ -58,9 +61,11 @@ export function weave(print, tile, dye, skin = dye) {
       varying vec3 wn;
       varying vec3 ray;
       #include <common>
+      ${studioKey}
       #include <morphtarget_pars_vertex>
       #include <fog_pars_vertex>
       void main(){
+        portraitLight(actorKey,actorTint);
         #include <begin_vertex>
         #include <morphtarget_vertex>
         vec4 mvPosition=modelViewMatrix*vec4(transformed,1.);
@@ -86,25 +91,18 @@ export function weave(print, tile, dye, skin = dye) {
       varying vec2 cloth;
       varying vec3 wn;
       varying vec3 ray;
+      ${lightResponse}
       #include <fog_pars_fragment>
       void main(){
         vec3 color=texture2D(map,(cell + .025 + .95*cloth)*.25).rgb;
         vec3 base=mix(silk,color,painted ? fill : 0.);
-        vec3 key=normalize(vec3(-.48,.75,.46));
         vec3 n=normalize(wn)*(gl_FrontFacing?1.:-1.);
-        float facing=dot(n,key);
-        float lit=smoothstep(-.24,-.08,facing);
-        vec3 band=mix(vec3(.56,.54,.68),vec3(1.06,1.025,1.015),lit);
-        band*=.9+.14*smoothstep(-.15,.69,facing);
-        // Keep the broad ivory panels matte beside polished fittings.
+        vec3 v=normalize(ray);
+        float direct=dot(n,actorKey);
+        float facing=clamp(dot(n,v),0.,1.);
         float metal=smoothstep(.08,.21,base.r-base.b)*smoothstep(.16,.48,base.g);
-        float glint=dot(n,normalize(key+normalize(ray)));
-        float rim=1.-clamp(dot(n,normalize(ray)),0.,1.);
-        float edge=smoothstep(.54,.98,rim);
-        vec3 coat=base*band*(1.02-.16*cloth.y);
-        coat+=vec3(.13,.11,.08)*metal*smoothstep(.87,.98,glint);
-        coat+=vec3(.072,.067,.078)*edge*(.24+.76*lit);
-        vec3 warmth=skin*mix(vec3(.64,.5,.56),vec3(1.03,.98,.96),lit);
+        vec3 coat=textileResponse(base,n,v,direct,facing,metal*.25)*(1.02-.16*cloth.y);
+        vec3 warmth=skinResponse(skin,direct,facing);
         if(bodice){
           // A soft clavicle highlight and a narrow shadow under the
           // neckline. Work in torso space so the accents turn with it.
@@ -114,11 +112,11 @@ export function weave(print, tile, dye, skin = dye) {
           float edgeLight=exp(-21904.*(ridge+.006)*(ridge+.006));
           float influence=smoothstep(.01,.05,local.z)*smoothstep(.0,.035,x)*(1.-smoothstep(.08,.117,x));
           warmth*=1.+influence*(.12*edgeLight-.16*hollow);
-          float shade=smoothstep(.47,.556,local.y)*(1.-smoothstep(.036,.11,x));
-          warmth*=mix(vec3(1.),vec3(.79,.63,.61),shade);
+          float shade=smoothstep(.49,.634,local.y)*(1.-smoothstep(.036,.11,x));
+          warmth*=mix(vec3(1.),vec3(.74,.552,.546),shade);
         }
         coat=mix(coat,warmth,smoothstep(.27,.69,bare));
-        gl_FragColor=vec4(coat,1.);
+        gl_FragColor=vec4(coat*actorTint,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
@@ -154,7 +152,7 @@ export function patch(columns, rows, point) {
   geo.setAttribute('inset', new T.Float32BufferAttribute(fill, 1))
   geo.setAttribute('opening', new T.Uint8BufferAttribute(openings, 1, true))
   geo.setIndex(triangles)
-  geo.computeVertexNormals()
+  shadeShell(geo, columns, rows)
   return geo
 }
 

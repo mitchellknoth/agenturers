@@ -97,7 +97,7 @@ export function bareSleeve(w, arm, hand, side, tile, skin) {
     18,
     contours.length - 1,
     (u, v) => skinSurface(tau * u - (side * Math.PI) / 2, at(v), side),
-    true,
+    'skin',
   )
   // The proximal forearm turns with the bracer. Its rounded head overlaps
   // the upper-arm return through flexion; the narrow end slips under the lip.
@@ -124,7 +124,7 @@ export function bareSleeve(w, arm, hand, side, tile, skin) {
       const angle = tau * u
       return [radius * Math.sin(angle), y, radius * 0.97 * Math.cos(angle)]
     },
-    true,
+    'skin',
   )
   armwear(w, arm, side, tile)
 }
