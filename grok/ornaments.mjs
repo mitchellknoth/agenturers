@@ -80,7 +80,7 @@ export function sigil() {
 }
 
 // Every repeated detail is baked into a small set of instanced draws by the terrain builder.
-export function furnish(add, rand, ground) {
+export function furnish(add, rand, ground, brazier, column) {
   const black = 0x282637,
     silver = 0x8991a6,
     gilt = 0xba8255
@@ -88,33 +88,35 @@ export function furnish(add, rand, ground) {
     for (let i = 0; i < 5; i++) {
       const x = s * (4.8 + i * 0.31),
         z = -5.5 - i * 4.8,
-        y = ground(x, z)
+        y = ground(x, z),
+        part = brazier(x, y, z, i === 0)
       for (const f of [0, 0.18, 0.3, 1, 1.15, 1.42])
-        add('tower', f === 0.3 || f === 1 ? gilt : black, x, y + f, z, 1.47, 0.09, 1.47)
+        part('tower', f === 0.3 || f === 1 ? gilt : black, x, y + f, z, 1.47, 0.09, 1.47)
       for (let k = 0; k < 8; k++) {
         const a = (k * circle) / 8,
           u = Math.sin(a),
           v = Math.cos(a)
-        add('block', gilt, x + u * 0.65, y + 0.72, z + v * 0.65, 0.09, 0.98, 0.1, a)
-        add('spire', gilt, x + u * 0.61, y + 1.75, z + v * 0.61, 0.14, 0.71, 0.14, a, 0.14)
+        part('block', gilt, x + u * 0.65, y + 0.72, z + v * 0.65, 0.09, 0.98, 0.1, a)
+        part('spire', gilt, x + u * 0.61, y + 1.75, z + v * 0.61, 0.14, 0.71, 0.14, a, 0.14)
       }
       for (let k = 0; k < 10; k++) {
         const a = k * 0.93,
           dx = Math.sin(a) * 0.96,
           dz = Math.cos(a) * 0.96,
           h = rand() * 0.31
-        add('tower', 0xf0bf84, x + dx, y + h * 0.5, z + dz, 0.083, h + 0.13, 0.083)
-        add('flame', 0xffce68, x + dx, y + h + 0.14, z + dz, 0.052, 0.15, 0.052)
+        part('tower', 0xf0bf84, x + dx, y + h * 0.5, z + dz, 0.083, h + 0.13, 0.083)
+        part('flame', 0xffce68, x + dx, y + h + 0.14, z + dz, 0.052, 0.15, 0.052)
       }
     }
     for (let i = 0; i < 8; i++) {
       const x = s * (8.1 + i * 0.12),
         z = -3.6 - i * 4.9,
         y = ground(x, z) - 0.3,
-        h = 6 + rand() * 4
+        h = 6 + rand() * 4,
+        part = column(x, y, z, h)
       for (let k = 0; k < 10; k++) {
         const a = (k * circle) / 10
-        add(
+        part(
           'tower',
           k % 3 ? silver : gilt,
           x + Math.sin(a) * 0.73,
@@ -125,15 +127,15 @@ export function furnish(add, rand, ground) {
           0.21,
         )
       }
-      add('tower', black, x, y + h * 0.5, z, 1.48, h, 1.48)
+      part('tower', black, x, y + h * 0.5, z, 1.48, h, 1.48)
       for (const f of [0, 0.15, 0.21, 0.79, 0.82, 0.87, 1])
-        add('tower', f === 0.82 ? gilt : black, x, y + h * f, z, 2, 0.23, 2)
-      add('spire', black, x, y + h + 2, z, 2.1, 4.6, 2.1)
+        part('tower', f === 0.82 ? gilt : black, x, y + h * f, z, 2, 0.23, 2)
+      part('spire', black, x, y + h + 2, z, 2.1, 4.6, 2.1)
       for (let j = 0; j < 7; j++) {
         const xx = x - s * 0.92,
           zz = z + (j - 3) * 0.17,
           l = 2.3 + 0.22 * Math.abs(j - 3)
-        add(
+        part(
           'block',
           j === 0 || j === 6 ? gilt : 0x831525,
           xx,
@@ -267,10 +269,10 @@ export function hearth(scene, x, y, z) {
   )
   mesh.position.set(x, y + 2.9, z)
   scene.add(mesh)
-  return (camera, dt) => {
+  return (camera, dt, visible) => {
     uniforms.clock.value += dt
     mesh.quaternion.copy(camera.quaternion)
-    mesh.visible = camera.position.distanceToSquared(mesh.position) < 1600
+    mesh.visible = visible && camera.position.distanceToSquared(mesh.position) < 1600
   }
 }
 

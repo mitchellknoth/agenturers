@@ -183,12 +183,13 @@ export function landscape(scene) {
   }
   const batches = {},
     matrix = new T.Object3D()
-  function add(type, c, x, y, z, w, h, d, rot = 0, tilt = 0) {
+  const add = append.bind(null, null)
+  function append(fixture, type, c, x, y, z, w, h, d, rot = 0, tilt = 0) {
     matrix.position.set(x, y, z)
     matrix.rotation.set(0, rot, tilt)
     matrix.scale.set(w, h, d)
     matrix.updateMatrix()
-    ;(batches[type] ??= []).push([matrix.matrix.clone(), new T.Color(c)])
+    ;(batches[type] ??= []).push([matrix.matrix.clone(), new T.Color(c), fixture])
   }
   const stone = 0x414052,
     iron = 0x242733,
@@ -349,19 +350,32 @@ export function landscape(scene) {
       rand() - 0.5,
     )
   }
-  const hearths = []
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < 5; i++) {
-      const x = s * (4.8 + i * 0.31),
-        z = -5.5 - i * 4.8,
-        y = elevation(x, z)
-      add('block', stone, x, y + 0.42, z, 1, 1.5, 1)
-      add('tower', iron, x, y + 1.28, z, 1.43, 0.26, 1.43)
-      add('crystal', rim, x, y + 1.6, z, 1.23, 0.72, 1.23)
-      hearths.push(hearth(scene, x, y, z))
-    }
+  const fixtures = [],
+    gateFires = []
+  function roadFixture(x, y, z, radius, height) {
+    const bounds = new T.Box3(
+      new T.Vector3(x - radius, y - 0.5, z - radius),
+      new T.Vector3(x + radius, y + height, z + radius),
+    )
+    const fixture = { bounds, parts: [], visible: true }
+    fixtures.push(fixture)
+    return fixture
   }
-  furnish(add, rand, elevation)
+  function brazier(x, y, z, gate) {
+    const fixture = roadFixture(x, y, z, gate ? 2 : 1.6, 4.7)
+    const part = append.bind(null, fixture)
+    part('block', stone, x, y + 0.42, z, 1, 1.5, 1)
+    part('tower', iron, x, y + 1.28, z, 1.43, 0.26, 1.43)
+    part('crystal', rim, x, y + 1.6, z, 1.23, 0.72, 1.23)
+    fixture.burn = hearth(scene, x, y, z)
+    if (gate) gateFires.push(fixture)
+    return part
+  }
+  function column(x, y, z, height) {
+    return append.bind(null, roadFixture(x, y, z, 1.2, height + 4.5))
+  }
+  furnish(add, rand, elevation, brazier, column)
+  const hidden = new T.Matrix4().makeScale(0, 0, 0)
   const sight = visibility()
   const terrain = []
   for (const [type, items] of Object.entries(batches)) {
@@ -375,19 +389,29 @@ export function landscape(scene) {
             metalness: 0.24,
           })
         : new T.MeshLambertMaterial({ map: grit, flatShading: true })
+    const fixtureMaterial = items.some((item) => item[2]) ? mat.clone() : null
     mat.onBeforeCompile = sight.compile
     const groups = new Map()
     for (const item of items) {
       const [m] = item
-      const key = Math.floor(m.elements[12] / 32) + ',' + Math.floor(m.elements[14] / 32)
+      const key =
+        Math.floor(m.elements[12] / 32) +
+        ',' +
+        Math.floor(m.elements[14] / 32) +
+        (item[2] ? '/fixture' : '')
       if (!groups.has(key)) groups.set(key, [])
       groups.get(key).push(item)
     }
     for (const group of groups.values()) {
-      const batch = new T.InstancedMesh(shapes[type], mat, group.length)
-      group.forEach(([matrix, color], i) => {
+      const batch = new T.InstancedMesh(
+        shapes[type],
+        group[0][2] ? fixtureMaterial : mat,
+        group.length,
+      )
+      group.forEach(([matrix, color, fixture], i) => {
         batch.setMatrixAt(i, matrix)
         batch.setColorAt(i, color)
+        if (fixture) fixture.parts.push({ batch, i, matrix })
       })
       batch.computeBoundingSphere()
       terrain.push(batch)
@@ -434,17 +458,18 @@ export function landscape(scene) {
     depthWrite: false,
     blending: T.AdditiveBlending,
   })
-  const halos = []
-  const flames = [-1, 1].map((s) => {
+  gateFires.forEach((fixture) => {
+    const x = fixture.bounds.getCenter(new T.Vector3()).x
     const fire = new T.Sprite(glow)
     fire.scale.set(4.4, 4.4, 1)
-    fire.position.set(4.8 * s, elevation(4.8 * s, -5.5) + 2, -5.25)
-    halos.push(fire)
+    fire.position.set(x, elevation(x, -5.5) + 2, -5.25)
+    fixture.halo = fire
     scene.add(fire)
     const l = new T.PointLight(0xff7428, 18, 9)
-    l.position.set(4.8 * s, 2.2, -5.5)
+    l.position.set(x, 2.2, -5.5)
     scene.add(l)
-    return l
+    fixture.light = l
+    fixture.intensity = l.intensity
   })
   const points = new T.BufferGeometry()
   const fire = Float32Array.from({ length: 3300 }, () => rand() * 34 - 17)
@@ -483,18 +508,29 @@ export function landscape(scene) {
         const sphere = batch.boundingSphere
         batch.visible = sphere.center.distanceToSquared(camera.position) < (sphere.radius + 69) ** 2
       }
-      for (const burn of hearths) burn(camera, dt)
-      for (const halo of halos) {
-        halo.visible = true
-        halo.scale.setScalar(preview ? 4.1 : 3.2)
-        halo.material.opacity = preview ? 0.56 : 0.44
+      for (const fixture of fixtures) {
+        const visible = !sight.obstructs(fixture.bounds)
+        if (visible !== fixture.visible) {
+          fixture.visible = visible
+          for (const { batch, i, matrix } of fixture.parts) {
+            batch.setMatrixAt(i, visible ? matrix : hidden)
+            batch.instanceMatrix.needsUpdate = true
+          }
+        }
+        fixture.burn?.(camera, dt, visible)
+        if (fixture.halo) {
+          fixture.halo.visible = visible
+          fixture.halo.scale.setScalar(preview ? 4.1 : 3.2)
+          fixture.halo.material.opacity = preview ? 0.56 : 0.44
+          if (dt) fixture.intensity = 16 + 5 * rand()
+          fixture.light.intensity = visible ? fixture.intensity : 0
+        }
       }
       court.visible = preview
       dome.position.copy(camera.position)
       embers.position.copy(camera.position)
       for (let i = 1; i < fire.length; i += 3) fire[i] = fire[i] > 16 ? -16 : fire[i] + dt * 0.42
       points.attributes.position.needsUpdate = true
-      if (dt) for (const l of flames) l.intensity = 16 + 5 * rand()
     },
   }
 }

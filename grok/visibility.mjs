@@ -1,9 +1,11 @@
-import { Vector3, Vector4 } from 'three'
+import { Frustum, Matrix4, Vector3, Vector4 } from 'three'
 
 // Each ellipse is in camera-space slopes (xy / depth). This keeps one uniform
 // set for all instanced scenery and needs no additional render passes.
 export function visibility() {
   const actors = { value: Array.from({ length: 14 }, () => new Vector4()) }
+  const volumes = actors.value.map(() => new Frustum())
+  const projection = new Matrix4()
   const count = { value: 0 }
   const far = { value: 0 }
   const center = new Vector3()
@@ -30,7 +32,25 @@ export function visibility() {
       return
     const mask = actors.value[count.value++]
     mask.set(center.x / depth, center.y / depth, depth + 0.35, radius / depth)
+    // A complete fixture clears as one piece inside the actor's depth-limited screen rectangle.
+    const near = camera.near
+    const halfWidth = mask.w / 1.36
+    projection
+      .makePerspective(
+        near * (mask.x - halfWidth),
+        near * (mask.x + halfWidth),
+        near * (mask.y + mask.w),
+        near * (mask.y - mask.w),
+        near,
+        mask.z,
+      )
+      .multiply(camera.matrixWorldInverse)
+    volumes[count.value - 1].setFromProjectionMatrix(projection)
     far.value = Math.max(far.value, mask.z)
+  }
+  function obstructs(bounds) {
+    for (let i = 0; i < count.value; i++) if (volumes[i].intersectsBox(bounds)) return true
+    return false
   }
   function compile(shader) {
     shader.uniforms.heroPoint = hero
@@ -90,5 +110,5 @@ export function visibility() {
     `,
       )
   }
-  return { beginView, reveal, compile }
+  return { beginView, reveal, obstructs, compile }
 }
