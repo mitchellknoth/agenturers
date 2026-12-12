@@ -39,6 +39,31 @@ export function turnSlots(events, hero, target, size, reported, previous = 0) {
   return result
 }
 
+// A counter also names the captain in the public stream. Bind it to the
+// preceding action once, never to the last actor remembered from an old poll.
+// A truncated poll can still prove a single step in the same encounter.
+export function encounterSeats(events, hero, size, previous, reported) {
+  const target = (reported ?? previous).target
+  const seats = turnSlots(events, hero, target, size, reported, previous?.slot)
+  const reply = (e) => e.actor === target && e.target === hero && e.action === 'strike'
+  const single =
+    !seats.size &&
+    previous?.target === target &&
+    reported?.turn === previous.turn + 1 &&
+    reported.slot === (previous.slot + 1) % size &&
+    events.filter(reply).length === 1 &&
+    !events.some((e) => e.actor === hero && ['move', 'engage', 'flee', 'party'].includes(e.action))
+  let recipient = single ? previous.slot : null
+  for (const e of events) {
+    if (seats.has(e)) recipient = seats.get(e)
+    else if (reply(e)) {
+      seats.set(e, recipient)
+      recipient = null
+    }
+  }
+  return seats
+}
+
 export function offset(center, axis, right, forward) {
   return {
     x: center.x + right * Math.cos(axis) - forward * Math.sin(axis),

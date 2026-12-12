@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Matrix3, Matrix4, Object3D, PerspectiveCamera, Vector3 } from 'three'
 import { createActor } from './actors.mjs'
 import { beatLength, timing } from './actors/combat.mjs'
-import { encounterCamera, stagePosition } from './encounter.mjs'
+import { encounterCamera, encounterSeats, stagePosition } from './encounter.mjs'
 import { vistaProjection } from './sky-projection.mjs'
 import { turnTrack } from './turn-track.mjs'
 
@@ -59,6 +59,51 @@ test('each action can recover on its own or pass focus to the answering hit with
     assert.ok(after.amount > 0.5 && Math.abs(before.amount - after.amount) < 0.001)
     assert.equal(before.gaze, after.gaze)
   }
+})
+
+test('a single advancing counter follows the previously active seat and never a stale seat', () => {
+  const hero = 'p-1'
+  const target = 'e-45'
+  const previous = { target, turn: 3, slot: 2 }
+  const reported = { target, turn: 4, slot: 3 }
+  const strike = { actor: hero, target, action: 'strike' }
+  const counter = { actor: target, target: hero, action: 'strike' }
+  const guard = { actor: hero, target: hero, action: 'guard' }
+  const field = [{ name: 'Marshal' }, {}, { name: 'Pathfinder' }, {}]
+  const unrelated = { ...counter, target: 'p-2' }
+  for (const events of [[counter], [strike, unrelated, counter], [guard, counter]]) {
+    const seats = encounterSeats(events, hero, 4, previous, reported)
+    const recipient = field[seats.get(counter)]
+    assert.equal(recipient.name, 'Pathfinder')
+    assert.equal(
+      turnTrack(beat(recipient, 'rend', 'strike', events.length > 1), 0.22).actor,
+      field[2],
+    )
+    assert.equal(seats.has(unrelated), false)
+  }
+  for (const [events, prior, after] of [
+    [[counter], null, reported],
+    [[counter], previous, previous],
+    [[counter], previous, null],
+    [[counter], previous, { ...reported, slot: 0 }],
+    [[counter], previous, { ...reported, turn: 8 }],
+    [[counter], { ...previous, target: 'e-39' }, reported],
+    [[{ actor: hero, action: 'engage' }, counter], previous, reported],
+    [[{ ...counter }, counter], previous, reported],
+  ])
+    assert.equal(encounterSeats(events, hero, 4, prior, after).get(counter), null)
+  const paired = encounterSeats([strike, { ...counter }, counter], hero, 4, previous, reported)
+  assert.equal(paired.get(counter), null)
+  assert.equal(
+    encounterSeats(
+      [counter],
+      hero,
+      4,
+      { target, turn: 4, slot: 3 },
+      { target, turn: 5, slot: 0 },
+    ).get(counter),
+    3,
+  )
 })
 
 const sizes = [
