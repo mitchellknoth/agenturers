@@ -45,12 +45,12 @@
   --ink: #9aeaff;
   margin: 0;
   gap: 6px;
-  grid-template-rows: auto auto auto 1fr;
+  grid-template-rows: auto auto 1fr;
   padding: 16px;
   color: white;
   background: radial-gradient(ellipse at 50% 0%, #215576, transparent 76%), #101e32;
 }
-#panel .paths button[data-skill='wellspring'] {
+#panel .paths button:nth-child(2) {
   --ink: #9ff9d2;
   background: radial-gradient(ellipse at 50% 0%, #215a56, transparent 76%), #102333;
 }
@@ -64,18 +64,8 @@
 #panel .paths button.learned strong::before {
   content: '◆ ';
 }
-.paths strong,
-.paths svg {
-  color: var(--ink);
-}
-.paths svg {
-  width: 64px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  filter: drop-shadow(0 0 6px #6de2ff70);
-}
 .paths strong {
+  color: var(--ink);
   font: 22px Cinzel;
 }
 .paths em {
@@ -121,17 +111,13 @@
     gap: 6px;
   }
   #panel .paths button {
-    grid-template-columns: 18% 1fr;
+    grid-template-columns: 1fr;
     grid-template-rows: auto auto auto;
     gap: 2px 9px;
     text-align: left;
     justify-items: start;
     font-size: 16px;
     padding: 10px 9px;
-  }
-  .paths svg {
-    width: 100%;
-    grid-row: span 3;
   }
   .paths strong {
     font-size: 18px;
@@ -148,4 +134,34 @@
   display: block;
   font: 17px Garamond;
   letter-spacing: normal;
+}
+
+.students {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin-top: 12px;
+}
+#panel .students button {
+  margin: 0;
+  padding: 6px 2px;
+  min-height: 44px;
+  font: clamp(11px, 3.25vw, 14px) Cinzel;
+}
+#panel .students button[aria-pressed='true'] {
+  color: var(--gold);
+  border-color: currentColor;
+}
+
+.paths svg {
+  width: 64px;
+  color: var(--ink);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+@media (max-width: 600px) {
+  #panel .paths button:has(svg) { grid-template-columns: 18% 1fr; }
+  .paths svg { width: 100%; grid-row: span 3; }
 }

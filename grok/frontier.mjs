@@ -237,11 +237,11 @@ $('company').onclick = () => {
     if (draft) option('Copy next quest for the original Bot chat', () => copyQuest(draft))
   }
   if (!watch && snapshot.party && snapshot.tactics?.training) {
-    refreshTraining = trainingPanel($('copy'), (skill) => {
+    refreshTraining = trainingPanel($('copy'), (member, skill) => {
       if (!canEdit() || locked || performance.now() < ready || !snapshot.actions.includes('train'))
         return
       $('panel').close()
-      act('train', { member: 'Glasswing', skill })
+      act('train', { member, skill })
     })
   }
   controls()
@@ -401,15 +401,19 @@ function showForecast(enemy) {
     clearApproachHint()
     const { text, tone } = counterWarning(enemy, snapshot.self.hp, snapshot.tactics?.guarding)
     warning.className = tone
-    warning.textContent = text
+    const prepares = Object.entries(f.prepares ?? {}).map(([move, skill]) =>
+      skillName(move) + ' prepares ' + skillName(skill))
+    warning.textContent = [text, ...prepares].join(' · ')
   }
   const amounts = {
     strike: f?.strikeDamage,
     mark: f?.markDamage,
     guard: f
-      ? snapshot.tactics?.guarding
-        ? 'Raised'
-        : 'Block ' + (f.incomingDamage - f.guardedDamage)
+      ? f.attackCounterDamage != null
+        ? 'Take ' + f.guardedDamage
+        : snapshot.tactics?.guarding
+          ? 'Raised'
+          : 'Block ' + (f.incomingDamage - f.guardedDamage)
       : undefined,
     rest:
       snapshot.self.hp && (f || snapshot.tactics?.restHp)
@@ -537,6 +541,7 @@ function update(s) {
     if (remaining > 0) recoveryTimer = setTimeout(controls, remaining + 40)
   }
   const before = snapshot?.self
+  const priorTraining = snapshot?.tactics?.training
   const previousHunts = snapshot?.hunts
   const { self, players, enemies: foes, events } = s
   snapshot = {
@@ -586,12 +591,13 @@ function update(s) {
       display(actor) +
       '  ·  ' +
       (actor.controlled ? 'Bot turn' : actor.role)
-    const setup =
-      s.battle.setup === 'trace'
-        ? 'Trace · Strike stays marked'
-        : s.battle.setup === 'wellspring'
-          ? 'Wellspring · +6 to Strike or Mark'
-          : ''
+    const setup = {
+      trace: 'Trace · Strike stays marked',
+      wellspring: 'Wellspring · +6 to Strike or Mark',
+      cover: 'Cover · next attack takes up to 6 less counter damage',
+      challenge: 'Challenge · +6 to Strike',
+      volley: 'Volley · +8 to Mark',
+    }[s.battle.setup] ?? ''
     if ($('turn').textContent !== text + setup) {
       $('turn').textContent = text
       if (setup) {
@@ -668,10 +674,11 @@ function update(s) {
       .slice(-2)
       .map((e) => {
         if (e.action === 'assign') return 'Bot assignment updated'
-        if (e.action === 'train')
-          return watch
-            ? 'Training completed'
-            : 'Glasswing learned ' + skillName(s.tactics.training.Glasswing)
+        if (e.action === 'train') {
+          const learned = !watch && priorTraining && Object.entries(s.tactics.training ?? {})
+            .find(([name, skill]) => skill && skill !== priorTraining[name])
+          return learned ? learned[0] + ' learned ' + skillName(learned[1]) : 'Training completed'
+        }
         if (e.action === 'party') return 'Party assembled'
         if (e.action === 'flee') return 'Returned to ' + s.town
         if (e.action === 'engage') return 'Encounter'

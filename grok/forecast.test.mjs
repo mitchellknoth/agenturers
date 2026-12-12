@@ -49,3 +49,23 @@ test('a finish that depends on an active mark still shows the risk after expiry'
   enemy.hp = 6
   assert.equal(counterWarning(enemy, 8, false).tone, 'finish')
 })
+
+test('attack warnings use Cover while the normal defensive forecast stays available', () => {
+  const enemy = { hp: 30, forecast: { strikeDamage: 10, markDamage: 5, moveName: 'Crush',
+    incomingDamage: 9, guardedDamage: 3, attackCounterDamage: 3 } }
+  assert.equal(counterWarning(enemy, 9, false).text, 'Crush · −3 HP')
+})
+
+test('Volley can make Mark the only finisher, before or after the public mark expires', () => {
+  const enemy = { hp: 18, forecast: {
+    strikeDamage: 16, unmarkedStrikeDamage: 12, markDamage: 18, unmarkedMarkDamage: 16,
+    incomingDamage: 8, guardedDamage: 2,
+  } }
+  assert.equal(counterWarning(enemy, 40, false).text, 'Only marked Mark finishes · Otherwise −8 HP')
+  enemy.forecast.unmarkedMarkDamage = 18
+  assert.equal(counterWarning(enemy, 40, false).text, 'Mark finishes · Strike risks −8 HP')
+  enemy.forecast.strikeDamage = 18
+  assert.equal(counterWarning(enemy, 40, false).text, 'Mark finishes · Strike may cost −8 HP')
+  enemy.forecast.unmarkedMarkDamage = 16
+  assert.equal(counterWarning(enemy, 40, false).text, 'Both need Mark · If expired −8 HP')
+})

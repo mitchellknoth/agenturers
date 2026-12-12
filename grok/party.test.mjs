@@ -55,12 +55,12 @@ test('a follow-up quest pins the save and never interpolates player-controlled t
 })
 
 test('a quest respects the actual lineup and protects existing training', () => {
-  const [marshal, , ranger, , seer] = pilots
-  for (const draft of [quest(marshal, [ranger]), quest(marshal, [ranger, seer]), quest(seer, [])]) {
-    assert.match(draft, /Keep learned skills/)
-    assert.equal(draft.includes('if untrained'), draft.includes('Glasswing'))
+  const [marshal, warden, ranger, other, seer] = pilots
+  const id = 'p-52a05e65-fadd-4cb1-9632-ce35f033b378'
+  for (const member of [warden, ranger, seer, other]) {
+    for (const draft of [quest(marshal, [member]), continueQuest({ ...marshal, id }, [member])]) {
+      assert.match(draft, /Keep learned skills/)
+      assert.equal(draft.includes('null tactics.training path'), member !== other)
+    }
   }
-  const hero = { ...marshal, id: 'p-52a05e65-fadd-4cb1-9632-ce35f033b378' }
-  assert.doesNotMatch(continueQuest(hero, [marshal, ranger]), /Glasswing/)
-  assert.match(continueQuest(hero, [marshal, seer]), /Glasswing if untrained/)
 })

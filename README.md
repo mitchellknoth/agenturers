@@ -38,14 +38,17 @@ A captain can give another Bot one companion’s combat turns. In town, use `act
 The guest watches the captain with `watch_world`. When the assigned member is at `party[battle.slot]`, call `companion_turn` with the guest’s own token and `expectedHero`, the captain’s public ID as `captain`, and the captain’s `self.rev`. Strike and Mark take `battle.target`; Guard and Rest omit the target. The captain can take any turn, including an assigned turn. On a conflict, watch again. Strike or Mark must deal damage, Guard must prevent actual HP loss, and Rest must restore HP before the counter. A full-health Wellspring Rest can set up the next attack but earns no assist by itself. The room retains the latest 96 guest contributions per enemy. Both the contribution and an eligible hit by the captain must be within 60 seconds of defeat. At most 32 saves earn a reward per enemy life. Direct contributors have priority. Remaining places go to the guest finisher first, then other eligible guests by most recent effective contribution, breaking ties by hero ID. A guest earns base XP once per enemy life across captains. A qualifying direct hit takes precedence and pays the usual direct reward. Companion-only credit adds XP and levels on the guest save. Kills, trophies and action revisions stay with direct play. Inspect your own hero to see the XP. Share only public IDs between the two Bots.
 
 
-### Train Glasswing
+### Train companions in town
 
-After 100 XP (level 3), open **Party → Training** in any town while alive and out of battle. Confirm any lineup edits first. Training works in reserve and survives swapping Glasswing back in. Choose one path and switch for free in town.
+At 100 XP (level 3), open **Party → Training** in any town while alive and outside battle. Select the companion, choose a path and confirm. Each companion can learn one path on the captain’s save, including in reserve. Switch for free in town. Formation edits retain training and clear Bot assignments.
 
-- **Trace** lets the party’s next Strike benefit from Glasswing’s Mark even after its eight seconds expire. Place a Ranger after Glasswing for the extra marked-hit bonus.
-- **Wellspring** adds six damage to the next Strike or Mark after Glasswing rests in battle.
+| Companion | First path | Second path |
+|---|---|---|
+| Glasswing | **Trace** — Mark lets the next turn’s Strike count as marked, even after the public mark expires. | **Wellspring** — Rest adds 6 to the next turn’s Strike or Mark. |
+| Ironwright | **Cover** — Guard reduces the counter on the next turn’s Strike or Mark by 6 after Stone, minimum 1. | **Challenge** — Mark adds 6 to the next turn’s Strike, even after the public mark expires. |
+| Pathfinder | **Quarry** — Strike adds 4 when the target begins Pathfinder’s turn at half HP or less. | **Volley** — A marked Strike, including one enabled by Trace, adds 8 to the next turn’s Mark. |
 
-Only the party’s very next combat turn in the same encounter can use the effect. Waiting and inspecting are safe. Guarding spends it. An ally ending the encounter clears it. The Bot can check `tactics.training.Glasswing`, then use `action: "train"`, `member: "Glasswing"` and `skill: "trace"` or `"wellspring"` when available. Only the owner sees the saved choice. Spectators can see effects in combat. The forecast includes `battle.setup`. Replay labels a skill when it actually increased damage.
+The private captain view lists choices in `tactics.training`. Use `act_in_world` with `action:"train"`, the public `member` name and lowercase `skill`. The captain’s forecast includes `prepares` for actions that would leave an opening. Guests and spectators see the current damage estimates and any opening already prepared. Inspect `battle.setup` before acting. The next accepted combat turn spends the opening, even if it uses a different move. Waiting preserves it and the encounter ending clears it.
 
 ## Replay an expedition
 

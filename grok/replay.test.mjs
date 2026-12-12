@@ -249,3 +249,9 @@ test('assignments replay as town activity without a combat pose', () => {
   assert.equal(shot.summary, 'Bot assignment updated in town')
   assert.deepEqual(shot.events, [])
 })
+
+test('replay labels both effects when Quarry benefits from a prepared attack', () => {
+  const entry = { action: 'strike', foe: { ...foe, hp: 23 }, damage: 23, applied: 'challenge', passive: 'quarry',
+    member: { name: 'Pathfinder', role: 'ranger' }, turn: 2, before, after }
+  assert.match(encounter(self, entry).outgoing, /Challenge · Quarry · 23 damage/)
+})
