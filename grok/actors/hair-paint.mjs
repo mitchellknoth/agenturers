@@ -181,6 +181,20 @@ export function hairMaterial(base, shine) {
         vec3 view=normalize(sight);
         float rim=1.-smoothstep(.04,.48,abs(dot(n,view)));
         float lip=smoothstep(.08,.72,abs(dot(n,keyWorld)));
+        if(k>=460. && k<474.) {
+          float edge=min(s,1.-s);
+          float pressure=smoothstep(.02,.32,t)*(1.-smoothstep(.85,1.,t));
+          float cut=1.-smoothstep(.016,.04+aa,edge);
+          float bend=s-.36-.16*sin(5.*t+seed*4.);
+          float returnLight=stroke(bend,.018,.045+aa);
+          float low=1.-smoothstep(.04,.31,edge);
+          col*=1.-pressure*(.23*low+.54*cut*detail);
+          col*=1.-.34*stroke(bend+.09,.009,.029+aa)*detail*pressure;
+          float catchLight=1.-smoothstep(.008,.044+width,abs(arc-height+.038*bend));
+          float fine=stroke(bend-.32+.055*sin(t*6.),.008,.024+aa);
+          col=mix(col,silk,(.25*returnLight+.21*fine)*pressure*detail);
+          col=mix(col,silk,.23*catchLight*pressure*(1.-low));
+        }
         vec3 amber=silk*vec3(1.12,.86,.72)+vec3(.15,.049,.021);
         col=mix(col,amber,rim*(.058+.32*lip*(.32+.68*throughLight)));
         float crop=1.-smoothstep(.695,.715,dye);
