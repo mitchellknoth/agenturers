@@ -77,7 +77,9 @@ function longCoat(w, chest) {
       const lift = 0.011 * Math.sin(Math.PI * t)
       const [x, y, z] = panel(0.064 * u, t, seam + 0.005 + lift * (1 - u))
       const curl = -0.039 * t * t * (1 - u) * (long ? 1 : 0.42)
-      return [x + s * curl, y + 0.029 * t * t * (1 - u), z + 0.23 * curl]
+      // Curl inward and lift over the long panel's dark binding.
+      const turn = long ? 0.002 * t * t - 0.23 * curl : 0.23 * curl
+      return [x + s * curl, y + 0.029 * t * t * (1 - u), z + turn]
     }
     w.flexShell(chest, long ? 0xe4c7a7 : 0xa36347, 4, 16, facing, true)
     w.flexShell(chest, 0x442537, 1, 16, (u, t) => facing(0.074 * u, t, 0.003), true)
@@ -111,7 +113,9 @@ function pouch(w, chest, side, base, tab) {
     const y = 0.042 + 0.03 * u - (tab ? 0.114 : 0.148) * v + 0.005 * Math.sin(u * Math.PI)
     const bulge = Math.sin(across * Math.PI) * (0.012 + 0.008 * Math.sin(v * Math.PI))
     const z = 0.137 - (tab ? 0.086 : 0.065) * across + 0.041 * v + bulge + depth
-    return [side * x, y, z]
+    // The scout threads the pouch two belt loops inward, clear of the
+    // swinging bracer. The smith's case hangs below the resting glove.
+    return tab ? [side * (x - 0.06), y - 0.012, z + 0.019] : [side * x, y - 0.019, z]
   }
   const bottom = (u) => (tab ? 0.31 : 0.33) + (tab ? 0.22 : 0.087) * Math.sin(Math.PI * u)
   const flapPoint = (u, t, lift = 0) => {
@@ -191,9 +195,9 @@ function pouch(w, chest, side, base, tab) {
   }
   if (tab) {
     const tie = (u, t, d) => [
-      side * (0.21 + 0.026 * u + 0.041 * t),
-      0.055 - 0.397 * t + 0.012 * u,
-      0.106 + 0.036 * t - 0.083 * t * t - 0.026 * u + d,
+      side * (0.15 + 0.026 * u + 0.062 * t),
+      0.043 - 0.397 * t + 0.012 * u,
+      0.125 + 0.036 * t - 0.083 * t * t - 0.026 * u + d,
     ]
     foldedPanel(w, chest, tie, tab, ink, 0x968875, 3)
     w.flexShell(chest, 0xc9ca6c, 3, 1, (u, t) => tie(u, 0.84 + 0.052 * t, 0.003), true)
