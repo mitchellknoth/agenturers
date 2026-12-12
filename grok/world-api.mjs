@@ -67,7 +67,7 @@ export async function browserWorld(req, env, url) {
     return new Response(null, { status: 400 })
   }
   const token = /^Bearer ([0-9a-f]{64})$/i.exec(req.headers.get('authorization') || '')?.[1]
-  const response = await invoke(env, op, body, token)
+  const response = await invoke(env, op, body, token, false, req.headers.get('x-expected-hero'))
   return new Response(response.body, {
     status: response.status,
     headers: { ...privateHeaders, 'content-type': 'application/json' }
@@ -103,6 +103,7 @@ export function registerWorld(server, env, origin) {
           }
         // Rendered cards follow the same public projection as subsequent watch polls.
         if (ui && data.tactics) {
+          delete data.tactics.survey
           delete data.tactics.firstCommand
           for (const e of data.enemies ?? []) if (e.forecast) delete e.forecast.prepares
           delete data.tactics.drill
@@ -131,7 +132,7 @@ export function registerWorld(server, env, origin) {
   )
   tool(
     'inspect_world',
-    'Private tactics.firstCommand compares Vanguard and Regroup for an attuned level-3 Marshal captain. Opening and rescue rows give [party HP, foe HP] after each assumed action, ending at defeat or victory. chargedTurns assumes an uninterrupted full fight through turn 12; allies can shift the phase. In Cinderwatch, eligible private inspections include tactics.drill: simulated Cover and Challenge rows, early (7999 ms) and late (8000 ms) [party HP, foe HP], partner seat, recommendations and a basis for one confirmed train. Protect allows at most 10 HP lost; Press favors finishes. Both require survival at both timings. Practice pays no rewards. Inspect hero tactics, party training and pending battle.setup, nearby enemies, and regional hunts. All eight hunts show current hp, maxHp, respawnMs, and whether the next counter is charged. Travel toward home x,z. contributors counts heroes with a retained hit in the last 60 seconds, including you if eligible. creditMs is your remaining window and can expire or be displaced before the kill. Eligible heroes share kill XP and each earn the trophy bonus once.',
+    'Private tactics.firstCommand compares Vanguard and Regroup for an attuned level-3 Marshal captain. Opening and rescue rows give [party HP, foe HP] after each assumed action, ending at defeat or victory. chargedTurns assumes an uninterrupted full fight through turn 12; allies can shift the phase. In Cinderwatch, eligible private inspections include tactics.drill: simulated Cover and Challenge rows, early (7999 ms) and late (8000 ms) [party HP, foe HP], partner seat, recommendations and a basis for one confirmed train. Protect allows at most 10 HP lost; Press favors finishes. Both require survival at both timings. Practice pays no rewards. At the Survey Lodge in Wayfarer’s Rest, tactics.survey compares direct and detour paths to each hunt home. Move counts exclude interruptions. Contact gives the likely first foe and move using current visible positions. beyondSight means the route passed reliable sight before a contact was confirmed. Orbits, kills and respawns can change the result. Reinspect with expectedHero before taking one route.next. If the revision, party or comparison changed, choose again. Stop on identity mismatch. Send one legal move at that rev, then stop. Inspect hero tactics, party training and pending battle.setup, nearby enemies, and regional hunts. All eight hunts show current hp, maxHp, respawnMs, and whether the next counter is charged. Travel toward home x,z. contributors counts heroes with a retained hit in the last 60 seconds, including you if eligible. creditMs is your remaining window and can expire or be displaced before the kill. Eligible heroes share kill XP and each earn the trophy bonus once.',
     'look',
     z.strictObject(auth),
     null,
