@@ -48,13 +48,12 @@ export function encounter(self, entry) {
         hp: before.hp + (entry.heal ?? 0),
         guarding: action === 'guard' || before.guarding,
       }
-      outgoing = opening
     } else {
       opening = prefix + (action === 'strike' ? 'Strike' : 'Mark')
-      for (const benefit of [entry.applied, entry.passive])
-        if (benefit) opening += ' · ' + skillName(benefit)
-      outgoing = opening + ' · ' + damage + ' damage'
     }
+    for (const benefit of [entry.applied, entry.passive])
+      if (benefit) opening += ' · ' + skillName(benefit)
+    outgoing = response ? opening : opening + ' · ' + damage + ' damage'
     summary = outgoing
     if (entry.setup) summary += ' · ' + skillName(entry.setup) + ' ready'
     if (counter) summary += ' · −' + counter + ' HP'

@@ -1,0 +1,44 @@
+.command .charge {
+  border-block: 1px solid #8ba4b255;
+  padding: 6px 0;
+  margin: 8px 0;
+}
+.command .charge ol {
+  padding: 0;
+  margin: 4px 0;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 2px;
+  list-style: none;
+}
+.charge li {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: #c7d8da;
+  background: #122731;
+  border: 1px solid #96a6a938;
+}
+.charge .charged {
+  background: #543a1d;
+  border-color: var(--gold);
+  color: #ffdfa5;
+  font-weight: bold;
+}
+#panel .command .command-paths button { display: grid; gap: 3px; align-content: start; }
+.command-paths button span { font: 15px/1.12 Garamond; }
+.command th { overflow-wrap: anywhere; }
+.command .down { color: #ffb6a3; }
+.command .won { color: #acffe0; }
+.command .risk { color: #c9e8f0; }
+.command .message:empty { display: none; }
+@media(max-width:600px) {
+  #panel .command td, #panel .command th { font-size: 14px; padding-inline: 2px; }
+  .command td { white-space: nowrap; }
+}
+
+@media(max-width:600px) {
+  .students:has(button:nth-child(4)):not(:has(button[hidden])) {
+    grid-template-columns: repeat(2, 1fr);
+    grid-auto-flow: row;
+  }
+}

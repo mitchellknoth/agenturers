@@ -14,6 +14,8 @@ import { expeditionPlan, expeditionProgress } from './expedition.mjs'
 import { prepareParty, assignPanel, expeditionPanel } from './dispatch.mjs'
 import { turnOrder } from './orders.mjs'
 import { drillSeat, sameDrillBasis } from './drill.mjs'
+import { commandPanel } from './first-command-panel.mjs'
+import { canPrepareCommand } from './first-command.mjs'
 import { drillPanel } from './drill-panel.mjs'
 import { trainingPanel } from './training.mjs'
 import { towns, townAt } from './settlements.mjs'
@@ -162,13 +164,15 @@ function showExpedition() {
   refreshExpedition(expeditionProgress(expedition, snapshot))
 }
 let refreshDrill
-async function rehearse() {
+async function rehearse(member) {
   const opened = snapshot
-  if (expedition || drillSeat(opened) === null || $('saveParty')?.dataset.dirty === 'true') return
+  const command = member === 'Marshal'
+  const eligible = command ? canPrepareCommand(opened) : drillSeat(opened) !== null
+  if (expedition || !eligible || $('saveParty')?.dataset.dirty === 'true') return
   refreshTraining = null
-  dialog('Crownfall rehearsal')
+  dialog(command ? 'First Command' : 'Crownfall rehearsal')
   const root = dispatchRoot()
-  let state = opened
+  let state = opened, preview = null
   if (!watch) {
     root.textContent = 'Inspecting the confirmed party…'
     try {
@@ -178,16 +182,18 @@ async function rehearse() {
       return
     }
     if (!root.isConnected || !$('panel').open) return
-    const basis = state.tactics?.drill?.basis
+    preview = command ? state.tactics?.firstCommand : state.tactics?.drill
+    const basis = preview?.basis
     if (expedition || !basis || !sameDrillBasis(basis, opened.self) ||
-        !sameDrillBasis(basis, snapshot.self) || drillSeat(state) !== state.tactics.drill.seat) {
+        !sameDrillBasis(basis, snapshot.self) || (!command && drillSeat(state) !== preview.seat)) {
       root.textContent = 'The party changed. Leave and reopen rehearsal.'
       await refresh().catch(() => notice('Waiting for world connection'))
       return
     }
   }
-  refreshDrill = drillPanel(root, state, {
-    drill: watch ? null : state.tactics.drill,
+  const panel = command ? commandPanel : drillPanel
+  refreshDrill = panel(root, state, {
+    drill: preview,
     copy: copyQuest,
     close: () => {
       $('panel').close()
@@ -196,7 +202,7 @@ async function rehearse() {
     train: (skill, basis) => {
       if (watch || expedition || !canEdit() || !sameDrillBasis(basis, snapshot.self)) return
       $('panel').close()
-      act('train', { rev: basis.rev, member: 'Ironwright', skill, drill: basis })
+      act('train', { rev: basis.rev, member, skill, drill: basis })
     }
   })
   controls()
@@ -283,7 +289,11 @@ $('company').onclick = () => {
     $('saveParty').before(warning)
   }
   if (watch && drillSeat(snapshot) !== null) {
-    const draft = option('Prepare Crownfall in the captain chat', rehearse)
+    const draft = option('Prepare Crownfall in the captain chat', () => rehearse('Ironwright'))
+    draft.disabled = Boolean(expedition)
+  }
+  if (watch && canPrepareCommand(snapshot)) {
+    const draft = option('Prepare First Command in the captain chat', () => rehearse('Marshal'))
     draft.disabled = Boolean(expedition)
   }
   if (watch && !turn) {
@@ -791,9 +801,10 @@ function update(s) {
     $('readout').textContent =
       (self.kills > before.kills ? 'Victory' : 'XP gained') + ' · +' + (self.xp - before.xp) + ' XP' + (level ? ' · Level ' + self.level : '')
     if (level) world?.cue('level')
+    if (unlocked && (before.level < 2 || (self.name === 'Marshal' && before.level < 3 && self.level >= 3)))
+      $('readout').textContent += ' · Choose a sigil'
     if (before.level < 3 && self.level >= 3 && s.tactics?.training && !watch)
-      $('readout').textContent += ' · Train in town'
-    if (before.level < 2 && unlocked) $('readout').textContent += ' · Choose a sigil'
+      $('readout').textContent += Object.hasOwn(s.tactics.training, 'Marshal') ? ' · First Command in Cinderwatch' : ' · Train in town'
   }
   const prize =
     previousHunts &&
@@ -1063,7 +1074,9 @@ document.onkeydown = (e) => {
   if (k === 'm') $('map').click()
   if (k === 'escape') stopTravel()
 }
-document.onkeyup = (e) => keys.delete(e.key.toLowerCase())
+document.onkeyup = (e) => {
+  keys.delete(e.key.toLowerCase())
+}
 window.onblur = () => keys.clear()
 setInterval(() => {
   if (
