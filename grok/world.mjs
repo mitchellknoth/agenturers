@@ -152,6 +152,11 @@ function forecast(hero, enemy, phase, activeRole, setup, skill) {
   const attack = hero.guard || vanguard ? guarded : incoming
   const normalRest = hero.guard ? guarded : incoming
   const rest = skill === 'regroup' && charged ? Math.min(normalRest, 4 * enemy.level) : normalRest
+  const attackCost = Math.min(hero.hp, Math.max(1, attack - ward - (setup === 'cover' ? 6 : 0)))
+  const ordinaryCost = Math.min(hero.hp, Math.max(1, normalRest - ward - (setup === 'cover' ? 6 : 0)))
+  // Equal costs and guaranteed finishes must not identify an unused private lesson.
+  const discounted = vanguard && attackCost < ordinaryCost &&
+    Math.min(strikeWithoutMark, markWithoutMark) < enemy.hp
   const prediction = {
     strikeDamage: Math.min(enemy.hp, marked ? strikeBase + markedStrike : strikeWithoutMark),
     markDamage: Math.min(enemy.hp, markWithoutMark + (marked ? 4 : 0)),
@@ -167,9 +172,7 @@ function forecast(hero, enemy, phase, activeRole, setup, skill) {
         Math.max(1, rest - ward)
       )
     }),
-    ...((setup === 'cover' || vanguard) && {
-      attackCounterDamage: Math.min(hero.hp, Math.max(1, attack - ward - (setup === 'cover' ? 6 : 0)))
-    }),
+    ...((setup === 'cover' || discounted) && { attackCounterDamage: discounted ? attackCost : ordinaryCost }),
     charged,
     moveName: counters[enemy.kind][charged ? 1 : 0]
   }

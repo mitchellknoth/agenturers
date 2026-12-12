@@ -1811,3 +1811,61 @@ test('First Command practice follows the real seats and reactions through kill o
       }
     }
 })
+
+test('a delegated Marshal earns the threshold on his own save and cannot lend First Command to the other captain', async t => {
+  const { db, invoke } = clockWorld(t)
+  const join = async (name, party) => (await (await invoke('join', { name, role: 'warden', party })).json())
+  const marshal = await join('Marshal', [])
+  const other = await join('Warden', ['Marshal'])
+  db.prepare("UPDATE players SET level=2,xp=75,sigil='stone' WHERE id=?").run(marshal.self.id)
+  const look = async g => (await (await invoke('look', {}, g.token)).json())
+  const issue = async (op, g, args) => {
+    t.mock.timers.tick(301)
+    const res = await invoke(op, args, g.token, g.self.id)
+    assert.equal(res.status, 200)
+    return res.json()
+  }
+  const act = (rev,action,opts={}) => issue('act', other, {rev,action,...opts})
+  const guest = (rev,action,opts={}) => issue('companion',marshal,{captain:other.self.id,rev,action,...opts})
+  const target = {target:'e-0'}
+  await act(0,'assign',{member:'Marshal',controller:marshal.self.id})
+  await act(1,'engage',target)
+  await act(2,'mark',target)
+  const finish = await guest(3,'strike',target)
+  assert.equal(finish.battle,null)
+  const personal = await look(marshal)
+  assert.deepEqual([personal.self.xp,personal.self.level,personal.self.rev,personal.self.kills],[100,3,0,0])
+  await issue('act',marshal,{ action:'train',member:'Marshal',skill:'vanguard',rev:0,drill:personal.tactics.firstCommand.basis })
+  t.mock.timers.tick(20001)
+  await act(4,'engage',target)
+  const fresh = await act(5,'guard')
+  const enemy = s => s.enemies.find(e=>e.id===target.target)
+  assert.equal(enemy(fresh).hp,18)
+  assert.equal(enemy(fresh).forecast.attackCounterDamage,undefined)
+  const untrained = await guest(6,'strike',target)
+  assert.equal(fresh.self.hp-untrained.self.hp,4)
+  const personalFight = await issue('act',marshal,{action:'engage',rev:1,...target})
+  assert.equal(enemy(personalFight).forecast.attackCounterDamage,undefined)
+  assert.equal(enemy(personalFight).forecast.incomingDamage,1)
+})
+
+test('public numeric costs do not identify an unused Marshal lesson', async t => {
+  const {db,invoke} = clockWorld(t)
+  const {self}=await (await invoke('join',{name:'Marshal',role:'warden',party:[]})).json()
+  db.exec("UPDATE parties SET target='e-0',life=0,turn=1; UPDATE players SET xp=100,level=3,sigil='ember'")
+  const publicForecast=async lesson=>{
+    db.prepare('UPDATE parties SET marshal=?').run(lesson)
+    const s=await (await invoke('watch',{id:self.id})).json()
+    return s.enemies.find(e=>e.id==='e-0').forecast
+  }
+  for(const [hp,guard,life] of [[1,0,90],[18,1,90],[18,0,1]]){
+    db.prepare("UPDATE enemies SET hp=?,maxHp=? WHERE id='e-0'").run(hp,hp)
+    db.prepare('UPDATE players SET guard=?,hp=?').run(guard,life)
+    assert.deepEqual(await publicForecast('vanguard'),await publicForecast(null))
+    assert.deepEqual(await publicForecast('regroup'),await publicForecast(null))
+  }
+  db.exec("UPDATE parties SET setup='cover'; UPDATE players SET level=121,hp=90,guard=0; UPDATE enemies SET level=3,hp=120,maxHp=120 WHERE id='e-0'")
+  const cover = await publicForecast(null)
+  assert.deepEqual([cover.strikeDamage,cover.markDamage,cover.attackCounterDamage],[120,120,6])
+  assert.deepEqual(await publicForecast('vanguard'),cover)
+})
