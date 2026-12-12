@@ -1,6 +1,7 @@
 import { bakeContact } from './contact-print.mjs'
 import * as T from 'three'
 import { eyeUniforms, eyeShader } from './eyes.mjs'
+import { mouthShader } from './mouth.mjs'
 import { portraitLighting } from './face-light.mjs'
 import { pilots } from '../pilots.mjs'
 
@@ -88,6 +89,9 @@ const fragmentShader = /* glsl */ `
   uniform vec3 skin;
   uniform vec3 ground;
   uniform float openLid;
+  uniform vec4 vowel;
+  uniform vec4 feeling;
+  uniform float lowerGaze;
   varying vec3 local;
   varying vec3 view;
   varying vec3 n;
@@ -99,6 +103,7 @@ const fragmentShader = /* glsl */ `
   #include <common>
   #include <fog_pars_fragment>
   ${eyeShader}
+  ${mouthShader}
   void main() {
     vec2 uv = paint;
     float x = abs(uv.x - .5);
@@ -115,31 +120,41 @@ const fragmentShader = /* glsl */ `
     albedo*=1.-vec3(.003,.068,.055)*warm*(.63+.37*flourish);
     // Lift just the drawing from the atlas. Reject its paper tone to
     // keep the skin gradient continuous around the new eye openings.
-    vec2 source=(cell+clamp(uv,.022,.978))*.25;
+    // A lifted inner third reads as worry. An angry brow carries its
+    // weight near the nose. Give one side the lead on a wry expression.
+    bool inDialogue=vowel.w>=0.;
+    vec2 art=uv;
+    if(inDialogue){
+      float inner=1.-smoothstep(.1,.36,x);
+      float arch=feeling.y*(.014+.032*inner)+.017*sign(uv.x-.5)*feeling.x;
+      art.y+=arch*(1.-smoothstep(.245,.348,uv.y));
+    }
+    vec2 source=(cell+clamp(art,.022,.978))*.25;
     vec3 ink=texture2D(atlas,source,-.29).rgb;
     vec3 wash=texture2D(atlas,source,2.25).rgb;
     vec3 pigment=min(ink/max(ground,wash),vec3(1.));
-    float mask=smoothstep(.058,.17,uv.y)*(1.-smoothstep(.861,.959,uv.y));
+    float mask=smoothstep(.058,.17,art.y)*(1.-smoothstep(.861,.959,uv.y));
     // The inner tips of the straight brows sit below the outer arch.
     float lift=.065*(1.-smoothstep(.062,.237,x));
-    float brow=1.-smoothstep(.234+lift,.275+lift,uv.y);
+    float brow=1.-smoothstep(.234+lift,.275+lift,art.y);
     float cheeks=smoothstep(.445,.496,uv.y)*(1.-smoothstep(.609,.656,uv.y));
-    float mouth=smoothstep(.698,.758,uv.y)*(1.-smoothstep(.117,.166,x));
+    float mouth=inDialogue?0.:smoothstep(.698,.758,uv.y)*(1.-smoothstep(.117,.166,x));
     float scale=smoothstep(.004,.025,pixel.y);
     vec3 color=mix(ink,albedo*pigment,smoothstep(.135,.38,ink.r/ground.r));
     color*=1.-(.134+.54*scale)*(1.-smoothstep(.17,.88,ink.r/ground.r));
     if(hasPaint){
       albedo=mix(albedo,color,clamp(brow+mouth,0.,1.)*fade*mask);
       // A little color along the lip edge survives even at Party distance.
-      float lip=pen(uv.y-.82,.014,.026)*pen(x,.102,.041)*fade;
+      float lip=inDialogue?0.:pen(uv.y-.82,.014,.026)*pen(x,.102,.041)*fade;
       albedo*=1.-vec3(.012,.109,.081)*lip;
       float glimmer=smoothstep(1.31,1.72,ink.g/ground.g)*mouth;
       albedo=mix(albedo,vec3(1.049,.797,.681),.59*glimmer*fade);
       vec3 stipple=min(ink/max(wash,.005*ground),vec3(1.));
       albedo*=mix(vec3(1.),stipple*stipple,cheeks*fade*(1.-smoothstep(.005,.022,pixel.y))*.78);
-    }else{
+    }else if(!inDialogue){
       albedo=mix(albedo,vec3(.124,.038,.045),pen(uv.y-.812+.39*x*x,.005,.003+pixel.y*.51)*pen(x,.108,.025)*fade);
     }
+    if(inDialogue && x<.232 && uv.y>.647 && fade>0.) albedo=articulate(albedo,uv,pixel,fade);
     if(fade>0. && x>.025 && uv.y>.108 && uv.y<.566)
        albedo=eyePaint(albedo,uv,pixel,openLid,fade);
     // A broad directional cheek shadow, independent of the fine nose and
@@ -212,6 +227,9 @@ export function faceMaterial(alias, skin, eyelids) {
       skin: { value: new T.Color(skin) },
       ground: { value: new T.Color(paper[i]) },
       openLid: { value: 1 },
+      vowel: { value: new T.Vector4(0, 0, 0, -1) },
+      lowerGaze: { value: 0 },
+      feeling: { value: new T.Vector4(0, 0, 0, 0) },
     },
   })
 }

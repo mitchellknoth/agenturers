@@ -1,0 +1,221 @@
+#studio #talk {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #ffe6b3;
+}
+#story {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  color: #fff7e3;
+  text-shadow: 0 2px 4px #030911;
+  background:
+    linear-gradient(#10192aa8 0%, transparent 18%),
+    linear-gradient(transparent 52%, #07122fc2 77%, #071228ed);
+}
+.sceneTitle,
+#endScene {
+  position: absolute;
+  top: clamp(12px, 3.5vh, 40px);
+}
+.sceneTitle {
+  display: flex;
+  align-items: center;
+  left: 4%;
+  gap: 10px;
+  min-height: 44px;
+}
+.sceneTitle span {
+  font-size: 28px;
+  color: #ffdd8c;
+}
+#sceneName {
+  font: clamp(15px, 1.55vw, 23px) Cinzel;
+  letter-spacing: 0.064em;
+}
+#endScene,
+#repeatLine {
+  border-radius: 50%;
+  width: 44px;
+  padding: 0;
+  color: #fff3d1;
+  background-color: #08132994;
+}
+#endScene {
+  right: 4%;
+}
+#script {
+  position: absolute;
+  bottom: max(4%, env(safe-area-inset-bottom));
+  left: 0;
+  right: 0;
+  margin: auto;
+  width: min(1050px, 94vw);
+}
+#speaker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85em;
+  color: #ffdb99;
+  font: clamp(18px, 2vw, 30px) Cinzel;
+  letter-spacing: 0.08em;
+}
+#speaker::before,
+#speaker::after {
+  content: '';
+  width: min(20vw, 183px);
+  height: 8px;
+  background:
+    linear-gradient(90deg, transparent, #e0b16b) left center / calc(100% - 8px) 1px no-repeat,
+    linear-gradient(#f7d490, #f7d490) right center / 8px 8px no-repeat;
+  clip-path: polygon(
+    0 40%,
+    calc(100% - 8px) 40%,
+    calc(100% - 4px) 0,
+    100% 50%,
+    calc(100% - 4px) 100%,
+    calc(100% - 8px) 60%,
+    0 60%
+  );
+}
+#speaker::after {
+  transform: scaleX(-1);
+}
+#words {
+  margin: 0.36em auto 0.54em;
+  text-align: center;
+  text-wrap: balance;
+  font-size: clamp(22px, 2.5vw, 35px);
+  line-height: 1.14;
+  min-height: 2.3em;
+  max-width: 32em;
+}
+.replies,
+#nextLine {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.replies {
+  display: grid;
+  grid-template-columns: 1fr 88px 1fr;
+}
+#repeatLine {
+  justify-self: end;
+}
+#nextLine {
+  gap: 0.75em;
+  border-radius: 999px;
+  justify-self: start;
+  font-size: 19px;
+  border: 1px solid #ffeccd;
+  background: linear-gradient(#fff3d0, #dab57f);
+  color: #122137;
+}
+#nextLine:hover {
+  background: #fff4dc;
+}
+#endScene:hover,
+#repeatLine:hover {
+  background-color: #172336;
+}
+#lineNumber {
+  text-align: center;
+  letter-spacing: 0.13em;
+  font-variant-numeric: tabular-nums;
+  color: #f6d8ae;
+  grid-column: 2;
+}
+@media (min-width: 880px) and (min-height: 550px) {
+  #words {
+    min-height: 1.25em;
+  }
+}
+@media (max-width: 760px) {
+  #studio #talk {
+    padding-inline: 10px;
+    gap: 5px;
+  }
+  #studio #angles button {
+    min-width: 44px;
+  }
+  #studio #angles #turnLeft,
+  #studio #angles #turnRight {
+    width: 44px;
+  }
+}
+@media (max-width: 354px), (min-width: 560px) and (max-width: 640px) and (max-height: 549px) {
+  #studio #talk svg {
+    display: none;
+  }
+  #studio #angles button {
+    padding-inline: 8px;
+  }
+}
+@media (max-height: 480px) {
+  #script {
+    width: 96vw;
+    bottom: 6px;
+  }
+  .sceneTitle,
+  #endScene {
+    top: 5px;
+  }
+  .sceneTitle span {
+    font-size: 20px;
+  }
+  #sceneName {
+    font-size: 14px;
+  }
+  #speaker {
+    font-size: 16px;
+  }
+  #words {
+    margin: 0.15em auto 0.34em;
+    min-height: 1.23em;
+    font-size: clamp(17px, 3.2vw, 21px);
+  }
+  #nextLine {
+    font-size: 17px;
+  }
+  #story {
+    background: linear-gradient(
+      #10192ab0,
+      transparent 22%,
+      transparent 45%,
+      #07122fe6 78%,
+      #071228ed
+    );
+  }
+}
+
+/* Compact inspection can open one pixel below the main landscape layout.
+   Keep both the exit and the portrait controls inside the same viewport. */
+@media (max-width: 559px) and (max-height: 549px) {
+  #realm.inspecting {
+    min-height: min(320px, 100dvh);
+  }
+  #studio #angles {
+    bottom: 6px;
+  }
+  #studio #folio {
+    bottom: 54px;
+  }
+  #studio #discipline {
+    display: none;
+  }
+}
+@media (max-height: 420px) {
+  #story .sceneTitle {
+    display: none;
+  }
+  #endScene {
+    right: 10px;
+    top: 8px;
+  }
+  #script {
+    bottom: 9px;
+  }
+}

@@ -6,6 +6,7 @@ import { showSigils, sigilTitle } from './sigils.mjs'
 import { afterAction, reviewBasis } from './sigil-history.mjs'
 import { copyText } from './clipboard.mjs'
 import { counterWarning } from './forecast.mjs'
+import { storyPanel } from './dialogue-panel.mjs'
 import { stage } from './stage.mjs'
 import { watchedOpponent, watchedRally } from './framing.mjs'
 import { place } from './land.mjs'
@@ -460,6 +461,9 @@ $('company').onclick = () => {
 }
 let detail = '',
   following = true
+const story = storyPanel(world)
+let cast = []
+$('talk').onclick = (event) => story.open(cast, event)
 function describeModel(p, group) {
   $('model').textContent = p.name
   $('closeParty').disabled = !group.length
@@ -467,6 +471,7 @@ function describeModel(p, group) {
     detail === 'party' || detail === 'party-close' ? `Leader · Party of ${group.length + 1}` : p.role
 }
 function setDetail(mode) {
+  story.close(false)
   detail = mode
   describeModel(roster[index], groupFor(roster[index]))
   $('realm').classList.toggle('inspecting', !!mode)
@@ -519,6 +524,7 @@ $('lens').onclick = () => {
   $('lens').textContent = following ? 'Wide view' : 'Close view'
 }
 function select(i) {
+  story.close(false)
   index = (i + roster.length) % roster.length
   const p = roster[index]
   $('name').textContent = p.label || p.name
@@ -527,6 +533,7 @@ function select(i) {
   $('join').textContent = storage.get(p.name) ? 'Resume' : 'Enter world'
   const group = groupFor(p)
   describeModel(p, group)
+  cast = [p, ...group].map(member => member.name)
   paintCompany($('lineup'), [p, ...group])
   world?.roster(p.role, p.name, group)
   if (detail === 'party-close' && !group.length) setDetail('party')
@@ -1543,6 +1550,7 @@ const directions = ['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'ar
 document.onkeydown = (e) => {
   if (e.altKey || e.ctrlKey || e.metaKey || $('panel').open || watch) return
   const k = e.key.toLowerCase()
+  if (story.key(e)) return
   if (detail) {
     if (k === 'escape') $('leaveStudio').click()
     if (k === 'home' || k === 'arrowleft' || k === 'arrowright') {

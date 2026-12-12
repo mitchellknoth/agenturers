@@ -104,16 +104,18 @@ vec3 eyePaint(vec3 skinBase,vec2 uv,vec2 px,float openness,float fade){
   float t=abs(d);
   // The same three weights deform the mesh and drive the painted lid.
   // Focus lowers it, flinch opens it and relief softens its corner.
-  float size=eyeShape.y*(1.-.125*reaction.x+.15*reaction.y-.035*reaction.z);
+  float size=eyeShape.y*(1.-.125*reaction.x+.15*reaction.y-.035*reaction.z+.25*feeling.z);
   float center=.5*(lash.x+lash.y);
   float s=z*z;
   float k=mix(s,s*s,eyeShape.w);
-  float arc=center-size*((eyeShape.z+.082*reaction.x-.037*reaction.y)*z-.055*s);
+  float arc=center-size*((eyeShape.z+.082*reaction.x-.037*reaction.y-.069*feeling.y)*z-.055*s);
   float tail=smoothstep(.49,1.,z);
-  float upper=arc-size*((.54+.048*z)*(1.-k)+.344*tail)+.002;
+  float upper=arc+.008*lowerGaze-size*((.54+.048*z)*(1.-k)+.344*tail)+.002;
   float lower=arc+size*((.47+.01*z)*(1.-mix(s,s*s,.29))-.344*tail)+.004;
+  lower-=.012*max(0.,feeling.x)*(1.-s);
   float fold=1.-smoothstep(.08,1.,openness);
-  float shut=arc+size*(.50-.485*s);
+  float delight=smoothstep(.58,.94,feeling.x);
+  float shut=arc+size*mix(.50-.485*s,-.012+.31*s,delight);
   float lane=mix(upper,shut,fold);
   float gap=uv.y-lane;
   float edge=smoothstep(-1.035,-.8,d)*(1.-smoothstep(.72,.995,d));
@@ -131,8 +133,9 @@ vec3 eyePaint(vec3 skinBase,vec2 uv,vec2 px,float openness,float fade){
   white=mix(white,skinBase,smoothstep(.698,1.,t)*.34);
   vec2 reflection=signX<0.?glints.xy:glints.zw;
   vec2 pupil=reflection-lens.xy*lens.zw;
-  pupil.x+=${gazeTravel}*clamp(focusAngle,-1.,1.);
-  vec2 eye=(uv-pupil)/(lens.xy*(1.-.102*reaction.y+.02*reaction.z));
+  pupil.x+=feeling.w+${gazeTravel}*clamp(focusAngle,-1.,1.);
+  pupil.y+=.007*feeling.z+.026*lowerGaze;
+  vec2 eye=(uv-pupil)/(lens.xy*(1.-.102*reaction.y+.02*reaction.z-.081*feeling.z));
   float irisAA=clamp(aa/lens.y,.011,.69);
   // Let the lid cut the full iris and both lights in the same pass.
   vec3 jewel=gemstone(eye,irisAA)*(1.-.9*fold);

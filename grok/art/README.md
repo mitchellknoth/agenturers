@@ -125,11 +125,21 @@ The captures above use the local build at `b47ac17` with synthetic heroes. The c
 
 [Compare the faces](../proof/pilot-expression/compare.jpg) · [Check the turn](../proof/pilot-expression/angle.jpg) · [Watch the blink](../proof/pilot-expression/blink.jpg) · [Check the lineup](../proof/pilot-expression/roster.jpg) · [Review a strike](../actors/proof/class-acting/strikes.mp4)
 
+## Acting a line
+
+[Watch Under the Bridge](../proof/under-the-bridge/talk.mp4) · [Speaker and listener](../proof/under-the-bridge/party.jpg) · [Portrait view](../proof/under-the-bridge/phone.jpg)
+
+The fourth [face shape](../actors/expressions.mjs) rotates the chin around a jaw hinge. Its weight is independent of focus, flinch and relief. [Lips, teeth and tongue](../actors/mouth.mjs) use the face UVs, so they stay on the mesh as the head turns. Before each draw, set the performance on the shared material for that actor. A listener always has closed lips.
+
+Write the caption in [dialogue.mjs](../dialogue.mjs). Add one sound group per word, separated by spaces. Choose visible mouth shapes by ear. Uppercase vowels mark stresses. Use `m` for a seal like M, B or P, `f` for a lip tuck, `s` for teeth, and `l` for a lifted tongue. The [timing pass](../actors/diction.mjs) holds punctuation and starts rounding before the chin opens. This is a silent, hand-timed performance. No text or audio leaves the browser.
+
+Direct the eyes and body with zero-based word indices. Try playing the line with the caption covered. The audience should see the thought before the hand moves. In the puppy reveal the speaker looks down, recoils and smiles. The listener follows the glance, then nods. Check the same take on a narrow phone where only the speaker fits. Run `node --test grok/dialogue.test.mjs grok/actors/expressions.test.mjs` to check timing, recovery, shared materials and face geometry.
+
 ## Expressions in combat
 
 [Compare a Strike](../proof/face-motion/strike.jpg) · [Recovery](../proof/face-motion/rest.jpg) · [Closed lids](../proof/face-motion/lids.jpg) · [Level up](../proof/face-motion/level.jpg) · [Watch four performances](../proof/face-motion/reactions.mp4)
 
-The game uses three [facial shapes](../actors/expressions.mjs) per pilot. Focus draws the inner brow down and tightens the mouth before release. A hit overrides that effort, and the blink follows the flinch. Rest and level-up relax the jaw and lift the cheek. The camera in the comparison tracks the actor’s head to show the motion at close range. The [packaged party](../proof/face-motion/party.jpg) uses the ordinary roster lens.
+Combat uses three [facial shapes](../actors/expressions.mjs) per pilot. Focus draws the inner brow down and tightens the mouth before release. A hit overrides that effort, and the blink follows the flinch. Rest and level-up relax the jaw and lift the cheek. The camera in the comparison tracks the actor’s head to show the motion at close range. The [packaged party](../proof/face-motion/party.jpg) uses the ordinary roster lens.
 
 Use the timing of the existing [combat clips](../actors/combat.mjs). Frame the action at preparation, contact and recovery, then check the face from the side. In the [CGWORLD breakdown of facial acting](https://cgworld.jp/feature/201906-utapri-sgk03-2.html), the animators refine individual features in stages. For this cast, check the lips against each painted mouth, the inner brow against the fringe, and the outer lash at half closure. Goldveil’s painted mouth has the largest opening, so inspect its smallest triangles during Guard.
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Matrix4, PerspectiveCamera, Raycaster, Vector3 } from 'three'
+import { Box3, Matrix4, PerspectiveCamera, Raycaster, Vector3 } from 'three'
 import { createActor } from '../actors.mjs'
 import { pilots } from '../pilots.mjs'
 import { partyPortrait, portraitLens } from '../lenses.mjs'
@@ -17,8 +17,13 @@ test('selection and field share each pilot mesh but keep grip visibility and joi
       // Measure the sculpt in its neutral local frame. Hair and ornaments
       // extend beyond the crown and each pilot has a different chin.
       const face = bone(field, 'facePaint')
-      face.geometry.computeBoundingBox()
-      const bounds = face.geometry.boundingBox
+      // Three's culling box now includes the fully open jaw. Check the
+      // original three reactions with the jaw at rest and leave the
+      // shared geometry's culling margin intact.
+      const bounds = new Box3().setFromBufferAttribute(face.geometry.attributes.position)
+      for (const shape of face.geometry.morphAttributes.position) {
+        if (shape.name !== 'speak') bounds.union(new Box3().setFromBufferAttribute(shape))
+      }
       const scale = face.getWorldScale(new Vector3()).y
       const height = face.getWorldPosition(new Vector3()).y + bounds.max.y * scale
       const ratio = height / ((bounds.max.y - bounds.min.y) * scale)

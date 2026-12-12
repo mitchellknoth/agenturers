@@ -19,7 +19,7 @@ test('the thirteen faces retain oriented, lit surfaces through every expression'
     try {
       const mesh = face(actor)
       const { attributes, morphAttributes, index } = mesh.geometry
-      for (const [k, shape] of ['focus', 'flinch', 'relief'].entries()) {
+      for (const [k, shape] of ['focus', 'flinch', 'relief', 'speak'].entries()) {
         const reason = name + ' ' + shape
         assert.equal(mesh.morphTargetDictionary[shape], k, reason)
         const normal = morphAttributes.normal[k]
@@ -73,12 +73,12 @@ test('the striking pilot focuses before release and a counter only startles the 
         assert.equal(weights(a)[1], 1)
         a.update(0.055)
         assert.ok(lid(a) < 0.15)
-        assert.deepEqual(weights(b), [0, 0, 0])
+        assert.deepEqual(weights(b), [0, 0, 0, 0])
         assert.equal(lid(b), 1)
         a.update(0)
         assert.equal(lid(a), 1)
         a.update(recover + 0.36)
-        assert.deepEqual(weights(a), [0, 0, 0])
+        assert.deepEqual(weights(a), [0, 0, 0, 0])
       }
     } finally {
       a.dispose()
@@ -102,11 +102,11 @@ test('Guard yields to a hit, Rest closes the eyes and a level-up survives recove
       assert.ok(w.reduce((sum, n) => sum + n, 0) <= 1.000001)
       if (i === 43) assert.ok(w[2] > 0.72)
     }
-    assert.deepEqual(weights(actor), [0, 0, 0])
+    assert.deepEqual(weights(actor), [0, 0, 0, 0])
     actor.play('rest')
     actor.update(0.48)
     assert.ok(lid(actor) < 0.15)
-    assert.deepEqual(weights(actor), [0, 0, 1])
+    assert.deepEqual(weights(actor), [0, 0, 1, 0])
     actor.update(1)
     actor.poseForRoster(0, 4)
     assert.ok(weights(actor)[2] > 0)
@@ -115,8 +115,107 @@ test('Guard yields to a hit, Rest closes the eyes and a level-up survives recove
     actor.poseForRoster()
     assert.deepEqual(weights(actor), expression)
     actor.update(0)
-    assert.deepEqual(weights(actor), [0, 0, 0])
+    assert.deepEqual(weights(actor), [0, 0, 0, 0])
   } finally {
     actor.dispose()
+  }
+})
+
+test('one speaker can articulate while another copy listens, then return both to the roster', () => {
+  const a = createActor('seer', 'Runekeeper'),
+    b = createActor('seer', 'Runekeeper')
+  try {
+    const line = {
+      open: 0.88,
+      round: 0.51,
+      teeth: 0.4,
+      tongue: 0.9,
+      smile: 0.72,
+      brow: 0.6,
+      wide: 0.4,
+      gaze: 0.023,
+      nod: 0.07,
+      tilt: 0.104,
+      turn: 0.04,
+      blink: 0,
+    }
+    for (const actor of [a, b]) actor.update(0)
+    a.poseForRoster(undefined, 2, line)
+    b.poseForRoster(undefined, 2, { ...line, open: 0 })
+    assert.equal(face(a).material, face(b).material)
+    assert.ok(weights(a)[3] > 0.8)
+    assert.equal(weights(b)[3], 0)
+    for (const actor of [b, a, b, a]) {
+      face(actor).onBeforeRender()
+      const { vowel, feeling } = face(actor).material.uniforms
+      assert.deepEqual(vowel.value.toArray(), [actor === a ? 0.88 : 0, 0.51, 0.4, 0.9])
+      assert.deepEqual(feeling.value.toArray(), [0.72, 0.6, 0.4, 0.023])
+    }
+    a.update(0)
+    a.poseForRoster()
+    face(a).onBeforeRender()
+    assert.equal(weights(a)[3], 0)
+    assert.ok(face(a).material.uniforms.vowel.value.w < 0)
+    assert.deepEqual(face(a).material.uniforms.feeling.value.toArray(), [0, 0, 0, 0])
+  } finally {
+    a.dispose()
+    b.dispose()
+  }
+})
+
+test('the jaw can move without resetting the brow, even at full expression', () => {
+  const rest = new Triangle(),
+    spoken = new Triangle(),
+    normal = new Vector3(),
+    posed = new Vector3()
+  for (const { name, role } of pilots) {
+    const a = createActor(role, name)
+    try {
+      const f = face(a),
+        g = f.geometry
+      const pose = {
+        open: 0,
+        round: 0,
+        teeth: 0,
+        tongue: 0,
+        smile: 0.83,
+        brow: -0.47,
+        wide: 0.36,
+        gaze: 0.004,
+        turn: 0.07,
+        nod: 0.021,
+        tilt: -0.077,
+        blink: 0,
+      }
+      a.update(0)
+      a.poseForRoster(undefined, 1, pose)
+      const expression = weights(a).slice(0, 3)
+      a.update(0)
+      a.poseForRoster(undefined, 1, { ...pose, open: 1 })
+      assert.deepEqual(weights(a).slice(0, 3), expression, name)
+      // All dialogue blends are combinations of these extremes.
+      for (let k = 0; k < 3; k++) {
+        weights(a).fill(0)
+        weights(a)[k] = weights(a)[3] = 1
+        for (let i = 0; i < g.index.count; i += 3) {
+          const [x, y, z] = g.index.array.subarray(i, i + 3)
+          rest.setFromAttributeAndIndices(g.attributes.position, x, y, z)
+          f.getVertexPosition(x, spoken.a)
+          f.getVertexPosition(y, spoken.b)
+          f.getVertexPosition(z, spoken.c)
+          for (const point of [spoken.a, spoken.b, spoken.c]) {
+            assert.ok(g.boundingBox.containsPoint(point), name + ' jaw outside box')
+            assert.ok(g.boundingSphere.containsPoint(point), name + ' jaw outside sphere')
+          }
+          assert.ok(spoken.getArea() > 0.2 * rest.getArea(), name + ' pinched mouth')
+          assert.ok(
+            rest.getNormal(normal).dot(spoken.getNormal(posed)) > 0.2,
+            name + ' folded chin',
+          )
+        }
+      }
+    } finally {
+      a.dispose()
+    }
   }
 })
