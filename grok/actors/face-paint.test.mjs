@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { createActor } from '../actors.mjs'
 import { pilots } from '../pilots.mjs'
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, ShaderMaterial } from 'three'
@@ -80,6 +81,58 @@ test('identical heroes share the paint but sample their own eyelids at draw time
     a.dispose()
     b.dispose()
   }
+})
+
+test('all thirteen heads have distinct closed surfaces and both eyes lie between their lids', () => {
+  const shapes = new Set()
+  for (const { name, role } of pilots) {
+    const hero = createActor(role, name)
+    try {
+      const { geometry, material } = hero.root.getObjectByName('facePaint')
+      const { position, uv } = geometry.attributes
+      shapes.add(createHash('sha256').update(position.array).digest('hex'))
+
+      // A closed, consistently wound mesh has one reverse edge for every
+      // directed edge. Include the two poles seen from below and overhead.
+      const edges = new Set()
+      const indices = geometry.index.array
+      for (let i = 0; i < indices.length; i += 3) {
+        for (let j = 0; j < 3; j++) {
+          const start = indices[i + j]
+          const end = indices[i + ((j + 1) % 3)]
+          assert.notEqual(start, end, name)
+          edges.add(start * position.count + end)
+        }
+      }
+      assert.equal(edges.size, indices.length, name)
+      for (const edge of edges) {
+        assert.ok(
+          edges.has((edge % position.count) * position.count + Math.floor(edge / position.count)),
+          name,
+        )
+      }
+
+      // Project two independent anatomical landmarks onto the painted
+      // surface. Rear vertices share the same x/y but are outside the mask.
+      const { x: top, y: bottom } = material.uniforms.lash.value
+      for (const side of [-1, 1]) {
+        let hits = 0
+        for (let i = 0; i < position.count; i++) {
+          if (position.getZ(i) <= 0.14) continue
+          if (Math.abs(position.getY(i) - 0.054) >= 0.01) continue
+          if (Math.abs(position.getX(i) * side - 0.074) >= 0.017) continue
+          const horizontal = (uv.getX(i) - 0.5) * side
+          assert.ok(horizontal > 0.175 && horizontal < 0.341, name)
+          assert.ok(uv.getY(i) > top && uv.getY(i) < bottom, name)
+          hits++
+        }
+        assert.ok(hits >= 2, name)
+      }
+    } finally {
+      hero.dispose()
+    }
+  }
+  assert.equal(shapes.size, pilots.length)
 })
 
 test('the projected fringe is specific to each cut, shared per rig and released with it', () => {

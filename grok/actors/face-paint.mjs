@@ -8,8 +8,8 @@ const hasPaint = { value: false }
 // Midtones sampled beneath the outer corners of each pair of eyes. Removing
 // this paper color lets the pigment sit on each actor's own skin gradient.
 const paper = [
-  0xeaa184, 0xaf694c, 0xdd8b65, 0xcb7b5e, 0xf4b298, 0xdb8760, 0xa36346, 0xc77251, 0xb16a4c,
-  0xe19975, 0xefa27b, 0xeda58b, 0xd4835c,
+  0xf5aa8f, 0xbb6f51, 0xf8a682, 0xdd8f75, 0xf8af96, 0xe18c67, 0xb16a4f, 0xdb8363, 0xbf7253,
+  0xf4a385, 0xfcab88, 0xf6a993, 0xe6906e,
 ]
 export function loadFacePaint(url, ready) {
   const paint = new T.TextureLoader().load(
@@ -101,6 +101,7 @@ const fragmentShader = /* glsl */ `
   uniform bool hasPaint;
   uniform sampler2D fringe;
   uniform vec2 cell;
+  uniform vec2 lash;
   uniform vec3 skin;
   uniform vec3 ground;
   uniform float openLid;
@@ -116,37 +117,35 @@ const fragmentShader = /* glsl */ `
     float x = abs(uv.x - .5);
     // Fade into the complexion around the temples, chin and back. Clamp
     // *before* addressing the atlas to avoid sampling the neighbouring face.
-    float eyelash = 1.-smoothstep(.082,.19,abs(uv.y-.311));
+    float eyelash = 1.-smoothstep(.09,.194,abs(uv.y-.35));
     float fade = (1.-smoothstep(.205 + .211*eyelash,.49,x))
       * smoothstep(.05,.151,uv.y) * (1.-smoothstep(.842,.975,uv.y))
       * smoothstep(.041,.104,local.z);
     vec3 ink = texture2D(atlas,(cell + clamp(uv,.025,.975)) * .25).rgb;
     ink *= mix(vec3(1.),skin/ground,smoothstep(.04,.23,ink.r));
-    float nose = (1.-smoothstep(.02,.115,x)) * smoothstep(.39,.49,uv.y)
-      * (1.-smoothstep(.69,.75,uv.y));
-    vec3 albedo = mix(skin,ink,fade * (1.-.66*nose));
+    vec3 albedo = mix(skin,ink,fade);
     vec2 blush = vec2((abs(local.x)-.101)/.056,(local.y-.017)/.030);
     albedo *= 1. - vec3(.0,.184,.119)*exp(-dot(blush,blush));
     // Occlude the iris with an arched upper lid. Keep the brow, eye paint,
     // freckles and cheek perfectly stationary through the full blink.
     float close = 1.-smoothstep(.08,1.,openLid);
-    float d = (x-.277)/.187;
-    float socket = (1.-smoothstep(.81,1.02,abs(d))) * fade;
-    float upper = .279 + .046*d*d - .049*d;
-    float lower = .399 - .033*d*d - .025*d;
+    float d = (x-.265)/.197;
+    float socket = (1.-smoothstep(.81,1.048,abs(d))) * fade;
+    float lower = lash.y - .026*d*d - .013*d;
+    float upper = min(lower-.018,lash.x + .033*d*d - .038*d);
     // A minimal face for untextured preview rigs or an image decode failure.
     if (!hasPaint) {
       float eye = smoothstep(upper-.012,upper,uv.y)*(1.-smoothstep(lower,lower+.007,uv.y));
-      float iris = 1.-smoothstep(.055,.064,length(uv-vec2(.5+sign(uv.x-.5)*.267,.337)));
+      float iris = 1.-smoothstep(.055,.064,length(uv-vec2(.5+sign(uv.x-.5)*.267,(lash.x+lash.y)*.5)));
       albedo = mix(skin,mix(vec3(.91,.86,.80),vec3(.05,.031,.025),iris),eye*socket);
       float line = (1.-smoothstep(.045,.154,x)) * (1.-smoothstep(.003,.011,abs(uv.y-.802+.5*x*x)));
       albedo = mix(albedo,vec3(.18,.056,.047),line*fade);
     }
     float gap = uv.y - mix(upper, lower, close);
-    float cover = smoothstep(upper-.039,upper+.004,uv.y)
-                * (1.-smoothstep(.002,.02 + .032*close,gap));
-    vec3 lid = skin*mix(vec3(.70,.54,.57),vec3(.99,.86,.88),smoothstep(upper-.028,lower,uv.y));
-    float weight = socket*smoothstep(.0,.24,close);
+    float cover = smoothstep(upper-.052,upper-.016,uv.y)
+                * (1.-smoothstep(.005,.025 + .045*close,gap));
+    vec3 lid = skin*mix(vec3(.81,.62,.63),vec3(1.01,.919,.906),smoothstep(upper-.028,lower,uv.y));
+    float weight = socket*smoothstep(.0,.19,close);
     albedo = mix(albedo,lid,weight*cover);
     albedo = mix(albedo,vec3(.026,.009,.018),weight*(1.-smoothstep(.005,.014,abs(gap))));
     // A broad directional cheek shadow, independent of the fine nose and
@@ -160,7 +159,7 @@ const fragmentShader = /* glsl */ `
                 - .24*(1.-smoothstep(-.087,-.031,local.y));
     float shade = light.z + side * light.x * 1.57 - .34*side*side + cheek * abs(side)
       - .5 * smoothstep(.098,.21,local.y) - .77 * (1.-smoothstep(-.16,-.112,local.y));
-    vec3 band = mix(vec3(.73,.57,.65),vec3(1.08,1.035,1.01),smoothstep(-.29,-.205,shade));
+    vec3 band = mix(vec3(.745,.604,.695),vec3(1.095,1.055,1.045),smoothstep(-.29,-.205,shade));
     vec2 maskUV = (local.xy + vec2(.2,.1) + light.xy * vec2(.022,.031)) / .4;
     float contact = texture2D(fringe,maskUV,1.).r * smoothstep(.014,.11,local.z)
       * smoothstep(.013,.103,local.y);
@@ -168,6 +167,12 @@ const fragmentShader = /* glsl */ `
     band *= mix(vec3(1.),vec3(.84,.72,.73),smoothstep(.085,.19,local.y));
     float edge = max(dot(normalize(n),normalize(view)),0.);
     vec3 outgoing = albedo * band;
+    // A small triangular side plane on the nose picks up the opposite
+    // hue from the key. Keep the far outline clean through a turn.
+    float flank = -sign(light.x)*local.x;
+    float tip = 1.-smoothstep(.008,.015,abs(local.y+.012+flank*.22));
+    float nose = smoothstep(.001,.009,flank)*(1.-smoothstep(.008,.018,flank));
+    outgoing *= 1.-vec3(.109,.266,.195)*nose*tip*fade*smoothstep(.13,.59,abs(light.x));
     outgoing += vec3(.25,.12,.082) * (1.-smoothstep(.0,.36,edge)) * max(shade,0.);
     outgoing *= mix(vec3(.32,.20,.20),vec3(1.),smoothstep(.06,.155,edge));
     gl_FragColor = vec4(outgoing,1.);
@@ -176,7 +181,7 @@ const fragmentShader = /* glsl */ `
     #include <fog_fragment>
   }`
 
-export function faceMaterial(alias, skin) {
+export function faceMaterial(alias, skin, eyelids) {
   const i = pilots.findIndex((pilot) => pilot.name.toLowerCase() === alias)
   if (i < 0) throw new Error('Missing face paint for ' + alias)
   return new T.ShaderMaterial({
@@ -189,6 +194,7 @@ export function faceMaterial(alias, skin) {
       hasPaint,
       fringe: { value: null },
       cell: { value: new T.Vector2(i % 4, Math.floor(i / 4)) },
+      lash: { value: new T.Vector2(...eyelids) },
       skin: { value: new T.Color(skin) },
       ground: { value: new T.Color(paper[i]) },
       openLid: { value: 1 },
