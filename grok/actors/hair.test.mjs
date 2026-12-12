@@ -87,3 +87,23 @@ test('Pathfinder’s ponytail bends above the ear and carries the ends past the 
     actor.dispose()
   }
 })
+
+test('Runekeeper’s rear locks remain visible over the docked train', () => {
+  const actor = createActor('seer', 'Runekeeper')
+  try {
+    actor.poseForRoster()
+    actor.root.updateMatrixWorld(true)
+    const chest = actor.root.getObjectByName('chest')
+    const hair = actor.root.getObjectByName('looseHair')
+    const train = actor.root.getObjectByName('train')
+    for (const y of [0.27, 0.32, 0.38, 0.44]) {
+      const at = chest.localToWorld(new Vector3(0, y, 0))
+      const ray = new Raycaster(new Vector3(at.x, at.y, -3), new Vector3(0, 0, 1))
+      const lock = ray.intersectObject(hair)[0]
+      const cloth = ray.intersectObject(train)[0]
+      assert.ok(lock && cloth && lock.distance < cloth.distance, 'rear silhouette at ' + y)
+    }
+  } finally {
+    actor.dispose()
+  }
+})

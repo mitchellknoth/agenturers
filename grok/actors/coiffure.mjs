@@ -39,10 +39,10 @@ export function coiffure(w, head, alias, base, shine, length) {
   function surface(u, t, sector = Math.floor(u * n)) {
     const s = u * n - sector,
       seed = Math.cos((tau * (sector + 0.4) * 5) / n)
-    const envelope = smooth((t - 0.65) / 0.35),
+    const envelope = smooth((t - 0.50) / 0.50),
       shrink = envelope ** 1.4
     const center = 0.48 + 0.18 * seed
-    const tipBias = hand * (0.54 + 0.34 * Math.sin(sector * 2.1))
+    const tipBias = hand * (0.76 + 0.46 * Math.sin(sector * 2.1))
     const axis = ((sector + s + (center - s) * shrink + tipBias * envelope) / n) * tau - Math.PI
     const front = (1 + Math.cos(axis)) * 0.5,
       side = 1 - Math.max(0, Math.cos(axis))
@@ -56,7 +56,7 @@ export function coiffure(w, head, alias, base, shine, length) {
     const ridge = Math.sin(Math.PI * s) ** 2
     const wave = Math.sin(lat)
     const shell =
-      0.005 * ridge * Math.sin(Math.PI * t) + 0.002 * Math.cos(3 * axis) * Math.sin(Math.PI * t)
+      0.012 * ridge * Math.sin(Math.PI * t) + 0.002 * Math.cos(3 * axis) * Math.sin(Math.PI * t)
     const flare = flick * (0.66 + 0.44 * seed) * envelope
     const lean = hand * 0.02 * envelope * Math.sin(sector)
     const quiff = smith ? Math.max(0, Math.cos(lat)) * (0.029 + 0.024 * Math.cos(axis + 1.1)) : 0
