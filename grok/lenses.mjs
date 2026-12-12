@@ -127,7 +127,10 @@ function partyFrame(count, width, height, turn, spacing = 0) {
   )
   const margin = front + (profile - front) * turnWeight
   const span = count === 4 ? 3 * 0.717 : (count - 1) * (upright ? 0.56 : 0.64)
-  const sleeveWidth = (count - 1) * spacing + (count === 4 ? 0.94 : 0.97) + 0.2 * turnWeight
+  // The forward pilot in a pair can swing a long cape past the elbow.
+  const rear = Math.sin(turn / 2) ** 2
+  const allowance = count === 2 ? 1.09 + 0.09 * rear : count === 4 ? 0.94 : 0.97
+  const sleeveWidth = (count - 1) * spacing + allowance + 0.2 * turnWeight
   const actorWidth = spacing ? Math.max(span + margin, sleeveWidth) : span + margin
   const top = Math.min(0.2, Math.max(count === 4 ? 0.1 : 0.11, 78 / height))
   const view = Math.max(1.49, actorWidth / aspect)
