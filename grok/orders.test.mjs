@@ -89,3 +89,30 @@ test('rune recommendation drafts are separate, pinned, opt-in and contain no pri
     assert.equal(runeOrder({...state,self:{...state.self,...self}}),null)
   assert.equal(runeOrder({...state,battle:{slot:0}}),null)
 })
+
+test('each Bot prepares exactly one saved identity and stops before moving', () => {
+  for (const pilot of pilots) {
+    const others = pilots
+      .filter((p) => p !== pilot)
+      .toSorted((a, b) => b.name.length - a.name.length)
+    for (const group of [undefined, [], others.slice(0, 3)]) {
+      const prompt = muster({ ...pilot, label: 'PRIVATE', style: 'PRIVATE' }, group)
+      const create = `enter_world once name="${pilot.name}" role="${pilot.role}" party=${JSON.stringify(group?.map((p) => p.name) ?? [])}`
+      assert.ok(prompt.length <= 1000)
+      assert.equal(prompt.match(/enter_world/g)?.length, 1)
+      assert.ok(prompt.includes('Never entered? ' + create))
+      assert.match(
+        prompt,
+        /Save token \+ public self\.id.*Resume both or stop.*Pin expectedHero=saved ID with token.*inspect_world.*Check ID\/name\/role.*mismatch\? Stop/,
+      )
+      assert.match(
+        prompt,
+        /missing or ambiguous.*[Ss]top.*watch link.*self\.id.*Stop without moving or fighting/i,
+      )
+      assert.match(prompt, /Keep tokens out of chat and URLs/)
+      assert.doesNotMatch(prompt, /PRIVATE|act_in_world|companion_turn|await_party_turn|[:;]/)
+      if (group) assert.ok(prompt.includes('without changing it'))
+      else assert.match(prompt, /companion turns/)
+    }
+  }
+})

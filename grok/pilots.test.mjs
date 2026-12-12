@@ -19,8 +19,12 @@ test('pilot mapping admits known active seats once and keeps names and instructi
   })
   assert.deepEqual(roster, [{ ...pilots[0], label: 'Private' }])
   assert.doesNotMatch(expedition(roster[0]), /Private|DO NOT COPY/)
+  assert.equal(expedition({ ...pilots[0], name: 'PRIVATE' }), null)
   for (const pilot of pilots) {
     assert.ok(expedition(pilot).length <= 1000)
+    assert.equal(expedition({ ...pilot, label: 'PRIVATE', style: 'PRIVATE' }), expedition(pilot))
+    assert.match(expedition(pilot), /Never entered\? enter_world once.*Save token \+ public self\.id.*Resume both or stop.*expectedHero=saved ID.*inspect_world.*mismatch\? Stop/)
+    assert.doesNotMatch(expedition(pilot),/[:;]/)
     assert.match(expedition(pilot), /act_in_world.*brief=true.*cooldownMs.*afterCooldown/)
     assert.match(expedition(pilot), /Agenturers World/)
     assert.match(expedition(pilot), /hunts.*inRange.*forecast.*unmarkedStrikeDamage/)

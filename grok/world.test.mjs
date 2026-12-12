@@ -510,6 +510,18 @@ test('SDK companion uses its own bearer and captain watch, browser assigns priva
   t.after(() => sdk.close())
   const tool = (name, args) => sdk.callTool({ name, arguments: args })
   const guest = (await tool('enter_world', { name: 'Glasswing', role: 'seer' })).structuredContent
+  // Two private saves can have precisely the same public name and role.
+  const twin = (await tool('enter_world', { name: 'Glasswing', role: 'seer' })).structuredContent
+  const pin = { token: guest.token, expectedHero: guest.self.id }
+  const mixed = { ...pin, token: twin.token }
+  const mismatch = async (name, data) => {
+    const result = await tool(name, data)
+    assert.ok(result.isError)
+    assert.match(result.content[0].text, /different hero/i)
+    assert.ok(!JSON.stringify(result).includes(twin.self.id))
+  }
+  await mismatch('inspect_world', mixed)
+  assert.equal((await tool('inspect_world', pin)).structuredContent.self.id, guest.self.id)
   const lead = (await tool('enter_world', { name: 'Marshal', role: 'warden', party: ['Glasswing'] })).structuredContent
   const response = await fetch(worker.origin + '/world/act', {
     method: 'POST',
@@ -532,12 +544,15 @@ test('SDK companion uses its own bearer and captain watch, browser assigns priva
   const watch = (await tool('watch_world', { id: lead.self.id })).structuredContent
   assert.ok(watch.party[watch.battle.slot].controlled)
   assert.ok(!('controllers' in watch.tactics))
-  const args = { token: guest.token, expectedHero: guest.self.id, captain: lead.self.id, rev: watch.self.rev, action: 'rest' }
+  const args = { ...pin, captain: lead.self.id, rev: watch.self.rev, action: 'rest' }
   for (const invalid of [{ expectedHero: undefined }, { token: lead.token }, { action: 'flee' }, { action: 'strike' }, { target: 'e-0' }])
     assert.ok((await tool('companion_turn', { ...args, ...invalid })).isError)
   await delay(320)
+  await mismatch('companion_turn', { ...args, ...mixed })
   const r = await tool('companion_turn', args)
   assert.ok(!r.isError, JSON.stringify(r.content))
+  // The rejected save must not inherit the other Bot's retry receipt.
+  await mismatch('companion_turn', { ...args, ...mixed })
   const result = r.structuredContent
   assert.equal(result.self.id, lead.self.id)
   assert.equal(result.self.rev, watch.self.rev + 1)

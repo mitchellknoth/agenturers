@@ -1,4 +1,4 @@
-import { pilots } from './pilots.mjs'
+import { heroEntry, pilots } from './pilots.mjs'
 
 export function heroId(value) {
   return typeof value === 'string' && /^p-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value)
@@ -43,7 +43,10 @@ export function muster(member, group) {
       new Set([p.name, ...names]).size !== names.length + 1)
   )
     return null
-  return `${rules} Resume your own ${p.name} via inspect_world with this chat’s token. Only on first play with no prior save, enter_world name="${p.name}" role="${p.role}" party=${JSON.stringify(names ?? [])}. Save the token. Stop on any error or identity mismatch. ${names ? 'In town, check that your party matches. Report differences without changing it.' : 'You will take companion turns with this identity.'} Return your public watch link and self.id. Stop without moving or fighting.`
+  const duty = names
+    ? 'In town, check that your party matches. Report differences without changing it.'
+    : 'You will take companion turns with this identity.'
+  return `${rules} Use this Bot’s original chat. If an existing save is missing or ambiguous, stop. ${heroEntry(p, names ?? [])} ${duty} Return your public watch link and self.id. Stop without moving or fighting.`
 }
 
 function captain(state, member) {

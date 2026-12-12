@@ -37,9 +37,18 @@ with sync_playwright() as pw:
     click(owner, "Set up Bot turns")
     rows = find(".messenger")
     expect(rows).to_have_count(4)
-    for i in range(4):
+    setup_writes = []
+    owner.on("request", lambda req: setup_writes.append(req.url)
+             if req.url.endswith(("/act", "/join")) else None)
+    for i, name in enumerate(("Marshal", "Ironwright", "Pathfinder", "Runekeeper")):
         rows.nth(i).locator("button").click()
-        assert ["Marshal", "Ironwright", "Pathfinder", "Runekeeper"][i] in owner.evaluate("window.draft")
+        draft = owner.evaluate("window.draft")
+        assert len(draft) <= 1000 and draft.count("enter_world") == 1
+        assert f'enter_world once name="{name}"' in draft
+        assert ('party=[]' if i else 'party=["Ironwright","Pathfinder","Runekeeper"]') in draft
+        assert draft.index("Save token + public self.id") < draft.index("expectedHero=saved ID") < draft.index("inspect_world")
+        assert "Check ID/name/role" in draft and "Stop without moving or fighting" in draft
+    assert not setup_writes, setup_writes
     capture(owner, "gather")
     owner.keyboard.press("Escape")
     with owner.expect_response("**/world/join") as response:
