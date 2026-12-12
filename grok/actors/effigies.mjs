@@ -37,6 +37,21 @@ function veil(f, mantle, s, ghost, color, edge) {
     ]
   }
   f.shell(mantle, color, 14, 12, path, true)
+  if (ghost && s === 1) {
+    // The mantle turns outward on the shield side. Its colored return is
+    // broad enough to survive the camera pullback during an attack.
+    f.shell(
+      mantle,
+      0x678396,
+      5,
+      12,
+      (u, t) => {
+        const [x, y, z] = path(0.5 + 0.39 * u + 0.06 * Math.sin(Math.PI * t), t)
+        return [x + 0.006, y, z + 0.009]
+      },
+      true,
+    )
+  }
   f.shell(mantle, edge, 2, 12, (u, t) => {
     const [x, y, z] = path(0.12 + 0.033 * u, t)
     return [x, y, z - 0.002]
@@ -129,13 +144,13 @@ function specter(f, rig, c) {
     f.shell(chest, s === 1 ? 0x365469 : 0x496476, 10, 14, stole, true)
     // The turned-back lapel shows a broad band of faded blue. The stitched
     // crescents follow its curvature and stop before the hooked point.
-    if (s === -1) {
+    if (s === 1) {
       const inlay = (color, curve, width, start, end, lift = 0.012) =>
         f.shell(chest, color, 2, 12, (u, t) => {
           const [x, y, z] = stole(curve(t) + width * u, start + (end - start) * t)
-          return [x - 0.007, y, z + lift]
+          return [x + 0.008, y, z + lift]
         })
-      inlay(0x587e93, (t) => 0.31 + 0.17 * Math.sin(t * Math.PI), 0.4, 0.23, 0.97)
+      inlay(0x7496a8, (t) => 0.31 + 0.17 * Math.sin(t * Math.PI), 0.4, 0.23, 0.97)
       for (const start of [0.39, 0.64]) {
         inlay(0xb6bfab, (t) => 0.34 + 0.3 * Math.sin(Math.PI * t), 0.05, start, start + 0.19, 0.018)
       }
@@ -519,7 +534,7 @@ export function buildEffigy(f, rig, design, c) {
           0.157 * r * Math.cos(a),
         ]
       })
-      if (s === -1) {
+      if (s === 1) {
         f.rod(hand, c.trim, [-0.064, -0.215, 0.143], [-0.074, -0.33, 0.151], 0.008)
         f.plate(
           hand,
