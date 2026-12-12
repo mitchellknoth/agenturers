@@ -729,6 +729,22 @@ kbd {
   min-height: 59px;
   flex: 1 0 59px;
 }
+.road-feedback:empty {
+  display: none;
+}
+@media (max-width: 480px), (max-height: 430px) {
+  dialog:has(.road-feedback) { padding: 16px; max-height: 94dvh; }
+  dialog:has(.road-feedback) h2 { font-size: 21px; }
+  dialog:has(.road-feedback) p { margin: 8px 0; font-size: 17px; }
+}
+#hunts .road-review {
+  width: auto;
+  align-self: flex-start;
+  margin: 0 10px 6px;
+  padding: 6px 12px;
+  min-height: 44px;
+  font-size: 15px;
+}
 #hunts button.hunt {
   background: transparent;
 }
