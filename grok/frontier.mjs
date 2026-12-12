@@ -89,7 +89,7 @@ $('help').onclick = () =>
     'Play with Grok Bot prepares a quest for your primary Bot. Send it in Grok to have the Bot choose its own route, fights and rests. Follow its watch link. Replay shows up to 24 recent actions. Select Live to return.',
     'For separate Bot chats, choose Set up Bot turns. In the captain’s watch link open Party in town and assign each Bot using its own watch link. A diamond marks a linked companion. Copy its turn from Party when it acts. The captain can always take over.',
     'Enter world gives you a separate hero saved in this browser. Move with WASD or tap the ground. Drag to orbit, use the map to travel, or tap a creature to approach.',
-    'Select Party to choose up to three companions before joining. Swap them in Cinderwatch, Dawnpost or Wayfarer’s Rest. Your party takes turns and shares HP and XP. Travel near a foe or choose Engage to begin battle. Each turn draws a counter if the foe survives. Flee returns you to town.',
+    'Select Party to choose up to three companions before joining. Swap them in Cinderwatch, Dawnpost or Wayfarer’s Rest. Party members take turns using the captain’s HP and level. Travel near a foe or choose Engage to begin battle. Each turn draws a counter if the foe survives. Flee returns you to town.',
     'At level 3, open Party and Training in town to teach Glasswing a skill, even in reserve. In a watch view, Party also lets you copy a follow-up quest for the original Bot chat.',
     'With linked Bots, Party → Shared expedition prepares a draft for each active chat. Send companions first and the captain last. Each Bot waits for its turn and picks a move. Use single turns if the chats cannot run together.',
     'Select the level badge to inspect sigils. Choose one at level 2 and switch at full health.',
@@ -170,7 +170,7 @@ $('company').onclick = () => {
       : snapshot.battle
         ? 'Finish the encounter before changing companions in town.'
         : town
-          ? 'Choose companions in turn order. Remove one to free a slot. The party shares health and experience.'
+          ? 'Choose companions in turn order. Remove one to free a slot. Party members fight using the captain’s HP and level.'
           : 'Visit a town to change your party. Select a town on the map to travel.',
   )
   if (expedition || expeditionPlan(snapshot)) {
@@ -193,7 +193,7 @@ $('company').onclick = () => {
       refreshTraining = null
       dialog(
         'Assign Bot turns',
-        'Each linked Bot chooses its own moves. This party earns the XP. The captain can always take over. Changing formation clears links.',
+        'The captain can cover a linked Bot’s turn. Effective hits, blocks and heals can earn its own hero base XP when the captain qualifies. Direct contributors have priority for the 32 reward places. Changing formation clears links.',
         watch
           ? 'Send each draft to the captain’s original chat. Wait for confirmation before the next one.'
           : 'Select a companion to grant or remove control in town.',
@@ -510,7 +510,7 @@ function update(s) {
     refreshExpedition?.(progress)
     if (progress.end) {
       expedition = null
-      notice(progress.end + ' · +' + progress.xp + ' XP')
+      notice(progress.end + ' · Captain +' + progress.xp + ' XP')
     }
   }
   const entering = s.battle && snapshot?.battle?.target !== s.battle.target
@@ -692,7 +692,7 @@ function update(s) {
   if (before && self.xp > before.xp) {
     const level = self.level > before.level
     $('readout').textContent =
-      'Victory · +' + (self.xp - before.xp) + ' XP' + (level ? ' · Level ' + self.level : '')
+      (self.kills > before.kills ? 'Victory' : 'XP gained') + ' · +' + (self.xp - before.xp) + ' XP' + (level ? ' · Level ' + self.level : '')
     if (level) world?.cue('level')
     if (before.level < 3 && self.level >= 3 && s.tactics?.training && !watch)
       $('readout').textContent += ' · Train in town'

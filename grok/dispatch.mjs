@@ -116,7 +116,9 @@ export function expeditionPanel(root, plan, watch) {
   manual.readOnly = true
   manual.rows = 4
   manual.setAttribute('aria-label', 'Copy draft manually')
-  root.append(progress)
+  const rewards = document.createElement('p')
+  rewards.textContent = 'Progress tracks the captain. Linked Bots can earn personal base XP for effective turns when reward places are available.'
+  root.append(progress, rewards)
   const lines = plan.orders.map(({ pilot, leader, text }) => {
     const line = row(pilot, pilot.name, (leader ? 'Captain' : 'Companion') + ' · ' + pilot.role)
     if (leader && !watch) {
@@ -150,7 +152,7 @@ export function expeditionPanel(root, plan, watch) {
   root.append(message, manual)
   return ({ end, acting, wins, moves, xp }) => {
     const title = end || acting + ' to act'
-    const details = wins + ' / 2 wins · ' + moves + ' / 24 actions · +' + xp + ' XP'
+    const details = wins + ' / 2 wins · ' + moves + ' / 24 actions · Captain +' + xp + ' XP'
     if (progress.firstChild.textContent !== title) progress.firstChild.textContent = title
     if (progress.lastChild.textContent !== details) progress.lastChild.textContent = details
     for (const { line, name } of lines) {
