@@ -115,6 +115,14 @@ try {
   assert.equal((await look(guest)).self.rev,0)
   await capture('training', cap.token)
   await cool(cap)
+  if (process.env.RUNE_EXPEDITION_PYTHON) {
+    const {spawn} = await import('node:child_process')
+    const proc = spawn(process.env.RUNE_EXPEDITION_PYTHON,['proof/rune-expedition.py',origin],{stdio:['pipe','inherit','inherit']})
+    proc.stdin.end(JSON.stringify([cap.self.id,cap.token]))
+    assert.equal(await new Promise(resolve=>proc.on('close',resolve)),0)
+    const ended = await tool('await_party_turn',{...pin(guest),captain:cap.self.id,startRev:4,startKills:1,waitMs:1})
+    assert.deepEqual([ended.status,ended.reason],['finished','rune_changed'])
+  }
   const dusk = {rev:4,action:'train',member:'Runekeeper',skill:'dusk'}
   await owner(dusk)
   await stop()
