@@ -45,10 +45,14 @@ export function scoutTail(brush, loose) {
     (u, t) => {
       const { p, side, normal, radius } = frames[Math.round(t * rows)]
       const a = 2 * Math.PI * u + 1.2 * t
+      // The bound neck stays round. Below the clasp the braid fans into
+      // a flattened, twisting underlayer, visible between the free locks.
+      const fan = Math.sin(Math.PI * t) * t
+      const edge = 1 - fan * (.52 + .26 * Math.sin(2 * a + t * 3))
       return p
         .clone()
-        .addScaledVector(side, radius * Math.cos(a))
-        .addScaledVector(normal, 0.71 * radius * Math.sin(a))
+        .addScaledVector(side, radius * edge * Math.cos(a))
+        .addScaledVector(normal, (.71 - .43 * fan) * radius * Math.sin(a))
         .toArray()
     },
     3,
@@ -61,7 +65,9 @@ export function scoutTail(brush, loose) {
   // behind it. Their roots share the motion of the underlying cross-section.
   for (const [start, end, angle, width, peel, drop] of [
     [0.17, 0.92, 1.19, 0.037, 0.04, -0.065],
-    [0.36, 0.97, -0.45, 0.03, 0.074, 0.067],
+    [0.28, 0.96, -0.63, 0.028, 0.094, 0.093],
+    [0.23, 0.84, 2.31, 0.018, 0.079, -0.072],
+    [0.54, 0.98, 1.85, 0.012, 0.096, -0.043],
     [0.17, 0.57, 3.22, 0.0065, 0.058, -0.018],
   ]) {
     const arc = (t) => start + (end - start) * t
@@ -71,7 +77,7 @@ export function scoutTail(brush, loose) {
       21,
       (u, t) => {
         const { p, side, normal, radius } = section(arc(t))
-        const a = angle + 1.17 * arc(t)
+        const a = angle + 1.17 * arc(t) + .43 * Math.sin(Math.PI*t)
         const wave = Math.sin(Math.PI * t)
         const r = radius + peel * wave ** 1.6
         const across = width * wave ** 0.84 * (2 * u - 1)

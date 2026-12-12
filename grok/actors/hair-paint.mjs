@@ -25,6 +25,7 @@ export function hairMaterial(base, shine) {
       varying vec3 sight;
       varying vec3 keyWorld;
       varying vec3 sceneTint;
+      varying float throughLight;
       #include <common>
       ${portraitLighting}
       #include <morphtarget_pars_vertex>
@@ -36,6 +37,19 @@ export function hairMaterial(base, shine) {
         vec4 mvPosition=modelViewMatrix*vec4(transformed,1.);
         wn=normalize(inverseTransformDirection(normalMatrix*normal,viewMatrix));
         sight=inverseTransformDirection(-mvPosition.xyz,viewMatrix);
+        // Use incident scene light for transmission; the studio fill above
+        // continues to keep the painted surface readable in shadow.
+        throughLight=0.;
+        #if NUM_DIR_LIGHTS > 0
+          float energy=0.;
+          for(int i=0;i<NUM_DIR_LIGHTS;i++){
+            float weight=dot(directionalLights[i].color,vec3(.2126,.7152,.0722));
+            throughLight+=weight*smoothstep(-.18,.85,
+              dot(normalize(mvPosition.xyz),directionalLights[i].direction));
+            energy+=weight;
+          }
+          throughLight/=max(.001,energy);
+        #endif
         local=position;
         brush=uv;
         dye=pigment;
@@ -52,6 +66,7 @@ export function hairMaterial(base, shine) {
       varying vec3 sight;
       varying vec3 keyWorld;
       varying vec3 sceneTint;
+      varying float throughLight;
       #include <fog_pars_fragment>
       float stroke(float d,float radius,float aa){
         return 1.-smoothstep(radius,radius+aa,abs(d));
@@ -69,41 +84,46 @@ export function hairMaterial(base, shine) {
         // they never drag a highlight from the whorl to the tip.
         float arc=local.y+.13*local.x-.08*local.z+.34*local.x*local.x;
         float height=.248+.012*sin(11.*local.x+.45);
-        float bend=.014*sin(3.8*k)+.009*sin(4.*s+k);
-        float band=1.-smoothstep(.008,.064,abs(arc-height-bend));
-        float segment=smoothstep(.08,.25,s)*(1.-smoothstep(.68,.97,s));
-        float lightSide=smoothstep(-.28,.32,local.x+.53*local.z+.05);
-        float sweep=band*(.21+.79*lightSide)*(.62+.38*facing);
-        col=mix(col,silk,sweep*(.046+.24*segment+.07*seed));
-        float painted=1.-smoothstep(.003,.021,abs(arc-height-bend+.002));
-        col=mix(col,silk,painted*segment*lightSide*(.03+.17*seed));
-        // Small, irregular catches inside the broad reflection. Their hue
-        // comes from the hair pigment; the far side of the head stays quiet.
-        float catchPlane=exp(-((local.x-.085)/.112)*((local.x-.085)/.112))*smoothstep(.04,.14,local.z);
-        float dash=stroke(arc-height-bend-.007,.003,max(.002,fwidth(arc)));
-        col=mix(col,silk,.32*catchPlane*dash*segment*smoothstep(.32,.84,seed)*facing);
-        // The pony folds away from the forward crown key. A short accent
-        // crosses the outward roll just beyond its clasp.
-        float pony=(1.-smoothstep(-.32,-.23,local.x));
-        float crest=(local.y-.32+.22*(local.x+.34))/.062;
-        col=mix(col,silk,pony*exp(-crest*crest)*(.10+.17*segment)*(.45+.55*facing));
-        // A broad, tapered plane gives the descending locks volume. Keep its
-        // brightest interval short so adjacent locks do not become parallel pipes.
-        float flute=sin(3.14159*s);
-        float shoulder=.5+.5*cos(3.3*t+.7*k);
-        float plane=smoothstep(.09,.88,flute)*(.06+.13*shoulder)*(.28+.72*facing);
-        col=mix(col,silk,plane*(.60+.40*seed));
-        // A lower, diffuse return helps the long curtains turn over the
-        // shoulder. Clip the satin glint to the body of selected sections.
-        float lower=1.-smoothstep(.022,.17,abs(arc+.16+.08*local.x));
-        col=mix(col,silk,lower*(.035+.12*lightSide)*(.45+.55*facing));
-        float end=smoothstep(.20,.38,t)*(1.-smoothstep(.61,.86,t));
-        float tapered=stroke(s-.72-.08*sin(t*5.+k),.008,aa);
-        float selected=smoothstep(.62,.89,seed)*(1.-smoothstep(.045,.17,aa));
-        col=mix(col,silk,tapered*end*selected*.12);
-        float rim=1.-smoothstep(.06,.36,abs(dot(n,normalize(sight))));
-        float rimKey=smoothstep(.04,.85,dot(n,normalize(vec3(.60,.39,-.53))));
-        col=mix(col,silk,rim*(.028+.14*rimKey));
+        float bend=.020*sin(k*1.73)+.018*(s-.5)*sin(k*2.1)+.007*cos(4.*s+k);
+        float lightSide=smoothstep(-.27,.29,local.x+.48*local.z+.06);
+        float comb=s-.48-.13*sin(4.2*t+k);
+        float spread=.28+.10*seed;
+        float width=clamp(fwidth(arc),.002,.05);
+        float envelope=1.-smoothstep(.012,.072,abs(arc-height-bend));
+        col=mix(col,silk,envelope*(.025+.035*lightSide));
+        // A pair of uneven brush marks follows the local part. The narrower
+        // edge runs out before its backing wash; the gaps show the root dye.
+        float cover=1.-smoothstep(.06,spread,abs(comb));
+        float press=.004+.017*cover;
+        float distance=arc-height-bend+.012*comb;
+        float wash=1.-smoothstep(press,press+.019+width,abs(distance));
+        float nib=1.-smoothstep(.002,.007+width,abs(distance+.006));
+        col=mix(col,silk,cover*wash*(.12+.24*seed)*(.39+.61*lightSide)*(.56+.44*facing));
+        col=mix(col,silk,nib*cover*cover*(.045+.13*seed)*lightSide);
+        // Anchor a dark fold and its soft return to a lock. Vary where each
+        // starts and tapers; their widths vanish below a pixel at field size.
+        float gate=smoothstep(.13,.42,t)*(1.-smoothstep(.65,.99,t));
+        float h=s-.32-.18*sin(4.6*t+k*2.3);
+        float fold=stroke(h,.021+.038*gate,aa+.032);
+        float detail=1.-smoothstep(.04,.21,aa);
+        col*=1.-.24*gate*fold*detail*(.47+.53*seed);
+        float sweep=stroke(h-.22,.021,aa+.084);
+        float lower=1.-smoothstep(.025,.26,abs(local.y+.20+.18*local.x+.11*sin(k)));
+        col=mix(col,silk,gate*sweep*detail*(.095+.15*lower)*(.55+.45*facing));
+        // The loop of the gathered pony folds towards the sky. Paint its
+        // raised shoulder separately from the lower, shadowed waterfall.
+        float pony=smoothstep(.27,.40,-local.x);
+        float crest=local.y-.315+.34*(local.x+.37)+.018*sin(6.*s+k);
+        float roll=1.-smoothstep(.014,.098,abs(crest));
+        float grain=.5+.5*cos(6.283*(s-.15*sin(3.4*t+k)));
+        col=mix(col,silk,pony*roll*(.07+.19*grain)*(.64+.36*facing));
+        // Warm light catches the thin edge, especially with the viewer
+        // opposite the key. Pigment still determines most of its colour.
+        vec3 view=normalize(sight);
+        float rim=1.-smoothstep(.04,.48,abs(dot(n,view)));
+        float lip=smoothstep(.08,.72,abs(dot(n,keyWorld)));
+        vec3 amber=silk*vec3(1.12,.86,.72)+vec3(.15,.049,.021);
+        col=mix(col,amber,rim*(.058+.32*lip*(.32+.68*throughLight)));
         float crop=1.-smoothstep(.695,.715,dye);
         float fade=1.-smoothstep(-.084,.205,local.y);
         vec3 nap=mix(ground*.66,silk,.036+.075*fade)*(.88+.15*facing);
