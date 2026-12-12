@@ -848,3 +848,10 @@ kbd {
     font-size: 15px;
   }
 }
+
+@media (max-width: 480px) {
+  #panel:has(.point-guide) { max-height: 94dvh; padding: 16px; }
+  #panel:has(.point-guide) h2 { font-size: 21px; }
+  #panel .point-guide { font-size: 16px; margin: 8px 0; }
+  #panel .point-guide ~ button { font-size: 16px; padding: 6px; min-height: 44px; }
+}
