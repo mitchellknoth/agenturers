@@ -6,7 +6,7 @@ Start a local game and choose **Inspect** on the roster. Rotate with a drag or t
 
 ## Field attire
 
-The [concept sheet](../proof/wayfarer/concept.webp) is an original illustration. The four figures from left to right are Ironwright, Marshal, Pathfinder and Runekeeper. The comparison sheets use the game’s models in a WebGL studio under the same light and camera, with equipment hidden. The top row uses the release 18 actor code. Each revision uses its own roster pose. The remaining screenshots come from local play with the built page at `020c305` and reduced motion enabled.
+The [concept sheet](../proof/wayfarer/concept.webp) is an original illustration. The four figures from left to right are Ironwright, Marshal, Pathfinder and Runekeeper. The comparison sheets use the game’s models in a WebGL studio under the same light and camera, with equipment hidden. The top row uses the release 18 actor code. Each revision uses its own roster pose. The remaining screenshots come from local play with the built page at `61b14e7` and reduced motion enabled.
 
 [Costumes](../proof/wayfarer/compareCostume.jpg) · [Full figures](../proof/wayfarer/compareFull.jpg) · [Three angles](../proof/wayfarer/full.jpg) · [All thirteen](../proof/wayfarer/pose.jpg)
 
