@@ -112,7 +112,7 @@ export function assignPanel(root, state, save, copy) {
 
 // Copying is a local action. Never infer that a recipient is running or that
 // a turn was sent from clipboard success.
-export function expeditionPanel(root, plan, watch) {
+export function expeditionPanel(root, plan, watch, validate) {
   root.id = 'dispatch'
   const progress = document.createElement('div')
   progress.id = 'expeditionProgress'
@@ -129,6 +129,7 @@ export function expeditionPanel(root, plan, watch) {
   const rewards = document.createElement('p')
   rewards.textContent = 'Progress tracks the captain. Linked Bots can earn personal base XP for effective turns when reward places are available.'
   root.append(progress, rewards)
+  let checking = false
   const lines = plan.orders.map(({ pilot, leader, text }) => {
     const line = row(pilot, pilot.name, (leader ? 'Captain' : 'Companion') + ' · ' + pilot.role)
     if (leader && !watch) {
@@ -137,14 +138,29 @@ export function expeditionPanel(root, plan, watch) {
       line.append(label)
     } else {
       const copy = button('Copy', async () => {
+        if (checking) return
+        checking = true
         manual.hidden = true
+        manual.value = ''
+        const active = () => !copy.disabled && root.isConnected && root.closest('dialog')?.open
+        try {
+          if (!await validate() || !active()) {
+            if (active()) message.textContent = 'The party updated. Check the current turn and copy again.'
+            return
+          }
+        } catch {
+          if (active()) message.textContent = 'Could not verify this expedition. Try again when connected.'
+          return
+        } finally {
+          checking = false
+        }
         try {
           await navigator.clipboard.writeText(text)
-          if (copy.disabled || !root.isConnected) return
+          if (!active()) return
           copy.textContent = 'Copied'
           message.textContent = 'Draft copied for ' + pilot.name + '. Send it in the original chat.'
         } catch {
-          if (copy.disabled || !root.isConnected) return
+          if (!active()) return
           message.textContent = 'Copy this draft for ' + pilot.name + '.'
           manual.value = text
           manual.hidden = false
@@ -171,6 +187,7 @@ export function expeditionPanel(root, plan, watch) {
       if (copy) copy.disabled = Boolean(end)
     }
     if (end) {
+      manual.value = ''
       manual.hidden = true
       message.textContent = canReturn ? 'Open Party for a fresh expedition or a return to Cinderwatch.' :
         'These drafts have ended. Open Party for a new expedition.'

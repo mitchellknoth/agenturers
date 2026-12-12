@@ -2208,3 +2208,172 @@ test('stored Dusk survives restart, charges once, and records only actual capped
   assert.equal(watched.enemies.find(e=>e.id===target).forecast.charged,false)
   assert.equal((await read('watch',{id:guest.self.id})).tactics.lastRune,undefined)
 })
+
+test('Runekeeper training is owner-pinned, L5 and canonical, closes prior expeditions, and survives roster edits', async t => {
+  const {db,invoke,reopen} = clockWorld(t)
+  const join = async (name,role) => (await invoke('join',{name,role,party:[]})).json()
+  const keeper = await join('Runekeeper','seer'), impostor = await join('Runekeeper','ranger')
+  const train = (h,rev,skill,pin=h.self.id) => invoke('act',{rev,action:'train',member:'Runekeeper',skill},h.token,pin)
+  db.exec('UPDATE players SET xp=199,level=4')
+  assert.equal((await train(keeper,0,'dawn')).status,409)
+  db.exec('UPDATE players SET xp=200,level=5')
+  assert.equal((await train(keeper,0,'dawn',null)).status,400)
+  assert.equal((await train(keeper,0,'dawn',impostor.self.id)).status,409)
+  assert.equal((await train(impostor,0,'dawn')).status,409)
+  const saved = await (await train(keeper,0,'dawn')).json()
+  assert.equal(saved.tactics.training.Runekeeper,'dawn')
+  reopen()
+  assert.equal((await train(keeper,0,'dawn')).status,200)
+  assert.equal((await train(keeper,0,'dusk')).status,409)
+  const ended = await (await invoke('await',{captain:keeper.self.id,startRev:0,startKills:0,waitMs:1},keeper.token,keeper.self.id)).json()
+  assert.equal(ended.reason,'rune_changed')
+  const act = async (action,rev,rest={}) => {
+    t.mock.timers.tick(301)
+    const r = await invoke('act',{action,rev,...rest},keeper.token,keeper.self.id)
+    assert.equal(r.status,200,await r.clone().text())
+    return r.json()
+  }
+  const target = 'e-0'
+  await act('engage',1,{target})
+  const hit = await act('mark',2,{target})
+  assert.equal(hit.enemies.find(e=>e.id===target).hp,2)
+  const fact = {skill:'dawn',amount:6,foe:'wraith 1'}
+  assert.deepEqual(hit.lastPartyRune,fact)
+  await act('flee',3)
+  await act('train',4,{member:'Runekeeper',skill:'dusk'})
+  for(let rev=5;rev<30;rev++) await act('party',rev,{party:rev%2?['Ironwright']:[]})
+  reopen()
+  const watch = await (await invoke('watch',{id:keeper.self.id,replay:true})).json()
+  assert.equal(watch.replay.length,24)
+  assert.ok(watch.replay.every(entry=>!entry.rune))
+  assert.deepEqual(watch.lastPartyRune,fact)
+  assert.equal(watch.tactics.training,undefined)
+  const personal = await (await invoke('look',{},keeper.token)).json()
+  assert.deepEqual(personal.tactics.lastRune,{skill:'dawn',amount:6})
+  assert.equal(personal.tactics.training.Runekeeper,'dusk')
+})
+
+test('Dusk handoff uses actual remaining Mark time and landed HP at the 26/27 Lantern boundary', async t => {
+  const {db,invoke} = clockWorld(t)
+  const captain = await (await invoke('join',{name:'Marshal',role:'warden',party:['Runekeeper']})).json()
+  const id = captain.self.id, target = 'e-40'
+  const foe = db.prepare('SELECT x,z FROM enemies WHERE id=?').get(target)
+  db.prepare("UPDATE players SET level=5,xp=200,sigil='stone',x=?,z=? WHERE id=?").run(foe.x,foe.z,id)
+  const act = async (action,rev) => {
+    const r = await invoke('act',{action,rev,target},captain.token,id)
+    assert.equal(r.status,200,await r.clone().text())
+    return r.json()
+  }
+  let rev=0
+  for (const [startHp,elapsed,remaining,partyHp] of [[27,7999,0,3],[27,8000,1,0],[26,8000,0,3]]) {
+    db.prepare('UPDATE players SET xp=200,level=5,hp=12,ready=0 WHERE id=?').run(id)
+    db.prepare('UPDATE enemies SET hp=?,marked=0,until=0 WHERE id=?').run(startHp,target)
+    db.prepare("UPDATE parties SET runekeeper='dusk',target=?,life=(SELECT life FROM enemies WHERE id=?),turn=2,setup=NULL WHERE player=?").run(target,target,id)
+    db.prepare('INSERT OR REPLACE INTO elite_counters VALUES(?,2)').run(target)
+    const hit = await act('mark',rev++)
+    assert.equal(hit.self.hp,3)
+    assert.deepEqual(hit.lastPartyRune,{skill:'dusk',amount:3,foe:'Mire Lantern'})
+    t.mock.timers.tick(elapsed)
+    const inspect = await (await invoke('look',{},captain.token,id)).json()
+    const expected = inspect.enemies.find(e=>e.id===target)
+    assert.equal(expected.hp - expected.forecast.strikeDamage,remaining)
+    const result = await act('strike',rev++)
+    assert.equal(result.self.hp,partyHp)
+    assert.equal(result.enemies.find(e=>e.id===target).hp,remaining)
+  }
+})
+
+test('outside hits and counters can erase an observed rune benefit before the Mark commits', async t => {
+  const {db,invoke} = clockWorld(t)
+  const join = async (name,role) => (await invoke('join',{name,role,party:[]})).json()
+  const keeper = await join('Runekeeper','seer'), ally = await join('Other','warden')
+  async function play(who,action,rev,body={}) {
+    t.mock.timers.tick(301)
+    const reply = await invoke('act',{rev,action,...body},who.token,who.self.id)
+    assert.equal(reply.status,200,await reply.clone().text())
+    return reply.json()
+  }
+  db.prepare('UPDATE players SET xp=200,level=5 WHERE id=?').run(keeper.self.id)
+  for(const [i,skill] of ['dawn','dusk'].entries()) {
+    const target = i ? 'e-40' : 'e-11'
+    await play(keeper,'train',4*i,{member:'Runekeeper',skill})
+    const {x,z} = db.prepare('SELECT x,z FROM enemies WHERE id=?').get(target)
+    db.prepare('UPDATE players SET x=?,z=?').run(x,z)
+    if (i) db.prepare('INSERT OR REPLACE INTO elite_counters VALUES(?,2)').run(target)
+    const state = await play(keeper,'engage',4*i+1,{target})
+    const preview = state.enemies.find(e=>e.id===target).forecast
+    if (i) assert.equal(preview.markCounterDamage,12)
+    else assert.equal(preview.markDamage,16)
+    await play(ally,'engage',3*i,{target})
+    await play(ally,i?'guard':'strike',3*i+1,i?{}:{target})
+    const result = await play(keeper,'mark',4*i+2,{target})
+    assert.equal(result.lastPartyRune,undefined)
+    const replay = await (await invoke('watch',{id:keeper.self.id,replay:true})).json()
+    assert.equal(replay.replay.at(-1).damage,10)
+    assert.equal(replay.replay.at(-1).rune,undefined)
+    assert.equal((await (await invoke('look',{},keeper.token)).json()).tactics.lastRune,undefined)
+    await play(keeper,'flee',4*i+3)
+    await play(ally,'flee',3*i+2)
+  }
+})
+
+test('reserve rune training works in each town and lineup changes keep the rune but revoke the guest', async t => {
+  const {db,invoke} = clockWorld(t)
+  const leader = await (await invoke('join',{name:'Marshal',role:'warden',party:[]})).json()
+  const rk = await (await invoke('join',{name:'Runekeeper',role:'seer'})).json()
+  db.prepare('UPDATE players SET xp=200,level=5 WHERE id=?').run(leader.self.id)
+  let rev = 0
+  async function write(action,body) {
+    t.mock.timers.tick(301)
+    const r = await invoke('act',{rev:rev++,action,...body},leader.token,leader.self.id)
+    assert.equal(r.status,200,await r.clone().text())
+    return r.json()
+  }
+  for(const [x,z,skill] of [[0,0,'dawn'],[-40,-32,'dusk'],[40,32,'dawn']]) {
+    db.prepare('UPDATE players SET x=?,z=? WHERE id=?').run(x,z,leader.self.id)
+    await write('train',{member:'Runekeeper',skill})
+    await write('party',{party:['Runekeeper']})
+    await write('assign',{member:'Runekeeper',controller:rk.self.id})
+    const dropped = await write('party',{party:[]})
+    assert.deepEqual(dropped.tactics.controllers,{})
+    assert.equal(dropped.tactics.training.Runekeeper,skill)
+    const attempt = await invoke('companion',{captain:leader.self.id,rev,action:'rest'},rk.token,rk.self.id)
+    assert.equal(attempt.status,403)
+  }
+})
+
+test('one guest in two parties retains the latest real decision across old retries and captain cover', async t => {
+  const {db,invoke,reopen} = clockWorld(t)
+  const join = async (name,role,party) => (await invoke('join',{name,role,party})).json()
+  const guest = await join('Runekeeper','seer',[])
+  const a = await join('First','warden',['Runekeeper'])
+  const b = await join('Second','warden',['Runekeeper'])
+  async function command(cap,op,body,who=cap) {
+    t.mock.timers.tick(301)
+    const response = await invoke(op,op==='companion'?{...body,captain:cap.self.id}:body,who.token,who.self.id)
+    assert.equal(response.status,200,await response.clone().text())
+    return response.json()
+  }
+  for(const [cap,target,skill] of [[a,'e-0','dawn'],[b,'e-40','dusk']]) {
+    db.prepare("UPDATE players SET level=5,xp=200,hp=12,sigil='stone' WHERE id=?").run(cap.self.id)
+    await command(cap,'act',{action:'assign',rev:0,member:'Runekeeper',controller:guest.self.id})
+    await command(cap,'act',{action:'train',rev:1,member:'Runekeeper',skill})
+    const {x,z} = db.prepare('SELECT x,z FROM enemies WHERE id=?').get(target)
+    db.prepare('UPDATE players SET x=?,z=? WHERE id=?').run(x,z,cap.self.id)
+    if (skill==='dusk') db.prepare('INSERT INTO elite_counters VALUES(?,2)').run(target)
+    await command(cap,'act',{action:'engage',rev:2,target,opener:'Runekeeper'})
+    await command(cap,'companion',{action:'mark',rev:3,target},guest)
+  }
+  reopen()
+  await command(a,'companion',{action:'mark',rev:3,target:'e-0'},guest)
+  const look = async h => (await invoke('look',{},h.token,h.self.id)).json()
+  assert.deepEqual((await look(guest)).tactics.lastRune,{skill:'dusk',amount:3})
+  assert.equal((await look(a)).lastPartyRune.skill,'dawn')
+  assert.equal((await look(a)).tactics.lastRune,undefined)
+  await command(a,'act',{action:'flee',rev:4})
+  db.prepare('UPDATE players SET x=15,z=-14 WHERE id=?').run(a.self.id)
+  await command(a,'act',{action:'engage',rev:5,target:'e-1',opener:'Runekeeper'})
+  await command(a,'act',{action:'mark',rev:6,target:'e-1'})
+  assert.equal((await look(a)).tactics.lastRune.skill,'dawn')
+  assert.equal((await look(guest)).tactics.lastRune.skill,'dusk')
+})

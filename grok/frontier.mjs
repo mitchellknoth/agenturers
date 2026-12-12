@@ -13,7 +13,7 @@ import { companions, quest, continueQuest, skillName } from './party.mjs'
 import { paintCompany, partyEditor, portrait } from './company.mjs'
 import { expeditionPlan, expeditionProgress, observedReturn, returnDraft } from './expedition.mjs'
 import { prepareParty, assignPanel, expeditionPanel } from './dispatch.mjs'
-import { turnOrder } from './orders.mjs'
+import { runeOrder, turnOrder } from './orders.mjs'
 import { drillSeat, sameDrillBasis } from './drill.mjs'
 import { commandPanel } from './first-command-panel.mjs'
 import { canPrepareCommand } from './first-command.mjs'
@@ -199,7 +199,18 @@ function showExpedition() {
       : 'Send a draft to each companion’s active chat, then play the captain here. Each Bot waits for its turn.',
     'Uses Grok credits. Bots stop after two wins, 24 actions, defeat or repeated timeouts. If chats can’t run together, use single turns in Party.',
   )
-  refreshExpedition = expeditionPanel(dispatchRoot(), expedition, watch)
+  const plan = expedition
+  refreshExpedition = expeditionPanel(dispatchRoot(), plan, watch, async () => {
+    if (expedition !== plan) return false
+    if (watch) {
+      const data = await replayData()
+      if (expedition !== plan || live !== data) return false
+      update(data)
+    } else {
+      await refresh()
+    }
+    return expedition === plan
+  })
   refreshExpedition(expeditionProgress(expedition, snapshot))
 }
 let refreshDrill
@@ -383,6 +394,12 @@ $('company').onclick = () => {
     const draft = option(invitation, () => rehearse('Marshal'))
     draft.disabled = Boolean(expedition)
   }
+  if (watch && runeOrder(snapshot)) {
+    const draft = runeOrder(snapshot)
+    option('Copy rune comparison for the captain chat', () => {
+      if (!expedition && runeOrder(snapshot) === draft) copyQuest(draft, 'the captain')
+    }).disabled = Boolean(expedition)
+  }
   if (watch && !turn) {
     const draft = continueQuest(snapshot.self, snapshot.party)
     if (draft) option('Copy next quest for the original Bot chat', () => copyQuest(draft))
@@ -392,7 +409,8 @@ $('company').onclick = () => {
       if (!canEdit() || locked || performance.now() < ready || !snapshot.actions.includes('train'))
         return
       $('panel').close()
-      act('train', { member, skill })
+      if (member === 'Runekeeper' && expedition) return
+      act('train', { member, skill }, member === 'Runekeeper' ? snapshot.self.id : undefined)
     }, rehearse, () => Boolean(expedition))
   }
   controls()
@@ -786,16 +804,20 @@ function acceptWatch(data, id) {
 async function replayData() {
   const g = generation,
     id = ++seq
+  if (parentCard && replayRequest) throw Error('Another history read is pending')
   const data = parentCard
     ? await new Promise((resolve, reject) => {
-        replayRequest = { id, resolve, reject }
+        const timeout = setTimeout(() => {
+          if (replayRequest?.id === id) replayRequest = null
+          reject(Error('History read timed out'))
+        }, 9000)
+        replayRequest = { id, resolve, reject, timeout }
         send('tools/call', { name: 'watch_world', arguments: { id: watch, replay: true } }, id)
       })
     : await request('watch', { id: watch, replay: true })
   if (g !== generation || data.self.id !== watch) throw Error('Spectator changed')
-  const { replay, ...current } = data
-  if (acceptWatch(current, id)) live = { ...current, replay }
-  return { self: current.self, replay }
+  if (acceptWatch(data, id)) live = data
+  return data
 }
 const historyView = theater(
   world,
@@ -818,7 +840,6 @@ function update(s) {
     const { self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay, lastPartyRune } =
       s
     live = { self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay, lastPartyRune }
-    if (historyView.active) return
   }
 
   if (expedition) {
@@ -839,6 +860,7 @@ function update(s) {
     }
     for (const id of ['openReturn', 'copyReturn']) if ($(id)) $(id).disabled = true
   }
+  if (watch && historyView.active) return
   const entering = s.battle && snapshot?.battle?.target !== s.battle.target
   const leaving = snapshot?.battle && !s.battle
   if ($('panel').open && ($('seats') || $('watchId'))) {
@@ -1475,7 +1497,8 @@ if (parentCard) {
     const initial = m.method === 'ui/notifications/tool-result'
     const data = (initial ? m.params : m.result)?.structuredContent
     if (!initial && replayRequest && m.id === replayRequest.id) {
-      const { resolve, reject } = replayRequest
+      const { resolve, reject, timeout } = replayRequest
+      clearTimeout(timeout)
       replayRequest = null
       if (data?.self?.id === watch && Array.isArray(data.replay)) resolve(data)
       else reject(Error('Replay unavailable'))

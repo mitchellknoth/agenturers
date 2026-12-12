@@ -73,3 +73,17 @@ test('only public pilot details enter drafts and only the captain can be asked t
       assert.match(prompt, /Stop before any controlled seat/)
   }
 })
+
+test('rune recommendation drafts are separate, pinned, opt-in and contain no private inputs', async () => {
+  const {runeOrder} = await import('./orders.mjs')
+  const id = 'p-52a05e65-fadd-4cb1-9632-ce35f033b378'
+  const state = {self:{id,name:'Marshal',role:'warden',level:5,hp:12,rev:8},town:'Cinderwatch',party:[],
+    tactics:{controllers:{Runekeeper:'PRIVATE'},training:{Runekeeper:'dusk'},lastRune:{skill:'dusk',amount:3}}}
+  const draft = runeOrder(state)
+  assert.match(draft,/rev=8/)
+  assert.ok(draft.includes(id) && draft.includes('confirms') && draft.includes('uncertain expedition'))
+  assert.ok(!draft.includes('PRIVATE') && draft.length<=1000)
+  for (const self of [{id:'bad'},{name:'Runekeeper',role:'ranger'},{level:4},{hp:0}])
+    assert.equal(runeOrder({...state,self:{...state.self,...self}}),null)
+  assert.equal(runeOrder({...state,battle:{slot:0}}),null)
+})

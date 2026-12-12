@@ -1,3 +1,4 @@
+import { runeResult } from './rune-text.mjs'
 import { canPrepareCommand } from './first-command.mjs'
 import { drillSeat } from './drill.mjs'
 import { portrait } from './company.mjs'
@@ -28,6 +29,13 @@ const lessons = {
   Marshal: {
     role: 'warden',
     paths: [],
+  },
+  Runekeeper: {
+    role: 'seer',
+    paths: [
+      ['dawn', 'Mark a fresh foe', 'Deal up to 6 extra damage while the foe is at full HP.'],
+      ['dusk', 'Mark through a charge', 'If the foe survives, pay the cheaper of the charged and ordinary Mark counters.'],
+    ],
   },
   Pathfinder: {
     role: 'ranger',
@@ -64,7 +72,7 @@ export function trainingPanel(root, train, rehearse, activeRun) {
   const message = lesson.querySelector('p')
   const confirm = lesson.querySelector('#train')
   root.append(nav, formation, lesson)
-  let member, selected, previous, current, busy
+  let member, selected, previous, current, busy, runeBasis
 
   function select(name) {
     member = name
@@ -72,7 +80,7 @@ export function trainingPanel(root, train, rehearse, activeRun) {
     const { role, paths: descriptions } = lessons[name]
     banner.querySelector('.face')?.remove()
     banner.prepend(portrait({ name }))
-    banner.querySelector('small').textContent = skillName(role) + ' · Lv 3'
+    banner.querySelector('small').textContent = skillName(role) + (name === 'Runekeeper' ? ' · Lv 5' : ' · Lv 3')
     banner.querySelector('h3').textContent = name
     paths.forEach((button, i) => {
       if (!descriptions[i]) return
@@ -132,8 +140,9 @@ export function trainingPanel(root, train, rehearse, activeRun) {
     const slot = party.findIndex((p) => p.name === member && p.role === lessons[member].role)
     const next = party[(slot + 1) % party.length]
     const pending = formation.querySelector('#saveParty')?.dataset.dirty === 'true'
-    const unlocked = self.level >= 3
-    const editable = actions.includes('train') && unlocked && !pending
+    const rune = member === 'Runekeeper'
+    const unlocked = self.level >= (rune ? 5 : 3)
+    const editable = actions.includes('train') && unlocked && !pending && !(rune && activeRun())
     const command = member === 'Marshal'
     rehearsal.hidden = !command && member !== 'Ironwright'
     rehearsal.textContent = command ? 'Compare First Command lessons' : 'Rehearse Crownfall'
@@ -149,6 +158,11 @@ export function trainingPanel(root, train, rehearse, activeRun) {
         : slot < 0 || party.length < 2 ? 'Add Ironwright and a partner to the confirmed formation.'
           : 'Rehearse in Cinderwatch at level 3 while alive and outside battle.'
     lesson.querySelector('.paths').hidden = command
+    if (rune) {
+      const basis = self.id + '/' + self.rev
+      if (runeBasis !== basis) selected = null
+      runeBasis = basis
+    }
     if (previous !== learned) selected = null
     previous = learned
     banner.querySelector('h3 + span').textContent = slot < 0 ? 'In reserve' : 'Next turn · ' + next.name
@@ -169,7 +183,12 @@ export function trainingPanel(root, train, rehearse, activeRun) {
             : 'Choose one path. You can switch for free in any town.'
     const help = command ? (learned ? 'Current lesson · ' + skillName(learned) :
       'Compare opening a fresh hunt with recovering under a charge before choosing your lesson.') : hint
-    if (message.textContent !== help) message.textContent = help
+    const guidance = rune ? [
+      activeRun() ? 'Finish the shared expedition before training.' : help,
+      'The last demonstrated effect stays on the public party card.',
+      current.lastPartyRune && 'Last rune used · ' + runeResult(current.lastPartyRune),
+    ].filter(Boolean).join(' ') : help
+    if (message.textContent !== guidance) message.textContent = guidance
     confirm.hidden = command || !editable
     confirm.disabled = busy || !selected
     confirm.textContent = selected ? 'Learn ' + skillName(selected) : 'Choose a path'

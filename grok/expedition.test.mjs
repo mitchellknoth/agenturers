@@ -143,3 +143,21 @@ test('a return requires a witnessed cutoff and complete public history without a
   assert.equal(check(4,2,s=>s.replay.at(-1).before.kills+=2),null)
   assert.equal(check(4,2,s=>s.replay[0].action='assign'),null)
 })
+
+test('captain training expires only drafts older than the public change, even if the poll skips turns', () => {
+  const plan = expeditionPlan(state)
+  const later = { ...state, self: {...self, rev:16}, events:[] }
+  const train = {action:'train', before:{kills:self.kills}, after:{rev:14,hp:80}}
+  const event = {id:8, actor:id, action:'train'}
+  const progress = extra => expeditionProgress(plan,{...later,...extra}).end
+  assert.equal(progress({replay:[train]}),'Training changed')
+  assert.equal(progress({events:[event]}),'Training changed')
+  assert.equal(progress({events:[event],replay:[]}),'Training changed')
+  assert.equal(progress({events:[{...event,actor:'other'}]}),'')
+  const next = expeditionPlan({...later,events:[event]})
+  assert.equal(expeditionProgress(next,{...later,events:[event],replay:[train]}).end,'')
+  const noEvents = expeditionPlan(later)
+  assert.equal(expeditionProgress(noEvents, {...later,self:{...later.self,rev:17},
+    events:[event],replay:[train,{action:'rest',after:{rev:17,hp:80}}]}).end,'')
+  assert.equal(progress({replay:[{...train,after:{rev:self.rev,hp:80}}]}),'')
+})

@@ -165,3 +165,10 @@
   #panel .paths button:has(svg) { grid-template-columns: 18% 1fr; }
   .paths svg { width: 100%; grid-row: span 3; }
 }
+
+@media (max-width: 600px) {
+  .students:has(button:nth-child(5):not([hidden])) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

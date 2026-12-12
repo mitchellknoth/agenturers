@@ -56,6 +56,7 @@ with sync_playwright() as pw:
 
     def copy(name):
         page.get_by_role("button",name="Copy expedition for "+name).click()
+        expect(find("#draftStatus")).to_contain_text(name)
 
     def check(text):
         assert len(text)<=1000 and all(s not in text for s in private)
