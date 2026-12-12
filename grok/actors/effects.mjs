@@ -34,10 +34,10 @@ export function buildEffects(body, color) {
   })
   const white = new T.MeshBasicMaterial({ color: 0xfff1d4, side: T.DoubleSide })
   const veil = new T.MeshBasicMaterial({
-    color,
+    color: 0x8deaff,
     side: T.DoubleSide,
     transparent: true,
-    opacity: 0.13,
+    opacity: 0.24,
     depthWrite: false,
   })
   function mesh(group, geo, mat) {
@@ -54,13 +54,35 @@ export function buildEffects(body, color) {
   tip.rotation.x = Math.PI / 2
   tip.position.z = 0.35
   const ward = joint(body, 'ward', 0, 1, 0.51)
-  mesh(ward, new T.CircleGeometry(0.78, 6), veil)
+  // A convex shield still reads from the encounter camera's side angle.
+  const shield = new T.LatheGeometry(
+    [new T.Vector2(0.78, 0), new T.Vector2(0.55, 0.22), new T.Vector2(0.01, 0.37)],
+    6,
+  ).rotateX(Math.PI / 2)
+  mesh(ward, shield, veil)
+  const rim = new T.MeshBasicMaterial({ color: 0x98efff, side: T.DoubleSide })
+  for (let i = 0; i < 3; i++) {
+    const rib = mesh(ward, ribbon(0.54, 0.047, Math.PI * 1.04), rim)
+    rib.rotation.set(0, Math.PI * 0.48, (i * Math.PI) / 3)
+    rib.scale.set(0.68, 1.4, 1)
+  }
   mesh(ward, new T.TorusGeometry(0.78, 0.023, 4, 6), glow)
   mesh(ward, new T.TorusGeometry(0.63, 0.015, 4, 6), glow).rotation.z = Math.PI / 6
   const seal = joint(body, 'seal', 0, 1.62, 0.47)
   mesh(seal, new T.TorusGeometry(0.5, 0.018, 4, 48), glow)
   mesh(seal, new T.TorusGeometry(0.44, 0.018, 4, 3), glow)
   mesh(seal, new T.TorusGeometry(0.44, 0.014, 4, 3), white).rotation.z = Math.PI
+  const renewal = joint(body, 'renewal')
+  const mint = new T.MeshBasicMaterial({ color: 0x96ffbc, side: T.DoubleSide })
+  const leaf = new T.OctahedronGeometry(1)
+  for (let i = 0; i < 7; i++) {
+    const a = (i * Math.PI * 2) / 7
+    const petal = mesh(renewal, leaf, mint)
+    petal.position.set(0.56 * Math.cos(a), 0.15 + (i % 3) * 0.18, 0.56 * Math.sin(a))
+    petal.scale.set(0.067, 0.18, 0.027)
+    petal.rotation.set(0.3, a, -0.48)
+  }
+  mesh(renewal, ribbon(0.51, 0.042, Math.PI * 1.8), mint).rotation.x = Math.PI / 2
   const ascent = joint(body, 'ascent')
   for (let i = 0; i < 3; i++) {
     const arc = mesh(ascent, ribbon(0.52 + i * 0.11, 0.042, Math.PI * 1.65), glow)
@@ -75,5 +97,5 @@ export function buildEffects(body, color) {
     shard.position.set(-Math.sin(a) * 0.51, Math.cos(a) * 0.51, 0.05 * (i % 3))
     shard.scale.set(0.018, 0.12, 0.025)
   }
-  for (const fx of [slash, nock, ward, seal, ascent, sparks]) fx.visible = false
+  for (const fx of [slash, nock, ward, seal, renewal, ascent, sparks]) fx.visible = false
 }

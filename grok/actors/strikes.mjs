@@ -16,6 +16,7 @@ export function strikeEffects(scene) {
   const edge = ribbon(1.035, 0.025, Math.PI * 1.05)
   const shaft = new T.CylinderGeometry(0.027, 0.039, 0.93, 6).rotateX(Math.PI / 2)
   const barb = new T.ConeGeometry(0.1, 0.31, 4).rotateX(Math.PI / 2).translate(0, 0, 0.52)
+  const diamond = new T.TorusGeometry(0.42, 0.033, 4, 4)
   const fang = new T.ConeGeometry(0.12, 0.78, 4)
   const colors = new Map()
   function material(color) {
@@ -57,6 +58,18 @@ export function strikeEffects(scene) {
       mesh(flight, arc, color)
       const lip = mesh(flight, edge, 0xfff3d5)
       lip.position.z = 0.025
+    } else if (style === 'brand') {
+      mesh(flight, diamond, color)
+      mesh(flight, diamond, 0xffeed0).scale.setScalar(0.62)
+      mesh(flight, sphere, color).scale.set(0.47, 0.47, 0.47)
+      for (const [scale, turn] of [
+        [1.8, 0],
+        [1.35, Math.PI / 4],
+      ]) {
+        const stamp = mesh(bloom, diamond, color)
+        stamp.scale.setScalar(scale)
+        stamp.rotation.z = turn
+      }
     } else if (style === 'spell') {
       mesh(flight, sphere, 0xffedff)
       for (let i = 0; i < 3; i++) {
@@ -94,6 +107,7 @@ export function strikeEffects(scene) {
       bloom,
       style,
       amount,
+      chest: b.root.getObjectByName('chest'),
       age: 0,
       hit: false,
       from: new T.Vector3(),
@@ -110,7 +124,9 @@ export function strikeEffects(scene) {
       }
       const { windup, travel, color } = timing(v.style)
       v.age += dt
-      v.to.copy(v.b.root.position).y += v.b.data.kind === 'king' ? 2.35 : 1.15
+      // Aim at the posed sternum, including the staged size of a regional guardian.
+      v.chest.getWorldPosition(v.to)
+      v.to.y += 0.22 * v.b.root.scale.y
       if (v.age < windup) continue
       const p = clamp((v.age - windup) / travel, 0, 1)
       if (!v.launched) {
@@ -131,6 +147,10 @@ export function strikeEffects(scene) {
         flight.rotateX(1.08)
         flight.rotateZ(-2.1 + 3.0 * p)
         flight.scale.setScalar(0.48 + 0.78 * lift)
+      } else if (v.style === 'brand') {
+        flight.quaternion.copy(camera.quaternion)
+        flight.rotateZ(Math.PI / 4 + Math.PI * (1 - p) ** 2)
+        flight.scale.setScalar(0.38 + 0.8 * p)
       } else if (v.style === 'spell') {
         flight.position.y += 0.35 * lift
         flight.rotateOnAxis(up, 7 * p)
@@ -159,6 +179,7 @@ export function strikeEffects(scene) {
         bloom.scale.x *= 1.5
         bloom.rotateZ(-0.45)
       }
+      if (v.style === 'brand') bloom.rotateZ(Math.PI * 0.25 * (1 - fade))
       if (v.style === 'rend') {
         bloom.scale.y *= 1.5
         bloom.rotateZ(0.27)

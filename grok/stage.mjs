@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { technique, timing } from './actors/combat.mjs'
+import { technique, beatLength, timing } from './actors/combat.mjs'
 import { strikeEffects } from './actors/strikes.mjs'
 import { contact, sigil } from './ornaments.mjs'
 import { createActor } from './actors.mjs'
@@ -42,6 +42,8 @@ export function stage(canvas, labels, onPoint) {
     actors = new Map(),
     fx = strikeEffects(scene),
     replay = []
+  let encounterReady = 0
+  let lastFighter = null
   let playbackTime = 0
   const ring = new T.Mesh(
     new T.RingGeometry(1.1, 1.18, 48),
@@ -181,6 +183,8 @@ export function stage(canvas, labels, onPoint) {
     fx.clear()
     signals.setHunts(null)
     replay.length = 0
+    encounterReady = 0
+    lastFighter = null
     playbackTime = shake = light.intensity = 0
     lift = pan = pullback = 0
   }
@@ -241,6 +245,8 @@ export function stage(canvas, labels, onPoint) {
       roadAxis = Math.atan2(previousSelf.x - s.self.x, previousSelf.z - s.self.z)
     previousSelf = s.self
     if (changed) {
+      encounterReady = 0
+      lastFighter = null
       acting = finishAfter = null
       if (battle) {
         const enemy = s.enemies.find((e) => e.id === battle.target)
@@ -313,7 +319,6 @@ export function stage(canvas, labels, onPoint) {
     const slots = battle
       ? turnSlots(events, hero, battle.target, members.length, incoming, lastBattle?.slot)
       : new Map()
-    let lastFighter = null
     const involvesHero = (event) => event.actor === hero || event.target === hero
     for (const e of events) {
       if (slots.has(e)) lastFighter = members[slots.get(e)].id
@@ -358,16 +363,20 @@ export function stage(canvas, labels, onPoint) {
   function replayEvents(dt, reduced) {
     playbackTime += dt
     const waiting = new Set()
+    let waitingEncounter = false
     for (let i = 0; i < replay.length;) {
       const { a, b, e, member } = replay[i]
       if (!valid(a) || !valid(b)) {
         replay.splice(i, 1)
         continue
       }
+      const encounterAction =
+        battle && (member || (a.data.id === battle.target && e.target === hero))
       // Concurrent fights may play together. Keep dependent actions in arrival order.
       if (
         !reduced &&
-        (a.busyUntil > playbackTime ||
+        ((encounterAction && (waitingEncounter || encounterReady > playbackTime)) ||
+          a.busyUntil > playbackTime ||
           b.busyUntil > playbackTime ||
           waiting.has(a) ||
           waiting.has(b) ||
@@ -375,15 +384,29 @@ export function stage(canvas, labels, onPoint) {
             !exchangeReady(a.root.position, b.root.position, a.destination, b.destination)) ||
           !fx.available())
       ) {
+        if (encounterAction) waitingEncounter = true
         waiting.add(a)
         waiting.add(b)
         i++
         continue
       }
       replay.splice(i, 1)
-      if (member && !reduced) acting = { a, until: playbackTime + 0.72 }
+
       const kind = a.data.kind || a.data.role
       const style = a !== b && technique(kind, e.action)
+      const beat = beatLength(style, e.action)
+      if (!reduced && beat) {
+        if (encounterAction) {
+          encounterReady = playbackTime + beat
+          a.busyUntil = b.busyUntil = encounterReady
+        } else if (style) {
+          // Recorded theater shots and free-roaming fights use their original contact clock.
+          const { windup, travel } = timing(style)
+          a.busyUntil = b.busyUntil = playbackTime + windup + travel + 0.035
+        }
+        if (member) acting = { a, until: playbackTime + beat }
+        else if (encounterAction) acting = { a: b, until: playbackTime + beat }
+      }
       if (style) {
         const diff = b.root.position.clone().sub(a.root.position)
         a.root.rotation.y = Math.atan2(diff.x, diff.z)
@@ -391,8 +414,6 @@ export function stage(canvas, labels, onPoint) {
         if (reduced) {
           showDamage(b.root.position.clone().add(V(0, 1.2, 0)), e.amount, true)
         } else {
-          const profile = timing(style)
-          a.busyUntil = b.busyUntil = playbackTime + profile.windup + profile.travel + 0.035
           fx.start(a, b, style, e.amount)
         }
       }
@@ -604,6 +625,7 @@ export function stage(canvas, labels, onPoint) {
       valid,
       (b, pos, color, amount) => {
         b.play('hit')
+        b.update(0, false)
         light.color.setHex(color)
         light.position.copy(pos)
         light.intensity = 14
