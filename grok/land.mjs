@@ -1,3 +1,5 @@
+import { terrainWidth, terrainSteps, elevation } from './terrain-surface.mjs'
+import { groundCover, vegetationShapes } from './understory.mjs'
 import { visibility } from './visibility.mjs'
 import { weatherFloor } from './wilderness.mjs'
 import { monument } from './monuments.mjs'
@@ -7,20 +9,11 @@ import horizon from './art/meridian.jpg'
 import { furnish, sigil, hearth } from './ornaments.mjs'
 import { landmarks } from './regions.mjs'
 const tau = 2 * Math.PI
-export { landmarks }
+export { landmarks, elevation }
 export function place(x, z) {
   return landmarks.reduce((a, b) =>
     Math.hypot(x - b[1], z - b[2]) < Math.hypot(x - a[1], z - a[2]) ? b : a,
   )[0]
-}
-export function elevation(x, z) {
-  const r = Math.hypot(x, z)
-  return (
-    Math.min(1, Math.max(0, (r - 6) / 18)) *
-    (1.7 * Math.sin(0.102 * x) * Math.cos(0.131 * z) +
-      0.35 * Math.sin(0.4 * z + x * 0.18) +
-      0.24 * Math.cos(0.57 * x - 0.35 * z))
-  )
 }
 function random(seed) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
@@ -125,7 +118,7 @@ export function landscape(scene) {
   grit.wrapS = grit.wrapT = T.MirroredRepeatWrapping
   grit.anisotropy = 4
   const rough = texture()
-  const ground = new T.PlaneGeometry(250, 250, 148, 148)
+  const ground = new T.PlaneGeometry(terrainWidth, terrainWidth, terrainSteps, terrainSteps)
   ground.rotateX(-Math.PI / 2)
   const pos = ground.attributes.position,
     colors = [],
@@ -133,7 +126,7 @@ export function landscape(scene) {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i),
       z = pos.getZ(i)
-    pos.setY(i, elevation(x, z) - 0.05)
+    pos.setY(i, elevation(x, z))
     const road = Math.min(
       Math.abs(x + Math.sin(0.13 * z) * 2),
       Math.abs(z - 2 * Math.sin(0.124 * x)),
@@ -169,6 +162,7 @@ export function landscape(scene) {
   weatherFloor(floor.material)
   scene.add(floor)
   const shapes = {
+    ...vegetationShapes(),
     ice: new T.OctahedronGeometry(0.55),
     halo: new T.TorusGeometry(1, 0.036, 6, 56),
     shrub: new T.OctahedronGeometry(0.58),
@@ -284,36 +278,8 @@ export function landscape(scene) {
     const y = elevation(x, z),
       h = 1.7 + rand() ** 2 * 7
     if (rand() < 0.64) {
-      add('block', 0x382b25, x, y + h * 0.24, z, 0.25, h * 0.6, 0.25)
-      for (let j = 0; j < 6; j++) {
-        const w = h * (0.46 - j * 0.065)
-        add(
-          'pine',
-          x > 22 ? 0x682430 : 0x132f38,
-          x,
-          y + h * (0.35 + j * 0.113),
-          z,
-          w,
-          h * 0.39,
-          w,
-          i + j,
-        )
-        for (let k = 0; k < 5; k++) {
-          const a = k * 1.256 + i + j
-          add(
-            'pine',
-            x > 22 ? 0x9a3432 : 0x1f4345,
-            x + Math.sin(a) * w * 0.34,
-            y + h * (0.28 + j * 0.113),
-            z + Math.cos(a) * w * 0.34,
-            w * 0.49,
-            h * 0.21,
-            w * 0.49,
-            a,
-            0.45,
-          )
-        }
-      }
+      const tint = x > 22 ? 0xd68573 : z < -45 && x < -35 ? 0xc9dee3 : 0xc0cfb8
+      add('spruce', tint, x, y, z, h, h, h, i)
     } else add('rock', 0x393543, x, y, z, h * 0.86, h * 0.65, h, i)
   }
   for (let i = 0; i < 2100; i++) {
@@ -333,23 +299,7 @@ export function landscape(scene) {
       i,
     )
   }
-  for (let i = 0; i < 5300; i++) {
-    const x = rand() * 126 - 63,
-      z = rand() * 126 - 63
-    if (Math.min(Math.abs(x), Math.abs(z), Math.abs(x + z)) < 3) continue
-    add(
-      'pine',
-      x > 21 ? 0x9a4642 : 0x757145,
-      x,
-      elevation(x, z) + 0.08,
-      z,
-      0.22,
-      rand() * 0.65 + 0.22,
-      0.14,
-      i,
-      rand() - 0.5,
-    )
-  }
+  groundCover(add, elevation, rand, random(7351))
   const fixtures = [],
     gateFires = []
   function roadFixture(x, y, z, radius, height) {
@@ -379,16 +329,18 @@ export function landscape(scene) {
   const sight = visibility()
   const terrain = []
   for (const [type, items] of Object.entries(batches)) {
-    const mat = ['light', 'flame'].includes(type)
-      ? new T.MeshBasicMaterial()
-      : type === 'ice'
-        ? new T.MeshStandardMaterial({
-            flatShading: true,
-            emissive: 0x124c6c,
-            roughness: 0.23,
-            metalness: 0.24,
-          })
-        : new T.MeshLambertMaterial({ map: grit, flatShading: true })
+    const mat = shapes[type].hasAttribute('color')
+      ? new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+      : ['light', 'flame'].includes(type)
+        ? new T.MeshBasicMaterial()
+        : type === 'ice'
+          ? new T.MeshStandardMaterial({
+              flatShading: true,
+              emissive: 0x124c6c,
+              roughness: 0.23,
+              metalness: 0.24,
+            })
+          : new T.MeshLambertMaterial({ map: grit, flatShading: true })
     const fixtureMaterial = items.some((item) => item[2]) ? mat.clone() : null
     mat.onBeforeCompile = sight.compile
     const groups = new Map()
@@ -414,6 +366,7 @@ export function landscape(scene) {
         if (fixture) fixture.parts.push({ batch, i, matrix })
       })
       batch.computeBoundingSphere()
+      batch.userData.viewDistance = ['sedge', 'rosette', 'fern'].includes(type) ? 34 : 69
       terrain.push(batch)
       scene.add(batch)
     }
@@ -506,7 +459,9 @@ export function landscape(scene) {
       cold.intensity = preview ? 27 : 7
       for (const batch of terrain) {
         const sphere = batch.boundingSphere
-        batch.visible = sphere.center.distanceToSquared(camera.position) < (sphere.radius + 69) ** 2
+        batch.visible =
+          sphere.center.distanceToSquared(camera.position) <
+          (sphere.radius + batch.userData.viewDistance) ** 2
       }
       for (const fixture of fixtures) {
         const visible = !sight.obstructs(fixture.bounds)

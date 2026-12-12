@@ -48,6 +48,18 @@ export function weatherFloor(material) {
       earth=mix(earth,vec3(.68,.92,1.),frost);
       earth=mix(earth,vec3(.055,.043,.049),ember);
       earth=mix(earth,vec3(.08,.22,.31),abbey);
+      // Broken shelves interrupt the broad silt flats. Lichen follows the
+      // upper edges, with fine fragments fading before they become subpixel.
+      float shelf=field(vec2(q.x*.77+q.y*.31,q.y*1.88)+patchy*.8);
+      float lip=smoothstep(.47,.56,shelf)*(1.-smoothstep(.56,.64,shelf));
+      float fragments=smoothstep(.53,.69,patchy+.10*grit);
+      float detail=1.-smoothstep(.11,.38,max(fwidth(q.x),fwidth(q.y)));
+      vec3 mineral=mix(vec3(.28,.23,.19),vec3(.23,.35,.29),fen);
+      mineral=mix(mineral,vec3(.49,.58,.60),frost);
+      mineral=mix(mineral,vec3(.31,.15,.11),ember);
+      earth=mix(earth,mineral,.55*fragments);
+      earth*=.68+smoothstep(.31,.73,shelf)*.65;
+      earth+=detail*lip*fragments*vec3(.13,.14,.10);
       diffuseColor.rgb=mix(diffuseColor.rgb,earth*(.46+grit*.73)*(.23+patchy*1.5),soil);
     `,
         )
