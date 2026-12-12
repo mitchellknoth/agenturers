@@ -53,6 +53,10 @@ export const actShape = {
   member: z.enum(pilots.map((pilot) => pilot.name)).optional(),
   controller: id.nullable().optional(),
   skill: z.enum(Object.values(lessons).flat()).optional(),
+  drill: z.strictObject({
+    hero: id, rev, level: z.number().int().positive(), hp: z.number().int().positive(),
+    sigil: z.enum(sigils).nullable()
+  }).optional().describe('For confirmed Crownfall training only, copy the basis from the private rehearsal.'),
   rev,
   sigil: z.enum(sigils).optional(),
   x: coord.optional(),
@@ -70,6 +74,7 @@ export const actSchema = z.strictObject(actShape).refine((a) => {
     (a.sigil !== undefined) === (a.action === 'attune') &&
     (a.member !== undefined) === (a.action === 'assign' || a.action === 'train') &&
     (a.action !== 'train' || lessons[a.member]?.includes(a.skill)) &&
+    (!a.drill || (a.action === 'train' && a.member === 'Ironwright' && a.rev === a.drill.rev)) &&
     (a.controller !== undefined) === (a.action === 'assign') &&
     (a.skill !== undefined) === (a.action === 'train') &&
     (a.x !== undefined) === move &&
@@ -103,7 +108,9 @@ function receiptFields(a, grant) {
   switch (a.action) {
     case 'assign': return ['assign', a.member, a.controller]
     case 'party': return ['party', a.party]
-    case 'train': return ['train', a.member, a.skill]
+    case 'train': return a.drill
+      ? ['train', a.member, a.skill, a.drill.hero, a.drill.rev, a.drill.level, a.drill.hp, a.drill.sigil]
+      : ['train', a.member, a.skill]
     case 'attune': return ['attune', a.sigil]
     default: return [a.action, a.x, a.z, a.target] // Preserve legacy command receipts.
   }
@@ -171,6 +178,72 @@ function forecast(hero, enemy, phase, activeRole, setup, skill) {
   if (skill === 'wellspring' && hero.hp + restHp(hero) > prediction.restCounterDamage)
     prediction.prepares = { rest: skill }
   return prediction
+}
+
+// Timing, opponent and opening phase belong to this rehearsal, independent of the live hunt.
+function crownfallDrill(hero, mode) {
+  if (
+    !mode ||
+    mode.town !== 'Cinderwatch' ||
+    mode.battle ||
+    !hero.hp ||
+    hero.level < 3 ||
+    mode.party.length < 2 ||
+    !Object.hasOwn(mode.training, 'Ironwright')
+  )
+    return
+  const iron = mode.party.findIndex(m => m.name === 'Ironwright' && m.role === 'warden')
+  if (iron < 0) return
+  const seat = (iron + 1) % mode.party.length
+  const partner = mode.party[seat]
+  const start = { ...hero, guard: 0 }
+  const foe = { kind: 'king', level: 2, hp: 26, maxHp: 80, markedMs: 0 }
+
+  function practice(skill, elapsed) {
+    const guarding = skill === 'cover'
+    const first = forecast(start, foe, 1, 'warden', null, skill)
+    const foeHp = foe.hp - (guarding ? 0 : first.markDamage)
+    if (!foeHp) return [start.hp, 0]
+    const hp = start.hp - (guarding ? first.guardedDamage : first.incomingDamage)
+    if (!hp) return [0, foeHp]
+    const setup = first.prepares?.[guarding ? 'guard' : 'mark']
+    const next = forecast(
+      { ...start, hp },
+      { ...foe, hp: foeHp, markedMs: guarding ? 0 : 8000 - elapsed },
+      2,
+      partner.role,
+      setup,
+      mode.training[partner.name]
+    )
+    const remaining = foeHp - next.strikeDamage
+    return [remaining ? hp - (next.attackCounterDamage ?? next.incomingDamage) : hp, remaining]
+  }
+  const rows = {}
+  for (const skill of lessons.Ironwright) {
+    rows[skill] = { early: practice(skill, 7999), late: practice(skill, 8000) }
+  }
+  function recommend(limit) {
+    // Prefer more finishes among safe choices. Retain an existing lesson on equal finishes.
+    const options = Object.entries(rows)
+      .map(([skill, { early, late }]) => ({
+        skill,
+        hp: Math.min(early[0], late[0]),
+        wins: Number(early[1] === 0) + Number(late[1] === 0)
+      }))
+      .filter(row => row.hp > 0 && start.hp - row.hp <= limit)
+    const learned = mode.training.Ironwright
+    options.sort(
+      (a, b) =>
+        b.wins - a.wins || Number(b.skill === learned) - Number(a.skill === learned) || b.hp - a.hp
+    )
+    return options[0]?.skill ?? null
+  }
+  return {
+    seat,
+    ...rows,
+    recommend: { protect: recommend(10), press: recommend(Infinity) },
+    basis: { hero: hero.id, rev: hero.rev, hp: hero.hp, level: hero.level, sigil: hero.sigil }
+  }
 }
 
 function enemyAt(e, now) {
@@ -394,7 +467,7 @@ export class WorldRoom {
         if (op === 'act') this.act(p, body, now, changed)
         if (now - p.seen > 30000) this.sql.exec('UPDATE players SET seen=? WHERE id=?', now, p.id)
         const brief = op === 'act' && url.searchParams.get('brief') === '1'
-        return this.snapshot(p.id, now, { owner: true, briefAction: brief ? body : null })
+        return this.snapshot(p.id, now, { owner: true, inspect: op === 'look', briefAction: brief ? body : null })
       })
       if (changed.size) this.waits.committed(changed)
       return Response.json(data, { status: op === 'join' ? 201 : 200 })
@@ -436,7 +509,7 @@ export class WorldRoom {
     )
     return { battle: { target, turn: 1, slot: 0 } }
   }
-  snapshot(id, now, { briefAction = null, owner = false } = {}) {
+  snapshot(id, now, { briefAction = null, owner = false, inspect = false } = {}) {
     const hero = this.first('SELECT ' + fields + ',guard,ready FROM players WHERE id=?', id)
     if (!hero) throw new WorldError(404, 'Unknown hero.')
     const { guard, ready, ...self } = hero
@@ -501,11 +574,13 @@ export class WorldRoom {
     const afterCooldown = available.filter(
       (a) => !['strike', 'mark', 'engage'].includes(a) || canAttack
     )
+    const drill = owner && inspect && crownfallDrill(self, mode)
     const tactics = {
       reach,
       restHp: restHp(self),
       sigils: choices,
       ...(owner && training && { training }),
+      ...(drill && { drill }),
       ...(owner && mode && { controllers: mode.controllers }),
       guarding: Boolean(guard),
       cooldownMs,
@@ -655,6 +730,11 @@ export class WorldRoom {
       }
       this.event(p.id, p.id, 'assign', 0, p.x, p.z)
     } else if (a.action === 'train') {
+      if (a.drill) {
+        const current = crownfallDrill(p, mode)?.basis
+        if (!current || Object.keys(current).some(key => current[key] !== a.drill[key]))
+          throw new WorldError(409, 'Rehearsal changed. Inspect again before choosing a lesson.')
+      }
       if (!Object.hasOwn(mode?.training ?? {}, a.member) || !lessons[a.member].includes(a.skill) || mode.training[a.member] === a.skill)
         throw new WorldError(409, 'Form a party and choose a different skill for this member.')
       this.sql.exec('UPDATE parties SET ' + a.member.toLowerCase() + '=? WHERE player=?', a.skill, p.id)

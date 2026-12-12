@@ -13,6 +13,8 @@ import { paintCompany, partyEditor, portrait } from './company.mjs'
 import { expeditionPlan, expeditionProgress } from './expedition.mjs'
 import { prepareParty, assignPanel, expeditionPanel } from './dispatch.mjs'
 import { turnOrder } from './orders.mjs'
+import { drillSeat, sameDrillBasis } from './drill.mjs'
+import { drillPanel } from './drill-panel.mjs'
 import { trainingPanel } from './training.mjs'
 import { towns, townAt } from './settlements.mjs'
 import './inspection.css'
@@ -65,6 +67,7 @@ function notice(text) {
   noticeTimer = setTimeout(() => ($('notice').hidden = true), 3700)
 }
 function dialog(title, ...lines) {
+  refreshDrill = null
   $('heading').textContent = title
   $('copy').replaceChildren()
   for (const line of lines) {
@@ -154,6 +157,46 @@ function showExpedition() {
   refreshExpedition = expeditionPanel(dispatchRoot(), expedition, watch)
   refreshExpedition(expeditionProgress(expedition, snapshot))
 }
+let refreshDrill
+async function rehearse() {
+  const opened = snapshot
+  if (expedition || drillSeat(opened) === null || $('saveParty')?.dataset.dirty === 'true') return
+  refreshTraining = null
+  dialog('Crownfall rehearsal')
+  const root = dispatchRoot()
+  let state = opened
+  if (!watch) {
+    root.textContent = 'Inspecting the confirmed party…'
+    try {
+      state = await request('look')
+    } catch {
+      if (root.isConnected) root.textContent = 'Inspection failed. Reopen rehearsal to try again.'
+      return
+    }
+    if (!root.isConnected || !$('panel').open) return
+    const basis = state.tactics?.drill?.basis
+    if (expedition || !basis || !sameDrillBasis(basis, opened.self) ||
+        !sameDrillBasis(basis, snapshot.self) || drillSeat(state) !== state.tactics.drill.seat) {
+      root.textContent = 'The party changed. Leave and reopen rehearsal.'
+      await refresh().catch(() => notice('Waiting for world connection'))
+      return
+    }
+  }
+  refreshDrill = drillPanel(root, state, {
+    drill: watch ? null : state.tactics.drill,
+    copy: copyQuest,
+    close: () => {
+      $('panel').close()
+      if (expeditionPlan(snapshot)) notice('Party → Shared expedition has fresh drafts. Send companions first.')
+    },
+    train: (skill, basis) => {
+      if (watch || expedition || !canEdit() || !sameDrillBasis(basis, snapshot.self)) return
+      $('panel').close()
+      act('train', { rev: basis.rev, member: 'Ironwright', skill, drill: basis })
+    }
+  })
+  controls()
+}
 function canEdit() {
   return !watch && snapshot?.self.hp && !snapshot.battle && townAt(snapshot.self)
 }
@@ -235,6 +278,10 @@ $('company').onclick = () => {
     warning.textContent = 'Changing formation clears all Bot assignments.'
     $('saveParty').before(warning)
   }
+  if (watch && drillSeat(snapshot) !== null) {
+    const draft = option('Prepare Crownfall in the captain chat', rehearse)
+    draft.disabled = Boolean(expedition)
+  }
   if (watch && !turn) {
     const draft = continueQuest(snapshot.self, snapshot.party)
     if (draft) option('Copy next quest for the original Bot chat', () => copyQuest(draft))
@@ -245,7 +292,7 @@ $('company').onclick = () => {
         return
       $('panel').close()
       act('train', { member, skill })
-    })
+    }, rehearse, () => Boolean(expedition))
   }
   controls()
 }
@@ -381,6 +428,7 @@ $('sigils').onclick = () => {
 }
 $('panel').addEventListener('close', () => {
   refreshTraining = null
+  refreshDrill = null
   refreshExpedition = null
   refreshSigils = null
   refreshHunts = null
@@ -784,6 +832,7 @@ function controls() {
   for (const id of ['camp', 'flee', 'engage']) $(id).disabled = busy
   if ($('saveParty') && snapshot) $('saveParty').disabled = busy || !canEdit()
   if (snapshot && $('panel').open) {
+    refreshDrill?.(snapshot, busy, Boolean(expedition))
     refreshSigils?.(snapshot, busy)
     refreshTraining?.(snapshot, busy)
   }
@@ -914,6 +963,8 @@ async function act(action, params = {}) {
     const s = await request('act', { action, rev: snapshot.self.rev, ...params })
     if (g !== generation) return
     update(s)
+    if (params.drill && expeditionPlan(snapshot))
+      notice('Lesson saved. Party → Shared expedition has fresh drafts. Send companions first.')
     poll()
   } catch (err) {
     if (g !== generation) return
