@@ -1028,3 +1028,36 @@ test('delegated turns bind the grant, captain revision and current enemy life', 
   assert.equal((await turn('mark', target)).status, 409)
   assert.equal((await (await invoke('look', {}, captain.token)).json()).battle, null)
 })
+
+test('wait windows finish on progression or lineup changes with guest authorization first', async (t) => {
+  const { db, invoke } = clockWorld(t)
+  const join = async (name, role, party) => (await invoke('join', { name, role, party })).json()
+  const c = await join('Marshal', 'warden', ['Glasswing', 'Pathfinder'])
+  const g = await join('Glasswing', 'seer')
+  const other = await join('Pathfinder', 'ranger')
+  const baseline = { captain: c.self.id, startRev: 1, startKills: 0, waitMs: 1000 }
+  const wait = (hero, extra) => invoke('await', { ...baseline, ...extra }, hero.token, hero.self.id)
+  const act = async (rev, action, extra) => {
+    t.mock.timers.tick(310)
+    const r = await invoke('act', { action, rev, ...extra }, c.token)
+    assert.equal(r.status, 200)
+  }
+  await act(0, 'assign', { member: 'Glasswing', controller: g.self.id })
+  const watched = wait(g)
+  await act(1, 'assign', { member: 'Pathfinder', controller: other.self.id })
+  assert.equal((await (await watched).json()).reason, 'assignment_changed')
+  assert.equal((await (await wait(c)).json()).reason, 'assignment_changed')
+  await act(2, 'party', { party: ['Glasswing', 'Pathfinder'] })
+  assert.equal((await (await wait(c, { startRev: 2 })).json()).reason, 'party_changed')
+  assert.equal((await wait(g)).status, 403)
+  for (const [sql, reason] of [
+    ['kills=2', 'kill_limit'], ['kills=0,rev=27', 'revision_limit'], ['rev=3,hp=0', 'captain_down']
+  ]) {
+    db.prepare('UPDATE players SET ' + sql + ' WHERE id=?').run(c.self.id)
+    const r = await (await wait(c, { startRev: 3 })).json()
+    assert.equal(r.status, 'finished')
+    assert.equal(r.reason, reason)
+    assert.equal(r.self.id, c.self.id)
+    assert.ok(!('controllers' in r.tactics))
+  }
+})

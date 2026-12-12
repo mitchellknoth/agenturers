@@ -2,7 +2,13 @@ import { z } from 'zod'
 import { joinSchema, actSchema, actShape, companionShape, companionSchema, watchSchema, tokenSchema } from './world.mjs'
 
 const empty = z.strictObject({})
-const schemas = { join: joinSchema, look: empty, act: actSchema, watch: watchSchema, companion: companionSchema }
+const waitSchema = z.strictObject({
+  captain: watchSchema.shape.id,
+  startRev: z.number().int().nonnegative(),
+  startKills: z.number().int().nonnegative(),
+  waitMs: z.number().int().min(1).max(15000).optional()
+})
+const schemas = { join: joinSchema, look: empty, act: actSchema, watch: watchSchema, companion: companionSchema, await: waitSchema }
 const worldUri = 'ui://agenturers/world.html'
 const privateHeaders = { 'cache-control': 'no-store' }
 
@@ -10,7 +16,7 @@ async function invoke(env, op, body, token, brief = false, expectedHero) {
   const parsed = schemas[op].safeParse(body)
   if (!parsed.success)
     return Response.json({ error: 'Invalid ' + op + ' parameters.' }, { status: 400 })
-  if (['look', 'act', 'companion'].includes(op) && !tokenSchema.safeParse(token).success) {
+  if (['look', 'act', 'companion', 'await'].includes(op) && !tokenSchema.safeParse(token).success) {
     return Response.json({ error: 'A valid bearer is required.' }, { status: 401 })
   }
   const stub = env.WORLD.get(env.WORLD.idFromName('frontier-v1'))
@@ -28,7 +34,7 @@ async function invoke(env, op, body, token, brief = false, expectedHero) {
 
 export async function browserWorld(req, env, url) {
   const op = url.pathname.slice('/world/'.length)
-  if (op === 'companion' || !Object.hasOwn(schemas, op)) return new Response(null, { status: 404 })
+  if (op === 'await' || op === 'companion' || !Object.hasOwn(schemas, op)) return new Response(null, { status: 404 })
   if (req.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } })
   const origin = req.headers.get('origin')
   if (origin && origin !== url.origin) return new Response(null, { status: 403 })
@@ -94,6 +100,8 @@ export function registerWorld(server, env, origin) {
           delete data.tactics.training
           delete data.tactics.controllers
         }
+        if (data.status === 'waiting')
+          return { structuredContent: data, content: [{ type: 'text', text: 'Waiting for a party turn.' }] }
         const share = new URL('/', origin)
         share.searchParams.set('watch', data.self.id)
         return {
@@ -153,6 +161,14 @@ export function registerWorld(server, env, origin) {
     z.strictObject({ token: tokenSchema, expectedHero: watchSchema.shape.id, ...companionShape }),
     null,
     false
+  )
+  tool(
+    'await_party_turn',
+    'Wait up to waitMs (1–15000, default 15000) for your party decision. Use your own bearer and expectedHero. Keep the same captain startRev and startKills throughout the run, taken after assignment. Ready includes public captain tactics.cooldownMs. Waiting means the deadline elapsed. Finished includes reason captain_down, kill_limit (+2), revision_limit (+24), party_changed or assignment_changed. A revoked or newer guest grant fails authorization. Use normal action tools to play.',
+    'await',
+    z.strictObject({ token: tokenSchema, expectedHero: watchSchema.shape.id, ...waitSchema.shape }),
+    null,
+    true
   )
   return worldUri
 }

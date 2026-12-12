@@ -544,3 +544,76 @@ test('SDK companion uses its own bearer and captain watch, browser assigns priva
   assert.equal(after.self.rev, next + 1)
   assert.equal(after.replay.filter((r) => r.before.rev === next).length, 1)
 })
+
+test('independent workerd SDK sessions wait for committed party turns and revocations', async (t) => {
+  const worker = await testWorld(t)
+  async function connect(name) {
+    const c = new Client({ name, version: '1' })
+    await c.connect(new StreamableHTTPClientTransport(new URL('/mcp', worker.origin)))
+    t.after(() => c.close())
+    return (name, args) => c.callTool({ name, arguments: args })
+  }
+  const lead = await connect('captain-chat')
+  const guest = await connect('guest-chat')
+  const l = (await lead('enter_world', { name: 'Marshal', role: 'warden', party: ['Glasswing'] })).structuredContent
+  const g = (await guest('enter_world', { name: 'Glasswing', role: 'seer' })).structuredContent
+  const auth = (hero) => ({ token: hero.token, expectedHero: hero.self.id })
+  const baseline = { captain: l.self.id, startRev: 1, startKills: 0 }
+  const wait = (chat, hero, extra = {}) => chat('await_party_turn', { ...auth(hero), ...baseline, ...extra })
+  const act = async (rev, action, more = {}) => {
+    await delay(320)
+    const r = await lead('act_in_world', { ...auth(l), rev, action, ...more })
+    assert.ok(!r.isError, JSON.stringify(r.content))
+    return r.structuredContent
+  }
+  const assign = { member: 'Glasswing', controller: g.self.id }
+  await act(0, 'assign', assign)
+  assert.ok((await wait(guest, g, { startRev: 0 })).isError)
+  for (const extra of [{ startRev: 2 }, { startKills: 1 }, { expectedHero: l.self.id }, { waitMs: 15001 }])
+    assert.ok((await wait(guest, g, extra)).isError)
+  const field = (await wait(lead, l)).structuredContent
+  assert.equal(field.status, 'ready')
+  assert.ok(!('controllers' in field.tactics || 'token' in field))
+  assert.deepEqual((await wait(guest, g, { waitMs: 5 })).structuredContent, { status: 'waiting' })
+
+  const waiting = wait(guest, g)
+  await act(1, 'engage', { target: 'e-0' })
+  assert.match((await wait(guest, g, { waitMs: 1 })).content[0].text, /429/)
+  await act(2, 'guard')
+  const ready = (await waiting).structuredContent
+  assert.equal(ready.status, 'ready')
+  assert.equal(ready.battle.slot, 1)
+  assert.equal(ready.self.rev, 3)
+  assert.ok(ready.tactics.cooldownMs > 0)
+  assert.ok(!('controllers' in ready.tactics || 'training' in ready.tactics))
+  const captainWait = wait(lead, l)
+  await delay(350)
+  const turn = await guest('companion_turn', { ...auth(g), captain: l.self.id, rev: 3, action: 'guard' })
+  assert.ok(!turn.isError)
+  const captainTurn = (await captainWait).structuredContent
+  assert.equal(captainTurn.status, 'ready')
+  assert.equal(captainTurn.self.rev, 4)
+
+  const revoked = wait(guest, g)
+  await act(4, 'flee')
+  await act(5, 'assign', { ...assign, controller: null })
+  assert.match((await revoked).content[0].text, /403/)
+  await act(6, 'assign', assign)
+  assert.match((await wait(guest, g)).content[0].text, /403/)
+  assert.deepEqual((await wait(guest, g, { startRev: 7, waitMs: 1 })).structuredContent, { status: 'waiting' })
+  // A different hero can end the enemy life without advancing the captain's revision.
+  await act(7, 'engage', { target: 'e-0' })
+  await act(8, 'strike', { target: 'e-0' })
+  const ally = await connect('ally-chat')
+  const a = (await ally('enter_world', { name: 'Ally', role: 'warden' })).structuredContent
+  const afterKill = wait(lead, l, { startRev: 7 })
+  await delay(50)
+  assert.match((await wait(lead, l, { startRev: 7, waitMs: 1 })).content[0].text, /429/)
+  const kill = await ally('act_in_world', { ...auth(a), rev: 0, action: 'strike', target: 'e-0' })
+  assert.ok(!kill.isError)
+  const backInField = (await afterKill).structuredContent
+  assert.equal(backInField.status, 'ready')
+  assert.equal(backInField.self.rev, 9)
+  assert.equal(backInField.self.kills, 1)
+  assert.equal(backInField.battle, null)
+})
