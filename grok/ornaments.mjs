@@ -81,13 +81,13 @@ export function sigil() {
 
 // Every repeated detail is baked into a small set of instanced draws by the terrain builder.
 export function furnish(add, rand, ground, brazier, column) {
-  const black = 0x282637,
-    silver = 0x8991a6,
-    gilt = 0xba8255
+  const black = 0x536788,
+    silver = 0xeee2be,
+    gilt = 0xffb954
   for (const s of [-1, 1]) {
     for (let i = 0; i < 5; i++) {
       const x = s * (4.8 + i * 0.31),
-        z = -5.5 - i * 4.8,
+        z = -13.3 - i * 5.1,
         y = ground(x, z),
         part = brazier(x, y, z, i === 0)
       for (const f of [0, 0.18, 0.3, 1, 1.15, 1.42])
@@ -108,9 +108,9 @@ export function furnish(add, rand, ground, brazier, column) {
         part('flame', 0xffce68, x + dx, y + h + 0.14, z + dz, 0.052, 0.15, 0.052)
       }
     }
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 6; i++) {
       const x = s * (8.1 + i * 0.12),
-        z = -3.6 - i * 4.9,
+        z = -12.2 - i * 4.9,
         y = ground(x, z) - 0.3,
         h = 6 + rand() * 4,
         part = column(x, y, z, h)
@@ -137,7 +137,7 @@ export function furnish(add, rand, ground, brazier, column) {
           l = 2.3 + 0.22 * Math.abs(j - 3)
         part(
           'block',
-          j === 0 || j === 6 ? gilt : 0x831525,
+          j === 0 || j === 6 ? gilt : 0x087e99,
           xx,
           y + 0.75 * h - l / 2,
           zz,
@@ -153,7 +153,7 @@ export function furnish(add, rand, ground, brazier, column) {
         const a = ((j + 0.5) * Math.PI) / 14
         add(
           'block',
-          j % 2 ? 0x636076 : 0x46465b,
+          j % 2 ? 0xe8ccac : 0xefdaaf,
           x,
           4.3 + Math.sin(a) * 3.4,
           z - 2.45 + Math.cos(a) * 2.45,
@@ -171,30 +171,6 @@ export function furnish(add, rand, ground, brazier, column) {
         add('block', black, xx, yy + 0.45, zz, 0.35, 1.06, 0.48)
         add('spire', gilt, xx, yy + 1.3, zz, 0.43, 0.82, 0.43)
       }
-    }
-  }
-  for (let i = 0; i < 160; i++) {
-    const a = rand() * circle,
-      r = 4 + rand() * 14
-    const x = Math.sin(a) * r,
-      z = Math.cos(a) * r
-    if (Math.min(Math.abs(x), Math.abs(z)) < 2.8) continue
-    const y = ground(x, z)
-    for (let k = 0; k < 7; k++) {
-      const dx = rand() * 0.78 - 0.39,
-        dz = rand() * 0.78 - 0.39
-      add(
-        'shrub',
-        k % 3 ? 0x8d3b32 : 0x883e25,
-        x + dx,
-        y + 0.2,
-        z + dz,
-        0.1,
-        0.44 + rand() * 0.65,
-        0.07,
-        a + k,
-        rand() - 0.5,
-      )
     }
   }
   // Broken colonnades with stone ribs and hanging pinpoints of light.

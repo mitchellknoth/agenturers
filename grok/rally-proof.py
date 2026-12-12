@@ -1,5 +1,6 @@
 """A fresh local world, one MCP participant, one touch player and a spectator."""
 import os
+import json
 import time
 import tempfile
 from pathlib import Path
@@ -16,6 +17,13 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN'),
                                  args=['--enable-unsafe-swiftshader'])
     api = pw.request.new_context(base_url=url)
+
+    def legacy_join(route):
+        # Exercise backwards compatibility with heroes created before parties.
+        body = route.request.post_data_json
+        body.pop('party', None)
+        route.continue_(post_data=json.dumps(body))
+
 
     def tool(tool_name, **args):
         result = api.post('/mcp', headers={'Accept': 'application/json, text/event-stream'},
@@ -41,6 +49,7 @@ with sync_playwright() as pw:
         p.screenshot(path=out / (name + '.jpg'), quality=91)
 
     player = page(1280, 720)
+    player.route('**/world/join', legacy_join)
     player.goto(url)
     with player.expect_response('**/world/join') as reply:
         player.locator('#join').tap()
@@ -51,7 +60,7 @@ with sync_playwright() as pw:
     assert hunt['hp'] == hunt['maxHp'] and not hunt['contributors']
     assert not any(e['id'] == target for e in joined['enemies'])
     player.locator('#ledger').tap()
-    row = player.get_by_role('button', name='Mire Lantern')
+    row = player.locator('#hunts').get_by_role('button', name='Mire Lantern')
     row.focus()
     origin = row.bounding_box()
     state = tool('enter_world', name='Ironwright', role='warden')

@@ -5,7 +5,9 @@ import { weatherFloor } from './wilderness.mjs'
 import { monument } from './monuments.mjs'
 import * as T from 'three'
 import slate from './art/slate.jpg'
-import horizon from './art/meridian.jpg'
+import horizon from './art/highlands.jpg'
+import { paintedSky, terrace, settlements } from './dawn.mjs'
+import { towns } from './settlements.mjs'
 import { furnish, sigil, hearth } from './ornaments.mjs'
 import { landmarks } from './regions.mjs'
 const tau = 2 * Math.PI
@@ -41,7 +43,7 @@ function texture() {
 export function landscape(scene) {
   const rand = random(28471)
   scene.background = new T.Color(0x748ea1)
-  scene.fog = new T.FogExp2(0x485c75, 0.023)
+  scene.fog = new T.FogExp2(0xb0dbff, 0.027)
   const sky = new T.TextureLoader().load(horizon)
   sky.colorSpace = T.SRGBColorSpace
   sky.wrapS = T.MirroredRepeatWrapping
@@ -57,41 +59,13 @@ export function landscape(scene) {
     env.needsUpdate = true
     env.needsPMREMUpdate = true
     scene.environment = env
-    scene.environmentIntensity = 0.74
+    scene.environmentIntensity = 0.34
   }
   lightProbe.src = horizon
 
-  const dome = new T.Mesh(
-    new T.SphereGeometry(200, 48, 32),
-    new T.ShaderMaterial({
-      side: T.BackSide,
-      depthWrite: false,
-      uniforms: { sky: { value: sky } },
-      vertexShader: `varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec3 ray; uniform sampler2D sky;
-    float hash(vec2 p){return fract(sin(dot(p,vec2(13.365,72.87)))*4521.6);}
-    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-      return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
-    void main(){
-      vec3 p=normalize(ray); float h=max(p.y,0.);
-      vec2 uv=p.xz/(h+.15);
-      float n=noise(uv*2.)*.55+noise(uv*5.)*.28+noise(uv*12.)*.12+noise(uv*28.)*.05;
-      vec3 c=mix(vec3(.29,.4,.52),vec3(.006,.014,.06),smoothstep(.0,.48,h));
-      float d=distance(p,normalize(vec3(.36,.205,-1.)));
-      c+=vec3(1.,.45,.22)*.53*exp(-d*6.);
-      c*=mix(.19,1.1,smoothstep(.17,.79,n));
-      c+=smoothstep(.996,1.,hash(floor(p.xz/(h+.01)*390.)))*smoothstep(.1,.5,h)*.6;
-      c+=vec3(1.,.63,.35)*(1.-smoothstep(.081,.083,d))*(.8+noise(p.xy*125.)*.28)*smoothstep(.18,.48,n);
-      vec3 spires=texture2D(sky, vec2(.5+atan(p.x,-p.z)*.955,.28+p.y*1.4)).rgb;
-      c=mix(c,spires*vec3(.95,1.06,1.45),.86*(1.-smoothstep(.12,.5,h))*(.45+.55*smoothstep(.06,.22,d)));
-      gl_FragColor=vec4(c,1.);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`,
-    }),
-  )
+  const dome = paintedSky(sky)
   scene.add(dome)
-  const moon = new T.DirectionalLight(0x92caff, 3.4)
+  const moon = new T.DirectionalLight(0xffefcd, 3.25)
   moon.position.set(-15, 22, -10)
   scene.add(moon.target)
   moon.castShadow = true
@@ -107,14 +81,15 @@ export function landscape(scene) {
   moon.shadow.camera.updateProjectionMatrix()
   moon.shadow.normalBias = 0.04
   moon.shadow.radius = 2.4
-  scene.add(moon, new T.HemisphereLight(0xbdcfee, 0x815236, 0.86))
-  const key = new T.DirectionalLight(0xffd7af, 1.85)
+  scene.add(moon, new T.HemisphereLight(0xc4e7ff, 0xad94c8, 1.64))
+  const key = new T.DirectionalLight(0xfff4e6, 1.38)
   key.position.set(6, 9, 10)
   scene.add(key, key.target)
   const cold = new T.PointLight(0x53cfff, 24, 7)
   cold.position.set(-1, 3, -2)
   scene.add(cold)
   const grit = new T.TextureLoader().load(slate)
+  grit.colorSpace = T.NoColorSpace
   grit.wrapS = grit.wrapT = T.MirroredRepeatWrapping
   grit.anisotropy = 4
   const rough = texture()
@@ -132,10 +107,10 @@ export function landscape(scene) {
       Math.abs(z - 2 * Math.sin(0.124 * x)),
       Math.abs(x + z) * 0.64,
     )
-    color.set(x < -22 ? 0x516d5c : z > 25 ? 0x6a4449 : 0x495871)
+    color.set(x < -22 ? 0xabe6aa : z > 25 ? 0xffc1b9 : 0xc9e9fe)
     color
-      .lerp(new T.Color(0x868282), Math.max(0, 1 - road / 3))
-      .multiplyScalar(0.59 + rand() * 0.48)
+      .lerp(new T.Color(0xffe8cf), Math.max(0, 1 - road / 3))
+      .multiplyScalar(0.87 + rand() * 0.12)
     colors.push(...color.toArray())
   }
   ground.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
@@ -150,22 +125,25 @@ export function landscape(scene) {
       map: floorMap,
       vertexColors: true,
       bumpMap: floorMap,
-      bumpScale: 0.11,
+      bumpScale: 0.024,
       roughnessMap: rough,
       roughness: 0.51,
-      metalness: 0.24,
+      metalness: 0.05,
       envMap: env,
       envMapIntensity: 0.52,
     }),
   )
   floor.receiveShadow = true
-  weatherFloor(floor.material)
+  const seal = sigil()
+  const arena = { value: new T.Vector3() }
+  weatherFloor(floor.material, arena, seal.material.map, sky)
   scene.add(floor)
   const shapes = {
     ...vegetationShapes(),
     ice: new T.OctahedronGeometry(0.55),
-    halo: new T.TorusGeometry(1, 0.036, 6, 56),
     shrub: new T.OctahedronGeometry(0.58),
+    halo: new T.TorusGeometry(1, 0.036, 6, 56),
+
     flame: new T.OctahedronGeometry(0.55),
     block: new T.BoxGeometry(),
     crystal: new T.OctahedronGeometry(0.55),
@@ -185,15 +163,15 @@ export function landscape(scene) {
     matrix.updateMatrix()
     ;(batches[type] ??= []).push([matrix.matrix.clone(), new T.Color(c), fixture])
   }
-  const stone = 0x414052,
-    iron = 0x242733,
-    rim = 0x84705e
+  const stone = 0xe6d6bd,
+    iron = 0x3a5c87,
+    rim = 0xf6af55
   function turret(x, z, w, h, red = false) {
     const y = elevation(x, z) - 1
     add('tower', stone, x, y + h / 2, z, w, h, w)
     for (const scale of [0.22, 0.69, 0.9, 0.96, 1])
       add('tower', iron, x, y + h * scale, z, w * 1.16, 0.23, w * 1.16)
-    add('spire', red ? 0x662c36 : 0x161b30, x, y + 1.26 * h, z, 1.28 * w, 0.55 * h, 1.28 * w)
+    add('spire', red ? 0x662c36 : 0x34658e, x, y + 1.26 * h, z, 1.28 * w, 0.55 * h, 1.28 * w)
     add('crystal', rim, x, y + 1.56 * h, z, 0.23, 0.23 * h, 0.23)
     for (let i = 0; i < 10; i++) {
       const a = (i * tau) / 10,
@@ -273,14 +251,15 @@ export function landscape(scene) {
   for (let i = 0; i < 740; i++) {
     const x = rand() * 216 - 108,
       z = rand() * 216 - 108
+    if (towns.some((t) => Math.hypot(x - t.x, z - t.z) < 11)) continue
     if (outer.some(([, a, b]) => Math.hypot(x - a, z - b) < 13)) continue
     if (Math.abs(x) < 5 || Math.abs(z) < 5 || Math.abs(x + z) < 4 || Math.hypot(x, z) < 12) continue
     const y = elevation(x, z),
       h = 1.7 + rand() ** 2 * 7
     if (rand() < 0.64) {
-      const tint = x > 22 ? 0xd68573 : z < -45 && x < -35 ? 0xc9dee3 : 0xc0cfb8
+      const tint = x > 22 ? 0xd68573 : z < -45 && x < -35 ? 0xc9dee3 : 0xb6ffb3
       add('spruce', tint, x, y, z, h, h, h, i)
-    } else add('rock', 0x393543, x, y, z, h * 0.86, h * 0.65, h, i)
+    } else add('rock', 0x8e9699, x, y, z, h * 0.86, h * 0.65, h, i)
   }
   for (let i = 0; i < 2100; i++) {
     const x = (rand() - 0.5) * 150,
@@ -289,7 +268,7 @@ export function landscape(scene) {
     const size = 0.12 + rand() ** 3 * 0.72
     add(
       'rock',
-      rand() > 0.38 ? 0x52505b : 0x413b3c,
+      rand() > 0.38 ? 0xb2b5a0 : 0x949683,
       x,
       elevation(x, z),
       z,
@@ -324,6 +303,9 @@ export function landscape(scene) {
   function column(x, y, z, height) {
     return append.bind(null, roadFixture(x, y, z, 1.2, height + 4.5))
   }
+  settlements(add, elevation, towns, (x, y, z, h) =>
+    append.bind(null, roadFixture(x, y, z, 2.25, h)),
+  )
   furnish(add, rand, elevation, brazier, column)
   const hidden = new T.Matrix4().makeScale(0, 0, 0)
   const sight = visibility()
@@ -338,7 +320,7 @@ export function landscape(scene) {
               flatShading: true,
               emissive: 0x124c6c,
               roughness: 0.23,
-              metalness: 0.24,
+              metalness: 0.05,
             })
           : new T.MeshLambertMaterial({ map: grit, flatShading: true })
     const fixtureMaterial = items.some((item) => item[2]) ? mat.clone() : null
@@ -365,17 +347,18 @@ export function landscape(scene) {
         batch.setColorAt(i, color)
         if (fixture) fixture.parts.push({ batch, i, matrix })
       })
+      batch.castShadow = ['tower', 'spire', 'crown', 'spruce'].includes(type)
       batch.computeBoundingSphere()
-      batch.userData.viewDistance = ['sedge', 'rosette', 'fern'].includes(type) ? 34 : 69
+      batch.userData.viewDistance = ['sedge', 'rosette', 'fern', 'flowers'].includes(type) ? 34 : 69
       terrain.push(batch)
       scene.add(batch)
     }
   }
   const court = new T.Group()
   for (const [radius, y, c] of [
-    [3.5, 0, 0x383340],
-    [3.32, 0.06, 0x756152],
-    [3.28, 0.08, 0x353342],
+    [3.5, 0, 0x467589],
+    [3.32, 0.06, 0xe4ab56],
+    [3.28, 0.08, 0x8196ad],
   ]) {
     const part = new T.Mesh(
       new T.CylinderGeometry(radius, radius, 0.2, 64),
@@ -393,7 +376,8 @@ export function landscape(scene) {
     ring.position.y = 0.092
     court.add(ring)
   }
-  court.add(sigil())
+  terrace(court)
+  court.add(seal)
   scene.add(court)
   const halo = document.createElement('canvas')
   halo.width = halo.height = 128
@@ -412,14 +396,14 @@ export function landscape(scene) {
     blending: T.AdditiveBlending,
   })
   gateFires.forEach((fixture) => {
-    const x = fixture.bounds.getCenter(new T.Vector3()).x
+    const { x, z } = fixture.bounds.getCenter(new T.Vector3())
     const fire = new T.Sprite(glow)
     fire.scale.set(4.4, 4.4, 1)
-    fire.position.set(x, elevation(x, -5.5) + 2, -5.25)
+    fire.position.set(x, elevation(x, z) + 2, z + 0.25)
     fixture.halo = fire
     scene.add(fire)
     const l = new T.PointLight(0xff7428, 18, 9)
-    l.position.set(x, 2.2, -5.5)
+    l.position.set(x, elevation(x, z) + 2.2, z)
     scene.add(l)
     fixture.light = l
     fixture.intensity = l.intensity
@@ -443,28 +427,35 @@ export function landscape(scene) {
     floor,
     beginView: sight.beginView,
     reveal: sight.reveal,
-    update(camera, dt, preview, player) {
+    update(camera, dt, preview, player, battle) {
+      // Blend the terrain into a moonlit ring, keeping the same height field,
+      // contact shadows and horizon as the stretch of road the party entered.
+      arena.value.set(player.x, player.z, battle ? 1 : 0)
+      scene.fog.density = battle ? 0.013 : 0.024
       const red = Math.min(1, Math.max(0, (player.x - 8) / 26))
       const frost = Math.min(1, Math.max(0, (-player.z - 12) / 45))
       scene.fog.color
-        .set(0x445776)
-        .lerp(new T.Color(0x874446), red)
-        .lerp(new T.Color(0x82bcb7), frost)
+        .set(0x9ecbec)
+        .lerp(new T.Color(0xf6aea2), red)
+        .lerp(new T.Color(0xc1f2ff), frost)
+      if (battle) scene.fog.color.set(0x93c8eb)
       moon.target.position.copy(player)
       moon.position.set(player.x - 15, player.y + 22, player.z - 10)
-      moon.color.set(0x92caff).lerp(new T.Color(0xff663a), red)
+      moon.color.set(0xfff1ce).lerp(new T.Color(0xffbc87), red * 0.6)
       key.target.position.copy(player)
       key.position.set(player.x + 7, player.y + 11, player.z + 12)
       cold.position.copy(player).add(new T.Vector3(-1, 3, -2))
-      cold.intensity = preview ? 27 : 7
+      cold.intensity = battle ? 22 : preview ? 6 : 4
       for (const batch of terrain) {
         const sphere = batch.boundingSphere
         batch.visible =
+          !preview &&
+          !battle &&
           sphere.center.distanceToSquared(camera.position) <
-          (sphere.radius + batch.userData.viewDistance) ** 2
+            (sphere.radius + batch.userData.viewDistance) ** 2
       }
       for (const fixture of fixtures) {
-        const visible = !sight.obstructs(fixture.bounds)
+        const visible = !preview && !battle && !sight.obstructs(fixture.bounds)
         if (visible !== fixture.visible) {
           fixture.visible = visible
           for (const { batch, i, matrix } of fixture.parts) {
@@ -482,6 +473,8 @@ export function landscape(scene) {
         }
       }
       court.visible = preview
+      floor.visible = !preview
+      dome.material.uniforms.opening.value = preview || battle ? 1 : 0
       dome.position.copy(camera.position)
       embers.position.copy(camera.position)
       for (let i = 1; i < fire.length; i += 3) fire[i] = fire[i] > 16 ? -16 : fire[i] + dt * 0.42
