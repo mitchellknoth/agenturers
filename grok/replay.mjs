@@ -70,6 +70,7 @@ export function encounter(self, entry) {
     summary = 'Attune · ' + after.sigil[0].toUpperCase() + after.sigil.slice(1)
   } else if (action === 'engage') summary = 'Engage · ' + battle.target
   else if (action === 'flee') summary = 'Flee · Returned to town'
+  else if (action === 'assign') summary = 'Bot assignment updated in town'
   else if (action === 'train') summary = 'Training completed in town'
   else if (action === 'party') summary = 'Party updated in town'
   else summary = 'Guard raised'

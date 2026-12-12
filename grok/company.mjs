@@ -13,7 +13,7 @@ export function portrait(member) {
 }
 
 export function paintCompany(el, group, slot) {
-  const key = JSON.stringify([group.map((p) => p.name), slot])
+  const key = JSON.stringify([group.map((p) => [p.name, !!p.controlled]), slot])
   if (el.dataset.party === key) return
   el.dataset.party = key
   el.replaceChildren()
@@ -23,12 +23,15 @@ export function paintCompany(el, group, slot) {
   group.forEach((member, i) => {
     const face = portrait(member)
     face.classList.toggle('acting', i === slot)
-    face.title = member.label || member.name
+    face.classList.toggle('assigned', !!member.controlled)
+    face.title = (member.label || member.name) + (member.controlled ? ' · Bot assigned' : '')
     el.append(face)
   })
   el.setAttribute(
     'aria-label',
-    title.textContent + ' · ' + group.map((p) => p.label || p.name).join(', '),
+    title.textContent +
+      ' · ' +
+      group.map((p) => (p.label || p.name) + (p.controlled ? ' · Bot assigned' : '')).join(', '),
   )
 }
 
@@ -83,7 +86,11 @@ export function partyEditor(root, roster, group, save) {
   }
   root.append(order, grid)
   if (save) {
-    submit.onclick = () => save(bench.map((p) => p.name))
+    submit.onclick = () => {
+      if (group.some((m) => m.controlled) && submit.dataset.dirty !== 'true')
+        root.closest('dialog').close()
+      else save(bench.map((p) => p.name))
+    }
     root.append(submit)
   }
   paint()

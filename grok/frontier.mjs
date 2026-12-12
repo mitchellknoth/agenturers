@@ -10,6 +10,8 @@ import { drawMap, huntList, rallying } from './atlas.mjs'
 import { pilots } from './pilots.mjs'
 import { companions, quest, continueQuest, skillName } from './party.mjs'
 import { paintCompany, partyEditor, portrait } from './company.mjs'
+import { prepareParty, assignPanel } from './dispatch.mjs'
+import { turnOrder } from './orders.mjs'
 import { trainingPanel } from './training.mjs'
 import { towns, townAt } from './settlements.mjs'
 
@@ -69,6 +71,8 @@ function dialog(title, ...lines) {
     $('copy').append(p)
   }
   $('panel').showModal()
+  $('panel').scrollTop = 0
+  $('close').focus()
 }
 function option(text, fn) {
   const b = document.createElement('button')
@@ -82,6 +86,7 @@ $('help').onclick = () =>
   dialog(
     'The Ashen Marches',
     'Play with Grok Bot prepares a quest for your primary Bot. Send it in Grok to have the Bot choose its own route, fights and rests. Follow its watch link. Replay shows up to 24 recent actions. Select Live to return.',
+    'For separate Bot chats, choose Set up Bot turns. In the captain’s watch link open Party in town and assign each Bot using its own watch link. A diamond marks a linked companion. Copy its turn from Party when it acts. The captain can always take over.',
     'Enter world gives you a separate hero saved in this browser. Move with WASD or tap the ground. Drag to orbit, use the map to travel, or tap a creature to approach.',
     'Select Party to choose up to three companions before joining. Swap them in Cinderwatch, Dawnpost or Wayfarer’s Rest. Your party takes turns and shares HP and XP. Travel near a foe or choose Engage to begin battle. Each turn draws a counter if the foe survives. Flee returns you to town.',
     'At level 3, open Party and Training in town to teach Glasswing a skill, even in reserve. In a watch view, Party also lets you copy a follow-up quest for the original Bot chat.',
@@ -133,17 +138,59 @@ $('company').onclick = () => {
   if (!watch) cancelTravel()
   if (!snapshot) return
   const town = canEdit()
+  const turn = turnOrder(snapshot)
   const group = snapshot.party || [snapshot.self, ...(town ? groupFor(snapshot.self) : [])]
   dialog(
     town ? town.name : 'Bot party',
     watch
-      ? 'Watching this party in turn order.'
+      ? turn
+        ? 'Send one draft to the acting Bot or let the captain cover this turn.'
+        : 'Watching this party in turn order.'
       : snapshot.battle
         ? 'Finish the encounter before changing companions in town.'
         : town
           ? 'Choose companions in turn order. Remove one to free a slot. The party shares health and experience.'
           : 'Visit a town to change your party. Select a town on the map to travel.',
   )
+  if (turn) {
+    const name = snapshot.party[snapshot.battle.slot].name
+    option('Copy turn for ' + name, () => copyQuest(turn)).className = 'gold'
+    if (watch) {
+      const cover = turnOrder(snapshot, true)
+      option('Copy captain takeover for one turn', () => copyQuest(cover))
+    }
+  }
+  if (snapshot.party?.length > 1 && snapshot.town && snapshot.self.hp && !snapshot.battle) {
+    option('Assign Bot turns', () => {
+      if ($('saveParty')?.dataset.dirty === 'true') {
+        $('order').textContent = 'Confirm the formation before assigning Bots.'
+        return
+      }
+      refreshTraining = null
+      dialog(
+        'Assign Bot turns',
+        'Each linked Bot chooses its own moves. This party earns the XP. The captain can always take over. Changing formation clears links.',
+        watch
+          ? 'Send each draft to the captain’s original chat. Wait for confirmation before the next one.'
+          : 'Select a companion to grant or remove control in town.',
+      )
+      assignPanel(
+        dispatchRoot(),
+        snapshot,
+        watch
+          ? null
+          : (member, controller) => {
+              if (!canEdit() || locked || performance.now() < ready) {
+                $('linkHelp').textContent = 'Wait for recovery before assigning.'
+                return
+              }
+              $('panel').close()
+              act('assign', { member, controller })
+            },
+        copyQuest,
+      )
+    })
+  }
   partyEditor(
     $('copy'),
     roster,
@@ -156,7 +203,12 @@ $('company').onclick = () => {
         }
       : null,
   )
-  if (watch) {
+  if (snapshot.party?.some((m) => m.controlled) && town) {
+    const warning = document.createElement('p')
+    warning.textContent = 'Changing formation clears all Bot assignments.'
+    $('saveParty').before(warning)
+  }
+  if (watch && !turn) {
     const draft = continueQuest(snapshot.self, snapshot.party)
     if (draft) option('Copy next quest for the original Bot chat', () => copyQuest(draft))
   }
@@ -202,7 +254,7 @@ $('launch').onclick = () => {
   const prompt = quest(roster[index], groupFor(roster[index]))
   dialog(
     'Play with Grok Bot',
-    'One Bot chooses moves for the party. Companions use your selected templates. Send the prepared quest in Grok Bot. To use another Bot, copy the quest to its chat.',
+    'Send the quest to one Bot to lead your party. To give companions their own decisions, set up Bot turns first.',
     'In Connect apps, enable Agenturers World. If you only see the duel, add Agenturers World as a Remote HTTPS connector at this address.',
     'https://agenturers-grok.mitchellknoth.workers.dev/mcp?world=v1',
   )
@@ -212,12 +264,37 @@ $('launch').onclick = () => {
   a.className = 'gold'
   $('copy').append(a)
   option('Copy quest', () => copyQuest(prompt))
+  const leader = roster[index]
+  const group = groupFor(leader)
+  if (group.length)
+    option('Set up Bot turns', () => {
+      dialog(
+        'Gather your party',
+        'Copy one draft into each Bot’s chat. Each Bot returns a watch link and waits. Keep each token in its original chat.',
+        'Open the captain’s link in town. Choose Party → Assign Bot turns and enter each companion’s link.',
+      )
+      prepareParty(dispatchRoot(), leader, group, copyQuest)
+      const status = document.createElement('p')
+      status.id = 'draftStatus'
+      status.setAttribute('role', 'status')
+      $('copy').append(status)
+    })
 }
-async function copyQuest(prompt) {
+function dispatchRoot() {
+  const section = document.createElement('section')
+  $('copy').append(section)
+  return section
+}
+async function copyQuest(prompt, recipient) {
   try {
     await navigator.clipboard.writeText(prompt)
+    if ($('draftStatus')) {
+      $('draftStatus').textContent =
+        'Draft copied for ' + recipient + ' · Send it in that Bot’s chat.'
+      return
+    }
     $('panel').close()
-    notice('Quest copied')
+    notice(recipient ? 'Draft copied for the captain' : 'Quest copied')
   } catch {
     dialog('Quest', prompt)
   }
@@ -404,6 +481,9 @@ function update(s) {
 
   const entering = s.battle && snapshot?.battle?.target !== s.battle.target
   const leaving = snapshot?.battle && !s.battle
+  if ($('panel').open && ($('seats') || $('watchId'))) {
+    if (snapshot?.self.rev !== s.self.rev) $('panel').close()
+  }
   if (entering || leaving) {
     keys.clear()
     cancelTravel()
@@ -465,7 +545,13 @@ function update(s) {
   $('turn').hidden = !fighting
   if (fighting) {
     const actor = s.party[s.battle.slot]
-    const text = 'Turn ' + s.battle.turn + '  ·  ' + display(actor) + '  ·  ' + actor.role
+    const text =
+      'Turn ' +
+      s.battle.turn +
+      '  ·  ' +
+      display(actor) +
+      '  ·  ' +
+      (actor.controlled ? 'Bot turn' : actor.role)
     const setup =
       s.battle.setup === 'trace'
         ? 'Trace · Strike stays marked'
@@ -544,27 +630,22 @@ function update(s) {
     const lines = own
       .filter((e) => e.action !== 'move')
       .slice(-2)
-      .map((e) =>
-        e.action === 'train'
-          ? watch
+      .map((e) => {
+        if (e.action === 'assign') return 'Bot assignment updated'
+        if (e.action === 'train')
+          return watch
             ? 'Training completed'
             : 'Glasswing learned ' + skillName(s.tactics.training.Glasswing)
-          : e.action === 'party'
-            ? 'Party assembled'
-            : e.action === 'flee'
-              ? 'Returned to ' + s.town
-              : e.action === 'engage'
-                ? 'Encounter'
-                : e.action === 'attune'
-                  ? 'Attuned to ' + label
-                  : e.action === 'rest'
-                    ? 'Rest · +' + e.amount + ' HP'
-                    : e.action === 'guard'
-                      ? 'Guard raised'
-                      : e.target === self.id
-                        ? '−' + e.amount + ' HP'
-                        : e.action + ' · ' + e.amount + ' damage',
-      )
+        if (e.action === 'party') return 'Party assembled'
+        if (e.action === 'flee') return 'Returned to ' + s.town
+        if (e.action === 'engage') return 'Encounter'
+        if (e.action === 'attune') return 'Attuned to ' + label
+        if (e.action === 'rest') return 'Rest · +' + e.amount + ' HP'
+        if (e.action === 'guard') return 'Guard raised'
+        return e.target === self.id
+          ? '−' + e.amount + ' HP'
+          : e.action + ' · ' + e.amount + ' damage'
+      })
     $('readout').textContent = lines.join('   /   ') || place(self.x, self.z)
   }
   if (entering) $('readout').textContent = 'Encounter · ' + chosen?.name
