@@ -6,6 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { pilots } from './pilots.mjs'
 import { expeditionPlan, expeditionProgress, chooseSeatGoal } from './expedition.mjs'
+import { setupOrder } from './party-links.mjs'
 import { turnOrder } from './orders.mjs'
 
 const url = new URL('/mcp?world=v1', process.env.WORLD_URL || 'http://127.0.0.1:4173')
@@ -42,7 +43,7 @@ async function create(member, party = []) {
     }
     await delay(state.tactics.cooldownMs + 20)
     const args = { ...auth, action, rev: state.self.rev, ...extra }
-    if (ready) args.expedition = ready.expedition
+    if (ready?.expedition) args.expedition = ready.expedition
     if (!owner) args.captain = captain
     const tool = owner ? 'act_in_world' : 'companion_turn'
     const result = await call(tool, args)
@@ -65,10 +66,36 @@ try {
   )
   const seats = [leader]
   const play = (action, extra) => leader.act(leader.id, action, extra)
-  for (const p of group) {
-    const guest = await create(p)
-    await play('assign', { member: p.name, controller: guest.id })
-    seats.push(guest)
+  for (const p of group) seats.push(await create(p))
+  // Rehearse the actual watcher draft. Disconnect after the first assignment
+  // and regenerate from public state, without copying the existing grant.
+  const grants = {}
+  for (const [start, count] of [[0, 1], [1, 2]]) {
+    const view = await seats[1].watch(leader.id)
+    assert.equal(view.tactics.controllers, undefined)
+    const draft = setupOrder(view, seats.slice(start + 1).map(bot => bot.id))
+    assert.ok(draft.includes('expectedHero="' + leader.id + '"'))
+    assert.ok(draft.includes('Start rev=' + start + '.'))
+    if (start) assert.ok(!draft.includes(seats[1].id))
+    const pairs = [...draft.matchAll(/(\w+)=(p-[a-f0-9-]+)/g)]
+    assert.equal(pairs.length, 3 - start)
+    for (const [i, [, member, controller]] of pairs.slice(0, count).entries()) {
+      const before = await leader.inspect()
+      assert.equal(before.self.rev, start + i)
+      assert.equal(before.town, view.town)
+      assert.equal(before.self.id, leader.id)
+      assert.ok(before.self.hp && !before.battle)
+      assert.deepEqual(before.party.map(({name, role}) => [name, role]),
+        view.party.map(({name, role}) => [name, role]))
+      assert.deepEqual(before.tactics.controllers, grants)
+      assert.equal(member, seats[start + i + 1].name)
+      assert.equal(controller, seats[start + i + 1].id)
+      assert.ok(!before.party.find(p => p.name === member).controlled)
+      await leader.act(leader.id, 'assign', { member, controller }, before)
+      grants[member] = controller
+    }
+    await leader.connect()
+    assert.deepEqual((await leader.inspect()).tactics.controllers, grants)
   }
   if (process.argv.includes('--concurrent')) {
     const plan = expeditionPlan(await leader.inspect())

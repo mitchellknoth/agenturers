@@ -26,6 +26,8 @@ import { watchfireTown, watchfireChoice, watchfireOrder } from './watchfire-choi
 import { watchfirePanel } from './watchfire-panel.mjs'
 import { huntHallPanel } from './hunt-hall-panel.mjs'
 import { atLodge, surveyPanel } from './survey-panel.mjs'
+import { linkBasis } from './party-links.mjs'
+import { linkPanel } from './dispatch.mjs'
 import { towns, townAt } from './settlements.mjs'
 import './inspection.css'
 import './encounter-hud.css'
@@ -378,6 +380,17 @@ $('company').onclick = () => {
           ? 'Send each draft to the captain’s original chat. Wait for confirmation before the next one.'
           : 'Select a companion to grant or remove control in town.',
       )
+      if (watch && !parentCard && !expedition && linkBasis(snapshot))
+        option('Set up remaining Bot turns together', () => {
+          if (expedition || !linkBasis(snapshot)) return
+          dialog(
+            'Link independent Bots',
+            'Check that all chats have stopped. Paste each Bot’s public watch link from its original chat. Never paste tokens.',
+            'Only free seats are included. Grants last until cleared or the lineup changes. If interrupted, check the diamonds and reopen for the remaining seats.',
+          )
+          refreshAssignment = linkPanel(dispatchRoot(), snapshot, () => snapshot,
+            id => request('watch', { id }))
+        })
       refreshAssignment = assignPanel(
         dispatchRoot(),
         snapshot,
@@ -532,8 +545,11 @@ $('roster').onclick = () => {
   })
 }
 $('launch').onclick = () => {
-  const prompt = quest(roster[index], groupFor(roster[index]))
-  dialog('Play with Grok Bot', 'First, enable Agenturers World in Grok Bot’s Connect apps.')
+  const leader = roster[index]
+  const group = groupFor(leader)
+  const prompt = quest(leader, group)
+  dialog('Play with Grok Bot', 'First, enable Agenturers World in Connect apps.' +
+    (group.length ? ' One captain plays unlinked seats. For independent chats, set up Bot turns.' : ''))
   const connector = document.createElement('details')
   connector.id = 'questConnector'
   const summary = document.createElement('summary')
@@ -558,9 +574,7 @@ $('launch').onclick = () => {
   actions.append(a, copy)
   const rewards = document.createElement('p')
   rewards.textContent = 'The captain earns one reward per qualifying kill, however many unlinked seats you play. To earn personal XP, each linked guest must contribute on its own turn. Link saves in town for a shared expedition.'
-  $('copy').append(connector, actions, rewards)
-  const leader = roster[index]
-  const group = groupFor(leader)
+  $('copy').append(connector, actions)
   if (group.length)
     option('Set up Bot turns', () => {
       dialog(
@@ -570,6 +584,7 @@ $('launch').onclick = () => {
       )
       prepareParty(dispatchRoot(), leader, group)
     })
+  $('copy').append(rewards)
 }
 function dispatchRoot() {
   const section = document.createElement('section')

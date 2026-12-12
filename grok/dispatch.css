@@ -56,6 +56,34 @@
   color: var(--gold);
   font: 16px Cinzel;
 }
+#dispatch .party-link {
+  margin-bottom: 12px;
+  box-sizing: border-box;
+}
+#dispatch .link-review p {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  text-align: left;
+  line-height: 1.5;
+}
+#copy:has(.link-review:not([hidden])) > p {
+  display: none;
+}
+@media (max-width: 480px) {
+  #panel:has(.link-review:not([hidden])) {
+    padding: 14px 18px;
+    max-height: 94%;
+  }
+  #panel:has(.link-review:not([hidden])) h2 {
+    font-size: 19px;
+    margin-bottom: 12px;
+  }
+  #dispatch .link-review p {
+    line-height: 1.3;
+    font-size: 16px;
+  }
+}
+#dispatch .party-link,
 #watchId {
   display: block;
   margin-top: 8px;
@@ -67,6 +95,7 @@
   font: 16px system-ui;
   user-select: text;
 }
+#dispatch .party-link:focus-visible,
 #watchId:focus-visible {
   outline: 2px solid var(--gold);
 }
