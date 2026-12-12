@@ -25,7 +25,7 @@ const borders = [
   [0xb9757c, bone],
   [0x782835, gold],
 ]
-export function collar(w, chest, tile, neck, wrap, front) {
+export function collar(w, chest, tile, neck, wrap, front, hasYoke) {
   const [cloth, edge] = borders[tile]
   const knot = tile === 2 || tile === 7 || tile === 12
   const lace = tile === 3 || tile === 8 || tile === 11
@@ -37,6 +37,8 @@ export function collar(w, chest, tile, neck, wrap, front) {
     const notch = 1 - smoothstep(Math.abs(a), 0, 0.64)
     const facing = smoothstep(c, 0.26, 1)
     let top, bottom
+    let thickness = 0.006
+    let rise = 0
     switch (tile) {
       case 0: // Marshal • folded court collar
         top = 0.027 - 0.013 * notch
@@ -47,16 +49,20 @@ export function collar(w, chest, tile, neck, wrap, front) {
         bottom = -0.018 - 0.019 * (1 - x) * facing
         break
       case 2: // Pathfinder • hood gathered at the left shoulder
-        top = 0.016 - 0.017 * x - 0.014 * facing
-        bottom = -0.012 - 0.043 * facing + 0.009 * x
+        rise = 0.0085 * smoothstep(-x, 0.05, 0.68)
+        top = 0.016 - 0.009 * x - 0.014 * facing
+        bottom = -0.012 - 0.043 * facing + 0.004 * x
         break
       case 3: // Runekeeper • pointed gorget with a pearl edging
-        top = 0.011 - 0.027 * facing
-        bottom = top - 0.011 - 0.02 * notch
+        thickness = 0.01
+        rise = 0.0035
+        top = 0.009 - 0.006 * facing
+        bottom = top - 0.02 - 0.014 * notch
         break
       case 4: // Glasswing • high wave
+        thickness += 0.002 * t
         top = 0.017 + 0.016 * x - 0.028 * notch
-        bottom = -0.014 - 0.023 * notch
+        bottom = -0.017 - 0.022 * notch
         break
       case 5:
         top = 0.018 + 0.006 * x
@@ -78,9 +84,11 @@ export function collar(w, chest, tile, neck, wrap, front) {
         top = 0.021 - 0.028 * notch
         bottom = -0.03 - 0.03 * notch
         break
-      case 10:
+      case 10: // Goldveil • deep binding around the revers
+        thickness = 0.009 + 0.01 * t
+        rise = 0.002
         top = 0.014 - 0.017 * notch
-        bottom = -0.023 + 0.006 * x
+        bottom = -0.024 + 0.003 * x
         break
       case 11: // Augur • asymmetric silk necklet
         top = -0.001 - 0.008 * x - 0.021 * facing
@@ -92,12 +100,14 @@ export function collar(w, chest, tile, neck, wrap, front) {
     }
     const ridge = Math.sin(pi * t)
     const folds = knot ? 0.006 * ridge * Math.sin(2.8 * pi * t + x * 1.65) : 0.002 * ridge
-    const depth = offset + (lace ? 0.006 : knot ? 0.009 + ridge * 0.006 : 0.006) + folds
+    const depth = offset + (knot ? 0.009 + ridge * 0.006 : thickness) + folds
     const height = lerp(top, bottom, t)
     const point = wrap(a, neck + height, depth)
     // Continue the high side beyond the final ring instead of folding
     // several samples onto the same plane.
     point[1] += Math.max(0, height - 0.022)
+    // Let the binding ride over the shoulder roll.
+    point[1] += rise * x * x * t
     return point
   }
   const bands = knot ? 10 : lace ? 3 : 6
@@ -124,8 +134,33 @@ export function collar(w, chest, tile, neck, wrap, front) {
     },
     true,
   )
-  const border = (at, width, c) =>
-    w.shell(chest, c, 36, 1, (u, t) => outer(u, at + width * t, 0.001))
+  if (hasYoke)
+    w.shell(
+      chest,
+      tint(cloth, ink, 0.34),
+      36,
+      1,
+      (u, t) => {
+        const [x, y, z] = outer(u, 1, -(tile === 10 ? 0.02 : 0.012) * t)
+        return [x, y - 0.006 * t, z]
+      },
+      true,
+    )
+  // Where the collar bends around a yoke, seat trim on the actual
+  // triangles. Resampling the curve here can bury it inside the fold.
+  const hem = (u, t) => {
+    if (!hasYoke) return outer(u, t, 0.001)
+    const row = t * bands
+    const i = Math.floor(row)
+    const a = outer(u, i / bands, 0.0012)
+    const b = outer(u, (i + 1) / bands, 0.0012)
+    return [
+      lerp(a[0], b[0], row - i),
+      lerp(a[1], b[1], row - i) + 0.00045,
+      lerp(a[2], b[2], row - i),
+    ]
+  }
+  const border = (at, width, c) => w.shell(chest, c, 36, 1, (u, t) => hem(u, at + width * t))
   border(lace ? 0.72 : 0.89, lace ? 0.24 : 0.084, edge)
   if (stitch || tile === 3 || tile === 1) border(0.012, 0.07, edge)
   if (knot) border(0.42, 0.055, tint(cloth, ink, 0.48))

@@ -69,7 +69,9 @@ export function tailor(w, chest, mantle, style) {
     const t = (neck - y) / (neck - 0.067)
     const u = 0.5 + (0.4 * x) / (0.163 * scale) + 0.056 * a
     const armhole = tile === 2 ? x : tile === 3 ? Math.abs(x) : 0
-    const bare = smoothstep(armhole, 0.108, 0.134) * smoothstep(y + 0.35 * armhole, 0.45, 0.49)
+    const bare =
+      smoothstep(armhole, tile === 2 ? 0.074 : 0.108, tile === 2 ? 0.105 : 0.134) *
+      smoothstep(y + 0.35 * armhole, 0.45, 0.49)
     const inset = Math.hypot((u - 0.5) / 0.082, (t - (tile === 1 ? 0.218 : 0.164)) / 0.095)
     const printedGem = tile === 3 || tile === 4 || tile === 10
     const jewel = printedGem ? Math.hypot((u - 0.5) / 0.066, (t - 0.33) / 0.137) : Infinity
