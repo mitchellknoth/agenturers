@@ -63,3 +63,19 @@ test('frozen encounters hold their pose and leaving restores the same field samp
     }
   }
 })
+
+
+test('the impact resample retains both battle plants before the next render tick', () => {
+  const actor = createActor('warden', 'Marshal')
+  try {
+    const foot = side => actor.root.getObjectByName('ankle' + side).getWorldPosition(new Vector3())
+    actor.update(1 / 60, false, 0, true)
+    const lead = foot(-1), support = foot(1)
+    actor.play('hit')
+    actor.update(0, false, undefined, true)
+    assert.ok(foot(-1).distanceTo(lead) < 0.001)
+    assert.ok(foot(1).distanceTo(support) < 0.001)
+  } finally {
+    actor.dispose()
+  }
+})
