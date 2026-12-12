@@ -1,6 +1,7 @@
 // Swept sections grow from an offset part. Ribbons follow the surface normal
 // around the skull so their width turns naturally from crown to cheek.
 import * as T from 'three'
+import { companyHair } from './company-hair.mjs'
 import { joint } from './forge.mjs'
 
 const cuts = {
@@ -67,13 +68,14 @@ export function coiffure(w, head, alias, base, light, length) {
       const a = u * tau,
         lat = 0.012 + t * (1.18 + 0.81 * (1 - Math.cos(a)))
       return [
-        0.199 * Math.sin(lat) * Math.sin(a),
-        0.108 + 0.254 * Math.cos(lat),
-        0.189 * Math.sin(lat) * Math.cos(a) - 0.008,
+        0.214 * Math.sin(lat) * Math.sin(a),
+        0.108 + 0.258 * Math.cos(lat),
+        0.208 * Math.sin(lat) * Math.cos(a) - 0.008,
       ]
     },
     true,
   )
+  if (companyHair(w, head, loose, alias, ribbon, base, dark)) return
   // Overlapping sections spiral away from the part; irregular lengths break the contour.
   for (let i = 0; i < 22; i++) {
     const a = 0.97 + ((tau - 1.94) * i) / 21,

@@ -58,12 +58,14 @@ export function portrait(w, head, kind, alias, iris) {
   if (!Object.hasOwn(looks, alias))
     alias = { warden: 'marshal', seer: 'runekeeper', ranger: 'pathfinder' }[kind]
   const [hair, shine, skin, sweep, length] = looks[alias]
+  const grin = alias === 'ironwright'
+  const soft = alias === 'runekeeper'
   const breadth = ['ironwright', 'watchtower', 'marshal'].includes(alias) ? 1.045 : 0.978
   const center = (y) => 0.084 * Math.exp(-(((y + 0.16) / 0.085) ** 2))
   const relief = (x, y) =>
-    0.026 * gaussian(x, y, 0, 0.054, 0.022, 0.075) +
-    0.033 * gaussian(x, y, 0, 0.005, 0.024, 0.026) +
-    0.011 * gaussian(Math.abs(x), y, 0.017, -0.002, 0.011, 0.011) +
+    0.009 * gaussian(x, y, 0, 0.054, 0.032, 0.075) +
+    0.007 * gaussian(x, y, 0, 0.005, 0.036, 0.026) +
+    0.001 * gaussian(Math.abs(x), y, 0.017, -0.002, 0.011, 0.011) +
     0.012 * gaussian(Math.abs(x), y, 0.102, 0.025, 0.049, 0.035) -
     0.008 * gaussian(Math.abs(x), y, 0.087, 0.087, 0.05, 0.03) +
     0.009 * gaussian(x, y, 0, -0.064, 0.053, 0.031)
@@ -115,7 +117,10 @@ export function portrait(w, head, kind, alias, iris) {
     // Both almond-shaped eyes lie on the cheek surface, including their liner.
     const eye = (u, v, offset = 0.004) => {
       const x = side * (0.081 + u * 0.058),
-        y = 0.079 + (kind === 'ranger' ? 0.015 : 0.01) * u + v * (kind === 'seer' ? 0.025 : 0.022)
+        y =
+          0.079 +
+          (soft ? -0.003 : kind === 'ranger' ? 0.015 : 0.01) * u +
+          v * (soft ? 0.02 : grin ? 0.018 : kind === 'seer' ? 0.025 : 0.022)
       return [x, y - 0.077, front(x, y) + offset]
     }
     const edge = (u, upper) => Math.sqrt(Math.max(0, 1 - u * u)) * (upper ? 1 : -0.73)
@@ -199,7 +204,11 @@ export function portrait(w, head, kind, alias, iris) {
     for (let i = 0; i < 6; i++) {
       const point = (t, v) => {
         const x = side * (0.033 + 0.118 * t),
-          y = 0.115 + 0.021 * Math.sin(t * 2) + 0.008 * t + v * 0.008 * (1 - t * 0.75)
+          y =
+            (grin ? 0.11 + 0.023 * t + side * 0.008 : 0.115) +
+            0.021 * Math.sin(t * 2) +
+            0.008 * t +
+            v * (grin ? 0.014 : 0.008) * (1 - t * 0.75)
         return [x, y, front(x, y) + 0.006]
       }
       const t = i / 6,
@@ -208,22 +217,27 @@ export function portrait(w, head, kind, alias, iris) {
     }
     patch(w, head, pigment(hair, 0x3b2b36, 0.4), brow, true)
   }
-  for (const side of [-1, 1]) {
-    const ink = pigment(skin, 0x734442, 0.66)
+  {
+    const ink = pigment(skin, 0x734442, 0.42)
     w.shell(
       head,
       ink,
       6,
       1,
       (u, v) => {
-        const x = side * (0.009 + 0.013 * u),
+        const x = 0.004 + 0.012 * u,
           y = -0.007 + 0.003 * Math.sin(Math.PI * u) + v * 0.0018
         return [x, y, front(x, y) + 0.0015]
       },
       true,
     )
   }
-  const mouth = (u) => -0.066 + 0.0018 * Math.abs(u) ** 1.6 - 0.00085 * Math.cos(2 * Math.PI * u)
+  const mouthWidth = grin ? 0.057 : 0.041
+  const mouth = (u) =>
+    -0.066 +
+    (grin ? 0.015 * u * u + 0.006 * u : 0) +
+    0.0018 * Math.abs(u) ** 1.6 -
+    0.00085 * Math.cos(2 * Math.PI * u)
   for (const upper of [true, false]) {
     w.shell(
       head,
@@ -232,7 +246,7 @@ export function portrait(w, head, kind, alias, iris) {
       4,
       (s, v) => {
         const u = 2 * s - 1,
-          x = 0.041 * u,
+          x = mouthWidth * u,
           envelope = 1 - u * u
         const h = upper ? 0.008 + 0.003 * Math.sin(Math.abs(u) * Math.PI * 2) : -0.009
         const y = mouth(u) + v * h * envelope
@@ -248,12 +262,26 @@ export function portrait(w, head, kind, alias, iris) {
     1,
     (s, v) => {
       const u = s * 2 - 1,
-        x = 0.042 * u,
+        x = mouthWidth * u,
         y = mouth(u) - v * 0.0024 * (1 - u * u)
       return [x, y, front(x, y) + 0.003]
     },
     true,
   )
+  if (grin)
+    w.shell(
+      head,
+      0xffe5cb,
+      16,
+      1,
+      (s, v) => {
+        const u = s * 1.86 - 0.86,
+          x = mouthWidth * u,
+          y = mouth(u) - v * 0.006 * (1 - u * u)
+        return [x, y, front(x, y) + 0.005]
+      },
+      true,
+    )
   coiffure(w, head, alias, hair, shine, length)
   return skin
 }
