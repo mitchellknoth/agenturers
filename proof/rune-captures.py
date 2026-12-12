@@ -1,5 +1,6 @@
 """Capture the enabled, packaged browser on the disposable world from rune-rollout.mjs."""
 import json
+import os
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -11,7 +12,7 @@ token = sys.stdin.read()
 out = Path('grok/proof/runekeeper')
 out.mkdir(exist_ok=True, parents=True)
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(args=['--enable-unsafe-swiftshader'])
+    browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN'), args=['--enable-unsafe-swiftshader'])
     for width, height in [(1280, 800), (390, 844)]:
         page = browser.new_page(viewport={'width': width, 'height': height}, reduced_motion='reduce')
         page.add_init_script('localStorage.setItem("frontier:Marshal",' + json.dumps(token) + ')')
