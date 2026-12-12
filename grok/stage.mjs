@@ -47,7 +47,7 @@ const eliteNames = new Map(hunts.map((h) => [h.id, h.name]))
 const V = (...a) => new T.Vector3(...a)
 const { clamp, damp } = T.MathUtils
 const motion = matchMedia('(prefers-reduced-motion:reduce)')
-export function stage(canvas, labels, onPoint) {
+export function stage(canvas, labels, onPoint, onBeat) {
   // Reuse the landscape texture without WebGL. An inline
   // CSS URL would ship the full panorama a second time in the MCP card.
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: true })
@@ -256,7 +256,23 @@ export function stage(canvas, labels, onPoint) {
     pendingPhoto?.(null)
     pendingPhoto = null
   }
+  // Notify the spectator only when the animated seat or action changes.
+  // A watch poll can carry several turns ahead of the playback clock.
+  let shownBeat = null
+  function showBeat(next) {
+    if (next === shownBeat) return
+    shownBeat = next
+    onBeat?.(
+      next && {
+        hero,
+        target: battle.target,
+        slot: next.a.data.partySlot ?? 0,
+        action: next.counter ? 'counter' : next.action,
+      },
+    )
+  }
   function resetShot() {
+    showBeat(null)
     if (camera.zoom !== 1) {
       camera.zoom = 1
       camera.updateProjectionMatrix()
@@ -808,10 +824,9 @@ export function stage(canvas, labels, onPoint) {
       charge.material.opacity = 0.84 + Math.cos(playbackTime * 4) * 0.14
       ward.rotation.z = playbackTime * 0.32
     }
-    const fighter =
-      acting && valid(acting.a) && acting.until > playbackTime
-        ? acting.a
-        : actors.get(members[battle?.slot]?.id ?? hero)
+    const animating = acting && valid(acting.a) && acting.until > playbackTime
+    const fighter = animating ? acting.a : actors.get(members[battle?.slot]?.id ?? hero)
+    showBeat(animating && battle && !watchingHistory ? acting : null)
     ceremony.update(battle && fighter, reduced ? 0 : dt, battle && actors.get(target), camera)
     camera.updateMatrixWorld()
     // Keep both the leader and selected opponent readable when a companion
@@ -875,7 +890,7 @@ export function stage(canvas, labels, onPoint) {
         a === player ||
         (battle && a.data.id === target) ||
         (closeView() && camera.aspect < 0.8 && a.data.kind && a.data.id !== target) ||
-        (a.data.partySlot != null && (!battle || a !== fighter || acting?.until > playbackTime)) ||
+        (a.data.partySlot != null && (!battle || a !== fighter || animating)) ||
         a.dead ||
         out ||
         !a.root.visible ||

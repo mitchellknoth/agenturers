@@ -119,9 +119,44 @@ function loadRoster() {
     notice('Invalid local roster. Showing default adventurers.')
   }
 }
+// The watch reply is authoritative for HP and the next turn. While its
+// queued animation plays, follow the model with the portrait and caption.
+let shown = null
+function showCast() {
+  const { party, battle, self } = snapshot
+  const playing =
+    watch && battle && shown?.hero === self.id && shown.target === battle.target && party[shown.slot]
+  const actor = playing || party[battle?.slot]
+  paintCompany($('company'), party, playing ? shown.slot : battle?.slot)
+  const face = $('fighter')
+  if (actor && face.dataset.pilot !== actor.name) {
+    face.dataset.pilot = actor.name
+    face.replaceChildren(portrait(actor))
+  }
+  const cue = $('beat')
+  cue.hidden = !playing
+  if (!playing) return
+  const counter = shown.action === 'counter'
+  const label = { guard: 'Guard', mark: 'Mark', rest: 'Rest', strike: 'Strike' }[shown.action]
+  const move = counter ? 'Counter → ' : ' · ' + label
+  if (cue.textContent === (counter ? move + actor.name : actor.name + move)) return
+  const name = document.createElement('span')
+  name.textContent = actor.name
+  if (counter) cue.replaceChildren(move, name)
+  else cue.replaceChildren(name, move)
+}
+function showBeat(beat) {
+  if (!watch || !snapshot?.party) {
+    shown = null
+    $('beat').hidden = true
+    return
+  }
+  shown = beat
+  showCast()
+}
 let world
 try {
-  world = stage($('view'), $('labels'), onPoint)
+  world = stage($('view'), $('labels'), onPoint, showBeat)
 } catch (err) {
   console.warn('3D unavailable', err)
 }
@@ -783,12 +818,13 @@ function update(s) {
   $('fighter').hidden = !fighting
   $('company').hidden = !!watch && !s.party
   if (s.party) {
-    paintCompany($('company'), s.party, s.battle?.slot)
+    showCast()
     if (!watch && (!before || self.rev !== before.rev)) {
       const names = JSON.stringify(s.party.slice(1).map((p) => p.name))
       if (names !== storage.get(lineupKey(self))) storage.set(lineupKey(self), names)
     }
   } else {
+    $('beat').hidden = true
     $('company').removeAttribute('aria-label')
     delete $('company').dataset.party
     $('company').textContent = 'Form party'
@@ -823,7 +859,6 @@ function update(s) {
         bonus.textContent = setup
         $('turn').append(bonus)
       }
-      $('fighter').replaceChildren(portrait(actor))
     }
   }
   $('explore').hidden = !!watch || !s.party || fighting

@@ -82,7 +82,7 @@
   padding: 6px;
   --size: clamp(36px, 6.3vh, 62px);
 }
-.fighting:not(.history) #readout {
+.fighting:not(.history) :is(#readout, #beat) {
   color: #f5f0e1;
   min-height: 19px;
   margin: 0 auto 3px;
@@ -90,6 +90,31 @@
   font-size: clamp(16px, 1.28vw, 19px);
   overflow-wrap: anywhere;
 }
+.history #beat {
+  display: none;
+}
+.fighting:not(.history) #beat:not([hidden]) {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.45em;
+  color: #98f4e9;
+  text-shadow: 0 1px 5px #041022;
+  white-space: nowrap;
+}
+#beat span {
+  color: #fff8df;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fighting:not(.history) #beat:not([hidden]) ~ #turn .turn-order:before {
+  content: 'Live';
+  color: #fcf8e9;
+  font: 0.85em Cinzel;
+  letter-spacing: 0.06em;
+}
+.fighting:not(.history) #battle:has(#beat:not([hidden])) #readout,
 .fighting:not(.history) #battle #readout:has(.arrival) {
   position: absolute;
   overflow: hidden;
@@ -204,7 +229,7 @@
     bottom: 7px;
   }
   .fighting:not(.history) #turn,
-  .fighting:not(.history) #readout {
+  .fighting:not(.history) :is(#readout, #beat) {
     width: 94%;
   }
   .fighting:not(.history) #action button {
@@ -279,7 +304,7 @@
     min-width: 94px;
     padding-inline: 5px;
   }
-  .fighting:not(.history) #battle #readout,
+  .fighting:not(.history) #battle :is(#readout, #beat),
   .fighting:not(.history) #battle #turn {
     width: 68%;
     margin: 0 auto 2px;
