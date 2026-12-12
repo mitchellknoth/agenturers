@@ -235,6 +235,18 @@
   .fighting:not(.history) #action button {
     height: 65px;
   }
+  .fighting:not(.history) #action button[data-amount] {
+    grid-template-rows: 1fr auto;
+  }
+  .fighting:not(.history) #action button[data-amount]::after {
+    position: static;
+    grid-row: 1;
+    place-self: start end;
+    margin: 2px 1px 0;
+    padding: 0 2px;
+    font-size: 14px;
+    line-height: 15px;
+  }
   .fighting:not(.history) #turn .setup {
     font-size: 15px;
   }
