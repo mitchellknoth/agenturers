@@ -1,4 +1,5 @@
 import { terrainWidth, terrainSteps, elevation } from './terrain-surface.mjs'
+import { canopyMap } from './canopy.mjs'
 import { groundCover, vegetationShapes } from './understory.mjs'
 import { visibility } from './visibility.mjs'
 import { weatherFloor } from './wilderness.mjs'
@@ -157,6 +158,12 @@ export function landscape(scene) {
     matrix = new T.Object3D()
   const add = append.bind(null, null)
   function append(fixture, type, c, x, y, z, w, h, d, rot = 0, tilt = 0) {
+    if (type === 'flowers') {
+      // Spatial variation consumes neither the placement nor the fixture RNG.
+      const patch = 0.5 + 0.5 * Math.sin(x * 0.79 + Math.sin(z * 1.17) + z * 0.37)
+      c = patch < 0.34 ? 0xd6c5dc : patch < 0.7 ? 0xeddfbf : 0xc5b7d1
+      h *= 0.74 + patch * 0.59
+    }
     matrix.position.set(x, y, z)
     matrix.rotation.set(0, rot, tilt)
     matrix.scale.set(w, h, d)
@@ -317,6 +324,7 @@ export function landscape(scene) {
   const hidden = new T.Matrix4().makeScale(0, 0, 0)
   const sight = visibility()
   const terrain = []
+  const leafMap = canopyMap()
   for (const [type, items] of Object.entries(batches)) {
     const mat = shapes[type].hasAttribute('color')
       ? new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
@@ -330,6 +338,10 @@ export function landscape(scene) {
               metalness: 0.05,
             })
           : new T.MeshLambertMaterial({ map: grit, flatShading: true })
+    if (type === 'crown' || type === 'spruce') {
+      mat.map = leafMap
+      mat.alphaTest = 0.37
+    }
     const fixtureMaterial = items.some((item) => item[2]) ? mat.clone() : null
     mat.onBeforeCompile = sight.compile
     const groups = new Map()
