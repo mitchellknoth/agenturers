@@ -1,3 +1,5 @@
+import { Quaternion, Vector3 } from 'three'
+
 // Torso turn, weight shift, gaze and gesture. Keep the supporting foot
 // quiet and counter-rotate the head. The lineup uses unequipped copies.
 const poses = {
@@ -16,41 +18,84 @@ const poses = {
   herald: [0.38, -0.054, 0.099, 'brace'],
 }
 
+const thigh = Math.hypot(0.45, 0.015)
+const shin = 0.438
+const kneeOffset = Math.atan2(0.015, 0.45)
+const up = new Vector3(0, 1, 0)
+const inverseHip = new Quaternion()
+const toe = new Quaternion()
+
+// Solve in the plane through hip and boot. Rolling that plane about Z
+// transfers the pelvis sideways without lifting the free heel.
+function plant(bone, side, offsetX, offsetZ, toeOut) {
+  const hip = bone['hip' + side], knee = bone['knee' + side], ankle = bone['ankle' + side]
+  const drop = hip.position.y + bone.body.position.y - 0.115
+  const lateral = offsetX - bone.body.position.x
+  const length = Math.hypot(drop, lateral)
+  const cosine = (length * length + offsetZ * offsetZ - thigh * thigh - shin * shin) / (2 * thigh * shin)
+  const bend = Math.acos(Math.max(-1, Math.min(1, cosine)))
+  const pitch = kneeOffset - Math.atan2(offsetZ, length) -
+    Math.atan2(shin * Math.sin(bend), thigh + shin * Math.cos(bend))
+  hip.rotation.set(pitch, 0, Math.atan2(lateral, drop), 'ZXY')
+  knee.rotation.set(bend - kneeOffset, 0, 0)
+  inverseHip.copy(hip.quaternion).invert()
+  toe.setFromAxisAngle(up, side * toeOut)
+  ankle.quaternion.copy(knee.quaternion).invert().multiply(inverseHip).multiply(toe)
+}
+
 export function rosterPose(bone, alias, angle, age) {
   const [yaw, lean, gaze, pose] = poses[alias] || poses.marshal
-  const { chest, head, mantle } = bone
-  const breath = Math.sin(age * 1.8)
-  const look = Math.sin(age * 1.17)
-  chest.rotation.y = yaw + 0.021 * breath
-  chest.rotation.z = lean + 0.014 * look
-  head.rotation.y = gaze - chest.rotation.y * 0.85 - Math.sin(angle) * 0.21 + 0.035 * look
-  head.rotation.x = (pose === 'drape' ? 0.065 : -0.027) + 0.02 * breath
-  head.rotation.z = (pose === 'hip' ? 0.052 : -0.013) - 0.49 * lean - 0.016 * look
-  mantle.rotation.y -= 0.42 * yaw
-  // Set these explicitly each sample, including frames with a zero delta.
+  const { body, chest, head, mantle } = bone
+  const breath = Math.sin(age * 1.42)
+  const look = Math.sin(age * 0.71 + 0.6)
+  const support = Math.sign(lean)
+  const broad = pose === 'brace'
+  body.rotation.set(0, 0, 0)
+  body.position.set(support * (0.045 + Math.abs(lean) * 0.2 + 0.006 * look),
+    broad ? -0.013 : -0.003, 0)
   for (const s of [-1, 1]) {
-    const planted = s * lean > 0
-    bone['hip' + s].rotation.z = s * (planted ? 0.043 : pose === 'brace' ? 0.23 : 0.125)
-    const ankle = bone['ankle' + s]
-    ankle.rotation.z = -bone['hip' + s].rotation.z
-    ankle.rotation.y = s * (planted ? 0.16 : 0.37)
-    bone['arm' + s].rotation.set(0.025 - 0.035 * breath, -0.13 * s, s * (0.125 + 0.017 * look))
-    bone['hand' + s].rotation.set(-0.27 + 0.021 * breath, -0.88 * s, -0.026 * s)
+    const loaded = s === support
+    plant(bone, s, s * (loaded ? 0.023 : broad ? 0.087 : 0.043),
+      loaded ? -0.036 : broad ? 0.066 : 0.093, loaded ? 0.065 : 0.21)
+    bone['arm' + s].rotation.set(0.055 - 0.023 * breath, -0.16 * s, s * (0.19 + 0.018 * look))
+    bone['hand' + s].rotation.set(-0.24 + 0.025 * breath, -0.52 * s, -0.085 * s)
   }
+  chest.position.x = -support * 0.012
+  chest.rotation.set(0.018 * breath, yaw + 0.018 * breath, lean * 0.71 + 0.01 * look)
+  head.rotation.y = gaze - chest.rotation.y * 0.78 - Math.sin(angle) * 0.21 + 0.027 * look
+  head.rotation.x = (pose === 'drape' ? 0.032 : -0.033) + 0.011 * breath
+  head.rotation.z = -0.63 * chest.rotation.z + 0.01 * look
+  mantle.rotation.y = -0.42 * yaw
+  // Keep the lapel and collar visible. Each silhouette has one active hand
+  // and a quieter answering shoulder, with the fingertips clear of the waist.
   if (pose === 'lapel') {
-    bone.arm1.rotation.set(-0.31, 0.07, 0.21)
-    bone.hand1.rotation.set(-2.02, -0.09, -0.72)
-  } else if (pose === 'brace') {
-    bone['arm-1'].rotation.set(-0.18, -0.24, -0.17)
-    bone['hand-1'].rotation.set(-0.86, 0.4, 0.43)
-    bone.arm1.rotation.x = 0.23
+    bone.arm1.rotation.set(-0.12, 0.21, 0.34)
+    bone.hand1.rotation.set(-1.41, -0.13, -0.77)
+    bone['arm-1'].rotation.x = 0.12
+  } else if (broad) {
+    bone['arm-1'].rotation.set(-0.19, -0.28, -0.36)
+    bone['hand-1'].rotation.set(-1.08, 0.23, 0.55)
+    bone.arm1.rotation.set(0.16, -0.11, 0.24)
   } else if (pose === 'hip') {
-    bone.arm1.rotation.set(0.08, -0.21, 0.55)
-    bone.hand1.rotation.set(-0.61, 0.02, -1.13)
+    bone.arm1.rotation.set(0.19, -0.27, 0.65)
+    bone.hand1.rotation.set(-0.73, 0.1, -1.19)
+    bone['arm-1'].rotation.z = -0.24
   } else {
-    bone['arm-1'].rotation.set(-0.05, -0.12, -0.31)
-    bone['hand-1'].rotation.set(-0.44, 0.68, 0.14)
-    bone.arm1.rotation.set(-0.25, 0.06, 0.1)
-    bone.hand1.rotation.set(-0.79, -0.52, -0.56)
+    bone['arm-1'].rotation.set(-0.12, -0.27, -0.41)
+    bone['hand-1'].rotation.set(-0.68, 0.81, 0.12)
+    bone.arm1.rotation.set(0.06, 0.12, 0.23)
+    bone.hand1.rotation.set(-0.45, -0.48, -0.23)
   }
+}
+
+// Leave room for the equipped weapon on the road. These offsets ease away
+// with the action envelope so contact poses can use the full shoulder turn.
+export function fieldCarriage(role, weight, chest, head, arms, hands) {
+  const guardSide = role === 'ranger' ? 1 : -1
+  const lead = guardSide === 1 ? 1 : 0
+  chest.rotation.y += guardSide * 0.13 * weight
+  head.rotation.y -= guardSide * 0.10 * weight
+  arms[lead].rotation.z += guardSide * (role === 'seer' ? 0.26 : 0.18) * weight
+  hands[lead].rotation.x -= (role === 'warden' ? 0.37 : role === 'seer' ? 0.51 : 0.19) * weight
+  arms[1 - lead].rotation.x += 0.09 * weight
 }
