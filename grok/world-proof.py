@@ -126,6 +126,27 @@ with sync_playwright() as pw:
     card.keyboard.press('Escape')
     expect(frame.locator('#progress')).to_have_text('25 / 50 XP · 3 slain')
     card.close()
+    # Sample real WebGL hit labels together with the HUD every frame. The
+    # hero must still have full health when their outgoing attack lands.
+    film = browser.new_page(viewport={"width":1280, "height":720}, reduced_motion="no-preference")
+    film.on("pageerror", lambda err: errors.append(str(err)))
+    film.goto(url + '/?watch=' + pid)
+    expect(film.locator('#replay')).to_be_visible()
+    film.evaluate("""() => {
+      window.contacts = []
+      function observe() {
+        const hits = [...document.querySelectorAll('#labels b')].map(b => b.textContent)
+        if (hits.length) contacts.push([hits.at(-1),document.getElementById('health').textContent])
+        if (contacts.at(-1)?.[0] !== '−4') requestAnimationFrame(observe)
+      }
+      requestAnimationFrame(observe)
+    }""")
+    film.locator('#replay').click()
+    film.wait_for_function("contacts.at(-1)?.[0] === '−4'", timeout=15000)
+    contacts = film.evaluate("contacts")
+    assert contacts[0] == ['−9','75 / 75 HP'] and contacts[-1] == ['−4','71 / 75 HP'], contacts
+    assert all(hp == '75 / 75 HP' for hit,hp in contacts if hit == '−9')
+    film.close()
     print("Two encounters, XP, replay and spectator bridge with shared credit passed", flush=True)
 
     player = browser.new_page(viewport={"width":390,"height":844},has_touch=True)

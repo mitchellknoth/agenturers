@@ -18,7 +18,7 @@ export function encounter(self, entry) {
   const opponent = foe && { ...foe, hp: foe.hp - damage }
   const travel = Math.hypot(after.x - before.x, after.z - before.z)
   const xp = after.xp - before.xp
-  let summary
+  let summary, outgoing
   let duration = 1.6
   let impact = 0
   if (foe) {
@@ -26,6 +26,7 @@ export function encounter(self, entry) {
     impact = profile.windup + profile.travel
     duration = impact + (counter ? 1.65 : 1.45)
     summary = (action === 'strike' ? 'Strike' : 'Mark') + ' · ' + damage + ' damage'
+    outgoing = summary
     if (counter) summary += ' · −' + counter + ' HP'
     if (!after.hp) summary += ' · Fallen'
     if (xp) summary += ' · +' + xp + ' XP'
@@ -45,6 +46,7 @@ export function encounter(self, entry) {
     look: foe || (action === 'move' && travel > 0.1 ? after : null),
     events,
     summary,
+    outgoing,
     duration,
     impact,
     revive,

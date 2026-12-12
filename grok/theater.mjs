@@ -78,6 +78,15 @@ export function theater(world, paint, request, resume, notice) {
     $('caption').textContent = shot.summary
     if (!simple() && shot.end.self.level > shot.start.self.level) world.cue('level')
   }
+  function contact(id) {
+    const foe = shot.start.enemies[0]
+    if (id === foe.id && shot.events.length > 1) {
+      $('caption').textContent = shot.outgoing
+      return
+    }
+    world.setWorld(shot.end, foe.id, [])
+    result()
+  }
   function show(index, autoplay, cut) {
     cancelAnimationFrame(frame)
     position = index
@@ -90,9 +99,12 @@ export function theater(world, paint, request, resume, notice) {
     world?.freeze(false)
     world?.setWorld(shot.start, foe?.id, [])
     if (shot.look) world?.aim(shot.look)
-    world?.setWorld(shot.end, foe?.id, shot.events)
+    // A counter consumes Guard at contact, not at the start of the hero's swing.
+    const exchange = shot.impact && !simple()
+    if (exchange) world.setWorld(shot.start, foe.id, shot.events, contact)
+    else world?.setWorld(shot.end, foe?.id, shot.events)
     $('subject').textContent = foe ? foe.name + ' · Lv ' + foe.level : ''
-    if (simple() || !shot.impact) result()
+    if (!exchange) result()
     else {
       paint(shot.start)
       $('caption').textContent = shot.events[0].action === 'mark' ? 'Mark' : 'Strike'
@@ -107,7 +119,8 @@ export function theater(world, paint, request, resume, notice) {
     if (!document.hidden)
       elapsed = simple() ? elapsed + Math.min(0.1, (now - last) / 1000) : world.time - startTime
     last = now
-    if (!impact && (simple() || elapsed >= shot.impact)) result()
+    // A preference change can drain the effects queue without a moving hit.
+    if (!impact && (simple() || elapsed >= shot.duration)) contact()
     if (elapsed >= shot.duration) {
       if (running && position + 1 < recording.length) {
         show(position + 1, true, false)

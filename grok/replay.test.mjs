@@ -50,6 +50,7 @@ test('a lethal counter follows the outgoing mark and uses the actual loss', () =
     { actor: 'p-1', target: 'e-1', action: 'mark', amount: 3 },
     { actor: 'e-1', target: 'p-1', action: 'strike', amount: 8 },
   ])
+  assert.equal(shot.outgoing, 'Mark · 3 damage')
   assert.equal(shot.end.tactics.guarding, false)
   assert.equal(shot.end.enemies[0].hp, 3)
   assert.match(shot.summary, /−8 HP · Fallen/)

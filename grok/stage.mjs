@@ -113,11 +113,13 @@ export function stage(canvas, labels, onPoint) {
     a.tag.classList.toggle('elite', eliteNames.has(data.id))
     return a
   }
-  let watchingHistory = false,
+  let onImpact,
+    watchingHistory = false,
     frozen = false,
     cut = false
   function resetScene(history) {
     dirty = true
+    onImpact = null
     watchingHistory = history
     frozen = false
     cut = true
@@ -147,7 +149,8 @@ export function stage(canvas, labels, onPoint) {
       a.root.rotation.y = i ? -x * 0.2 : 0
     })
   }
-  function setWorld(s, id, events) {
+  function setWorld(s, id, events, notifyImpact) {
+    onImpact = notifyImpact
     dirty = true
     if (preview) {
       for (const k of actors.keys()) remove(k)
@@ -418,6 +421,7 @@ export function stage(canvas, labels, onPoint) {
         light.intensity = 14
         if (b === player || b.data.id === target) shake = 0.045
         showDamage(pos, amount, false)
+        onImpact?.(b.data.id)
       },
       camera,
     )
