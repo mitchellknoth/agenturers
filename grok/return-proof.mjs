@@ -27,21 +27,31 @@ try {
     state = await call('act_in_world', { ...auth, rev:state.self.rev, action, ...extra })
   }
   await act('assign', { member:'Glasswing', controller:guest.self.id })
-  const page = await browser.newPage({ viewport:{width:390,height:844}, reducedMotion:'reduce' })
   const writes = []
-  page.on('request', req => {
-    const path = new URL(req.url()).pathname
-    if (path.startsWith('/world/') && path !== '/world/watch') writes.push(path)
-  })
-  await page.addInitScript(() => Object.defineProperty(navigator,'clipboard',{
-    value:{writeText:async text=>{window.copied=text}}
-  }))
-  await page.goto(new URL('/?watch='+captain.self.id,origin).href)
+  async function observingPage() {
+    const page = await browser.newPage({ viewport:{width:390,height:844}, reducedMotion:'reduce' })
+    page.on('request', req => {
+      const path = new URL(req.url()).pathname
+      if (path.startsWith('/world/') && path !== '/world/watch') writes.push(path)
+    })
+    await page.addInitScript(() => Object.defineProperty(navigator,'clipboard',{
+      value:{writeText:async text=>{
+        if (window.clipboardMode === 'deny') throw Error('Clipboard denied')
+        if (window.clipboardMode === 'pending') await new Promise((_, reject) => {
+          window.denyCopy = () => reject(Error('Clipboard denied'))
+        })
+        window.copied=text
+      }}
+    }))
+    await page.goto(new URL('/?watch='+captain.self.id,origin).href)
+    await page.locator('#company').click()
+    assert.equal(await page.getByRole('button',{name:'Return to Cinderwatch…'}).count(),0)
+    await page.getByRole('button',{name:'Shared expedition',exact:true}).click()
+    return page
+  }
+  const [page, deniedPage, pendingPage] = await Promise.all(Array.from({length:3}, observingPage))
   const button = name => page.getByRole('button',{name,exact:true})
   const party = () => page.locator('#company').click()
-  await party()
-  assert.equal(await button('Return to Cinderwatch…').count(),0)
-  await button('Shared expedition').click()
   // Simulate two wins while the watcher tracks this plan. A real shared window
   // protects every turn, including the linked guest's slot.
   const startRev = state.self.rev, startKills = state.self.kills
@@ -86,6 +96,51 @@ try {
   const draft = await page.evaluate(()=>window.copied)
   assert.ok(draft.includes('expectedHero="'+captain.self.id+'"') && draft.includes('rev='+state.self.rev+' and kills=2'))
   for (const secret of [captain.token,guest.token,guest.self.id]) assert.ok(!draft.includes(secret))
+  async function returnPanel(tab, mode) {
+    await tab.getByText('Two victories',{exact:true}).waitFor()
+    await tab.keyboard.press('Escape')
+    await tab.locator('#company').click()
+    await tab.getByRole('button',{name:'Return to Cinderwatch…'}).click()
+    await tab.evaluate(value => { window.clipboardMode = value }, mode)
+    await tab.getByRole('button',{name:'All chats stopped · Copy return draft'}).click()
+  }
+  await Promise.all([
+    (async () => {
+      await returnPanel(deniedPage, 'deny')
+      const manual = deniedPage.getByRole('textbox',{name:'Copy return draft manually'})
+      await manual.waitFor()
+      assert.equal(await manual.inputValue(),draft)
+      if (process.env.RETURN_PROOF) await deniedPage.screenshot({
+        path:process.env.RETURN_PROOF+'/return-manual.jpg',quality:88
+      })
+      // A shared kill changes the public kill count without a captain action.
+      await deniedPage.route('**/world/watch', async route => {
+        const response = await route.fetch()
+        const publicState = await response.json()
+        assert.equal(publicState.self.rev,state.self.rev)
+        publicState.self.kills++
+        publicState.self.xp+=25
+        await route.fulfill({response,json:publicState})
+      })
+      await deniedPage.locator('#copyReturn:disabled').waitFor({timeout:12000})
+      assert.equal(await manual.isVisible(),false)
+      assert.equal(await deniedPage.locator('#returnManual').inputValue(),'')
+      assert.ok(!(await deniedPage.locator('#panel').innerText()).includes(draft))
+    })(),
+    (async () => {
+      await returnPanel(pendingPage, 'pending')
+      await pendingPage.waitForFunction(()=>typeof window.denyCopy==='function')
+      await pendingPage.keyboard.press('Escape')
+      await pendingPage.locator('#company').click()
+      await pendingPage.getByRole('button',{name:'Shared expedition',exact:true}).click()
+      await pendingPage.evaluate(async()=>{window.denyCopy();await new Promise(resolve=>setTimeout(resolve,0))})
+      assert.equal(await pendingPage.locator('#heading').innerText(),'Shared expedition')
+      assert.ok(await pendingPage.getByRole('button',{name:'Copy expedition for Marshal'}).isEnabled())
+      assert.ok(!(await pendingPage.locator('#panel').innerText()).includes(draft))
+    })(),
+  ])
+  await deniedPage.close()
+  await pendingPage.close()
   await party()
   await button('Return to Cinderwatch…').click()
   // One separately authorized synthetic move invalidates the open draft.

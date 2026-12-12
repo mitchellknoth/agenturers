@@ -235,16 +235,7 @@ $('company').onclick = () => {
   }
   if (completedReturn && !expedition) {
     const original = completedReturn
-    option('Return to Cinderwatch…', () => {
-      if (expedition || completedReturn !== original) return notice('The party state changed. Reopen Party.')
-      dialog('Return to Cinderwatch', 'Keep adventuring with fresh orders, or copy a travel draft for Marshal’s original chat. Confirm every move there. An encounter ends the return.',
-        'Use this only after checking that every expedition chat has stopped, including orders opened elsewhere.')
-      const copy = option('All chats stopped · Copy return draft', () => {
-        if (expedition || completedReturn !== original) return notice('The party state changed. Reopen Party.')
-        copyQuest(original, 'Marshal')
-      })
-      copy.id = 'copyReturn'
-    }).id = 'openReturn'
+    option('Return to Cinderwatch…', () => showReturnDraft(original)).id = 'openReturn'
   }
   if (turn) {
     const name = snapshot.party[snapshot.battle.slot].name
@@ -423,6 +414,37 @@ function dispatchRoot() {
   const section = document.createElement('section')
   $('copy').append(section)
   return section
+}
+function showReturnDraft(original) {
+  if (expedition || completedReturn !== original) return notice('The party state changed. Reopen Party.')
+  dialog('Return to Cinderwatch', 'Keep adventuring with fresh orders, or copy a travel draft for Marshal’s original chat. Confirm every move there. An encounter ends the return.',
+    'Use this only after checking that every expedition chat has stopped, including orders opened elsewhere.')
+  const manual = document.createElement('textarea')
+  manual.id = 'returnManual'
+  manual.hidden = true
+  manual.readOnly = true
+  manual.rows = 4
+  manual.setAttribute('aria-label', 'Copy return draft manually')
+  const current = () => manual.isConnected && $('panel').open && !expedition && completedReturn === original
+  const copy = option('All chats stopped · Copy return draft', async () => {
+    if (!current()) return
+    try {
+      await navigator.clipboard.writeText(original)
+    } catch {
+      if (!current()) return
+      manual.value = original
+      manual.hidden = false
+      manual.focus()
+      manual.select()
+      return
+    }
+    if (current()) {
+      $('panel').close()
+      notice('Draft copied for the captain')
+    }
+  })
+  copy.id = 'copyReturn'
+  $('copy').append(manual)
 }
 async function copyQuest(prompt, recipient) {
   try {
@@ -636,6 +658,11 @@ function update(s) {
   }
   if (completedReturn && completedReturn !== returnDraft(s)) {
     completedReturn = null
+    const manual = $('returnManual')
+    if (manual) {
+      manual.value = ''
+      manual.hidden = true
+    }
     for (const id of ['openReturn', 'copyReturn']) if ($(id)) $(id).disabled = true
   }
   const entering = s.battle && snapshot?.battle?.target !== s.battle.target
