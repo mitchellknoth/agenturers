@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { armwear, bracer } from './armwear.mjs'
+import { bareSleeve, bracer } from './armwear.mjs'
 import { cutaway, dressForm, fastenings, neckline } from './fastenings.mjs'
 import { patch, surface, weave } from './cloth.mjs'
 export { loadVestments } from './cloth.mjs'
@@ -336,20 +336,7 @@ export function sleeve(w, arm, hand, side, style) {
     return [Math.sin(a) * radius, y, Math.cos(a) * radius * 1.112]
   }
   if (isBare) {
-    const skinTone = new T.Color(skin)
-    w.shell(
-      arm,
-      (u, v) =>
-        skinTone
-          .clone()
-          .multiplyScalar(0.89 + 0.17 * Math.cos(tau * (u - 0.5)) + 0.06 * Math.sin(Math.PI * v))
-          .getHex(),
-      20,
-      cap.length - 1,
-      cut,
-      true,
-    )
-    armwear(w, arm, side, tile, cap, shoulder)
+    bareSleeve(w, arm, hand, side, tile, skin)
   } else {
     surface(arm, 'sleeve', textile, 24, cap.length - 1, (u, v) => {
       const xyz = cut(u, v)
@@ -469,6 +456,15 @@ export function sleeve(w, arm, hand, side, style) {
       folds +
       lift
     const y = 0.031 - (0.253 + (bell ? 0.063 * (1 - Math.cos(a)) : 0.012 * side * Math.sin(a))) * v
+    if (isBare) {
+      // Cut the lip away at the elbow crease. The outboard and rear
+      // leather rise into the rounded elbow, while the wrist fit stays fixed.
+      const lip = 1 - smoothstep(v, 0, 0.42)
+      const crook = 0.5 + 0.5 * Math.cos(a)
+      const drop = (0.016 + 0.022 * crook - 0.006 * side * Math.sin(a)) * lip
+      const radius = r - 0.004 * lip
+      return [(u === 0 || u === 1 ? 0 : Math.sin(a)) * radius, y - drop, Math.cos(a) * radius * 1.078]
+    }
     return [Math.sin(a) * r, y, Math.cos(a) * r * 1.078]
   }
   surface(hand, 'bracer', textile, 24, 12, (u, v) => {

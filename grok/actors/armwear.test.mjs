@@ -63,3 +63,57 @@ test('the embroidered cuffs clear the glove across the forearm', () => {
   }
   assert.equal(arms, 12)
 })
+
+test('the exposed elbow stays filled through a stride, turn and Mark', () => {
+  const ray = new Raycaster(),
+    origin = new Vector3(),
+    sight = new Vector3()
+  let arms = 0
+  for (const { name, role } of pilots) {
+    const actor = createActor(role, name)
+    try {
+      const bare = [-1, 1]
+        .map((side) => actor.root.getObjectByName('arm' + side))
+        .filter((arm) => !arm.getObjectByName('sleeve'))
+      arms += bare.length
+      for (let frame = 0; frame < 56; frame++) {
+        if (!frame) actor.poseForRoster()
+        else {
+          if (frame === 18) actor.root.rotation.y += 0.72
+          if (frame === 25) actor.play('mark')
+          actor.update(1 / 30, frame < 25, frame < 25 ? 0.13 : 0, frame >= 25)
+        }
+        if (frame % 6) continue
+        actor.root.updateMatrixWorld(true)
+        for (const arm of bare) {
+          const elbow = arm.getObjectByName(arm.name.replace('arm', 'hand'))
+          // Probe the skin between the upper-arm hem and bracer lip. A
+          // ray hitting the far wall instead would report a negative radius.
+          const surfaces = [arm, elbow].flatMap((bone) => bone.children.filter((mesh) => mesh.isMesh))
+          for (const y of [0.008, -0.008])
+            for (let i = 0; i < 12; i++) {
+              const a = ((i + 0.31) * Math.PI) / 6
+              origin.set(0.12 * Math.sin(a), y, 0.12 * Math.cos(a))
+              elbow.localToWorld(origin)
+              sight.set(-Math.sin(a), 0, -Math.cos(a)).transformDirection(elbow.matrixWorld)
+              ray.set(origin, sight)
+              const hit = ray.intersectObjects(surfaces, false)[0]
+              assert.ok(hit, name + ' exposed elbow opening')
+              const local = elbow.worldToLocal(hit.point)
+              assert.ok(
+                local.x * Math.sin(a) + local.z * Math.cos(a) > 0.027,
+                name + ' pinched elbow at frame ' + frame,
+              )
+            }
+          // The leather should leave the elbow visible, including at rest.
+          const bracer = elbow.getObjectByName('bracer').geometry
+          bracer.computeBoundingBox()
+          assert.ok(bracer.boundingBox.max.y <= 0.021, name + ' cuff covers elbow')
+        }
+      }
+    } finally {
+      actor.dispose()
+    }
+  }
+  assert.equal(arms, 12)
+})
