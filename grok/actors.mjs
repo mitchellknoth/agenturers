@@ -43,6 +43,13 @@ export function createActor(kind, alias, id) {
     if (part.name) bone[part.name] = part
   })
   const { body, chest, head, mantle, slash, ward, seal, ascent, sparks } = bone
+  if (bone.facePaint) {
+    // Copies share a material, while each rig has its own blink phase.
+    bone.facePaint.onBeforeRender = function () {
+      this.material.uniforms.openLid.value = bone.lashes.scale.y
+      this.material.uniformsNeedUpdate = true
+    }
+  }
   const arms = [bone['arm-1'], bone.arm1],
     hands = [bone['hand-1'], bone.hand1]
   const hips = [bone['hip-1'], bone.hip1],

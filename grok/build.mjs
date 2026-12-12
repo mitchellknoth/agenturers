@@ -16,7 +16,7 @@ for (const [entry, template, out] of [
     format: 'iife',
     target: 'es2022',
     legalComments: 'inline',
-    loader: { '.jpg': 'dataurl', '.png': 'dataurl', '.woff2': 'dataurl' },
+    loader: { '.jpg': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl', '.woff2': 'dataurl' },
     outdir: 'dist',
   })
   const html = await readFile(new URL(template, root), 'utf8')
