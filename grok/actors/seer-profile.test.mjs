@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Raycaster, Vector3 } from 'three'
+import { Matrix4, Raycaster, Vector3 } from 'three'
 import { createActor } from '../actors.mjs'
+import { crosses, deformed } from './clearance-probe.mjs'
 
 test('Runekeeper’s hair clears the eye, nose and mouth on both profiles', () => {
   const actor = createActor('seer', 'Runekeeper')
@@ -29,6 +30,30 @@ test('Runekeeper’s hair clears the eye, nose and mouth on both profiles', () =
           assert.equal(ray.intersectObjects(hair, false).length, 0, [side, x, y, degrees].join(', '))
         }
       }
+    }
+  } finally {
+    actor.dispose()
+  }
+})
+
+test('Runekeeper’s front locks clear the raised upper-sleeve trim during Guard', (t) => {
+  t.mock.method(Math, 'random', () => 0.11)
+  const actor = createActor('seer', 'Runekeeper')
+  try {
+    const hair = actor.root.getObjectByName('looseHair')
+    const arm = actor.root.getObjectByName('arm1')
+    const trim = arm.children.filter((m) => m.isMesh && m.material.metalness > 0).flatMap(deformed)
+    assert.ok(trim.length)
+    for (let i = 0; i < 60; i++) actor.update(1 / 60, true, 16 / 60)
+    actor.play('guard')
+    const toArm = new Matrix4()
+    for (let frame = 0; frame < 47; frame++) {
+      actor.update(1 / 60, false, 0, true)
+      actor.root.updateMatrixWorld(true)
+      toArm.copy(arm.matrixWorld).invert().multiply(hair.matrixWorld)
+      const locks = deformed(hair).filter((f) => f.box.max.z > 0.035)
+      assert.ok(locks.length)
+      assert.ok(!crosses(locks, trim, toArm), 'sleeve trim contact at Guard frame ' + frame)
     }
   } finally {
     actor.dispose()

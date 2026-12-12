@@ -29,8 +29,9 @@ export function gatherTemple(position) {
   for (let i = 0; i < position.count; i++) {
     const y = position.getY(i)
     const z = position.getZ(i)
-    if (z < 0.035 || y < -0.385 || y > 0.21) continue
-    const weight = MathUtils.smoothstep(y, -0.385, -0.098) *
+    // Release above the raised sleeve so Guard retains its original clearance.
+    if (z < 0.035 || y > 0.21 || y < -0.235) continue
+    const weight = MathUtils.smoothstep(y, -0.235, -0.098) *
       (1 - MathUtils.smoothstep(y, 0.075, 0.21))
     const tucked = 0.049 + 0.24 * (z - 0.035)
     position.setZ(i, MathUtils.lerp(z, tucked, weight))
