@@ -819,7 +819,7 @@ export function stage(canvas, labels, onPoint) {
       }
     }
     signals.update(reduced ? 0 : dt, player.root.position)
-    land.update(camera, reduced ? 0 : dt, preview, player.root.position, battle)
+    land.update(camera, reduced ? 0 : dt, preview, player.root.position, battle, detail)
     renderer.render(scene, camera)
     if (finish && !replay.length && ![...actors.values()].some((a) => fx.pending(a) || a.dying)) {
       finishAfter ??= playbackTime + (reduced ? 0 : 0.6)

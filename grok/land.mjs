@@ -436,7 +436,7 @@ export function landscape(scene) {
     floor,
     beginView: sight.beginView,
     reveal: sight.reveal,
-    update(camera, dt, preview, player, battle) {
+    update(camera, dt, preview, player, battle, inspecting) {
       // Blend the terrain into a moonlit ring, keeping the same height field,
       // contact shadows and horizon as the stretch of road the party entered.
       arena.value.set(player.x, player.z, battle ? 1 : 0)
@@ -484,6 +484,7 @@ export function landscape(scene) {
       court.visible = preview
       floor.visible = !preview
       dome.material.uniforms.opening.value = preview || battle ? 1 : 0
+      dome.material.uniforms.portraitZoom.value = preview && inspecting ? camera.zoom : 0
       dome.position.copy(camera.position)
       embers.position.copy(camera.position)
       for (let i = 1; i < fire.length; i += 3) fire[i] = fire[i] > 16 ? -16 : fire[i] + dt * 0.42

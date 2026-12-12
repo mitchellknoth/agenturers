@@ -19,15 +19,30 @@ export function paintedSky(sky) {
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { sky: { value: sky }, opening: { value: 1 } },
+      uniforms: { sky: { value: sky }, opening: { value: 1 }, portraitZoom: { value: 0 } },
       vertexShader: `varying vec3 ray;
       void main(){ ray=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
       fragmentShader: `varying vec3 ray;
       ${skyShader}
       uniform float opening;
+      uniform float portraitZoom;
+      // The model is shot through a long lens. Hold the same broad section
+      // of the valley behind all three portrait framings, defocusing only
+      // the backdrop. The panorama already has a filtered mip chain.
+      vec3 backdrop(vec3 p) {
+        vec3 d=normalize(vec3(p.xy*portraitZoom*.71,p.z));
+        vec2 uv=vec2(.47+atan(d.x,-d.z)/3.14159265,.516+asin(d.y)*.85);
+        float lod=2.35+1.55*smoothstep(1.5,6.2,portraitZoom);
+        vec2 delta=exp2(lod-.86)/vec2(textureSize(sky,0));
+        vec3 c=textureLod(sky,uv+delta*vec2(-.45,.98),lod).rgb;
+        c+=textureLod(sky,uv+delta*vec2(.98,.45),lod).rgb;
+        c+=textureLod(sky,uv+delta*vec2(.45,-.98),lod).rgb;
+        c+=textureLod(sky,uv+delta*vec2(-.98,-.45),lod).rgb;
+        return mix(.25*c,vec3(.24,.385,.51),.21);
+      }
       void main() {
         vec3 p=normalize(ray);
-        vec3 c=vista(p,opening);
+        vec3 c=portraitZoom>0. ? backdrop(p) : vista(p,opening);
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
