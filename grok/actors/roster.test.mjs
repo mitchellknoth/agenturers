@@ -96,3 +96,24 @@ test('the walking pilot swings the forward foot opposite its own shoulder', () =
     actor.dispose()
   }
 })
+
+test('Ironwright rests both hands below the waist while Marshal keeps a raised hand', () => {
+  for (const name of ['Marshal', 'Ironwright']) {
+    const actor = createActor('warden', name)
+    try {
+      const chest = actor.root.getObjectByName('chest')
+      for (let i = 0; i < 16; i++) {
+        actor.update(0.13)
+        actor.poseForRoster()
+        const waist = chest.getWorldPosition(new Vector3()).y
+        const palms = [-1, 1].map(side =>
+          actor.root.getObjectByName('hand' + side).localToWorld(new Vector3(0, -0.286, 0.008)).y,
+        )
+        if (name === 'Ironwright') assert.ok(palms.every(y => y < waist - 0.03))
+        else assert.ok(palms[1] > waist + 0.08)
+      }
+    } finally {
+      actor.dispose()
+    }
+  }
+})

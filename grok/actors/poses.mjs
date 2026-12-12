@@ -72,6 +72,13 @@ export function rosterPose(bone, alias, angle, age) {
     bone.arm1.rotation.set(-0.12, 0.21, 0.34)
     bone.hand1.rotation.set(-1.41, -0.13, -0.77)
     bone['arm-1'].rotation.x = 0.12
+  } else if (alias === 'ironwright') {
+    // Settle both elbows beside the hips with a little space at each
+    // sleeve. The hammer hand pronates and hangs lower than the off hand.
+    bone['arm-1'].rotation.set(0.08, -0.13, -0.24)
+    bone['hand-1'].rotation.set(-0.33, 0.40, 0.13)
+    bone.arm1.rotation.set(-0.085, 0.16, 0.30)
+    bone.hand1.rotation.set(-0.48, -0.28, -0.24)
   } else if (broad) {
     bone['arm-1'].rotation.set(-0.19, -0.28, -0.36)
     bone['hand-1'].rotation.set(-1.08, 0.23, 0.55)

@@ -200,3 +200,26 @@ test('both short capes clear the jacket over the shoulder blades through the idl
     }
   }
 })
+
+test('the two lead wardens have a covered seat with clearance at the inner thigh split', () => {
+  const ray = new Raycaster()
+  for (const name of ['Marshal', 'Ironwright']) {
+    const actor = createActor('warden', name)
+    try {
+      // Exclude the moving thighs. The stationary seat must cover the
+      // waist but should end above the split when the legs step apart.
+      const body = actor.root.getObjectByName('body')
+      const seat = body.children.filter(child => child.isMesh)
+      actor.root.updateMatrixWorld(true)
+      function across(y) {
+        const at = body.localToWorld(new Vector3(0, y, 1))
+        ray.set(at, new Vector3(0, 0, -1))
+        return ray.intersectObjects(seat, false)
+      }
+      assert.ok(across(0.98).length > 0, name + ' waist coverage')
+      assert.equal(across(0.94).length, 0, name + ' inseam clearance')
+    } finally {
+      actor.dispose()
+    }
+  }
+})

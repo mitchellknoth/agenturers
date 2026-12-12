@@ -158,13 +158,17 @@ function glove(w, hand, side, { skin, artist, scout, order }) {
   const ungloved = order === 3 && side === 1
   const leather = artist ? 0x34303c : scout ? 0x383631 : 0x302c32
   const palm = ungloved ? skin : leather
+  const warden = order === 0 || order === 1
+  // Ease the smith’s palm over the wrist, leaving the forearm cuff fixed.
+  const wristDepth = y => order === 1 ? 0.15 * Math.max(0, -0.236 - y) : 0
   const nail = new T.Color(skin).lerp(new T.Color(0xbb898b), 0.24).getHex()
-  section(w, hand, palm, [
+  const palmRings = [
     [-0.17, 0.030, 0.034], [-0.23, 0.026, 0.023], [-0.248, 0.028, 0.022],
     [-0.264, 0.034, 0.021, 0.001], [-0.283, 0.039, 0.019, 0.004],
     [-0.300, 0.037, 0.015, 0.005], [-0.306, 0.029, 0.011, 0.007], [-0.310, 0.012, 0.007, 0.008],
     [-0.310, 0, 0, 0.008],
-  ])
+  ]
+  section(w, hand, palm, palmRings.map(([y, x, z, depth = 0]) => [y, x, z, depth + wristDepth(y)]))
   if (!ungloved) {
     section(w, hand, 0x49434b, [
       [-0.229, 0.028, 0.025], [-0.24, 0.029, 0.024],
@@ -173,7 +177,7 @@ function glove(w, hand, side, { skin, artist, scout, order }) {
   // A continuous tapered section bends around the finger pads. The frame
   // follows the tangent so the distal section can turn back toward the palm.
   function digit(path, radii, thumb = false) {
-    const curve = new T.CatmullRomCurve3(path.map(p => new T.Vector3(...p)))
+    const curve = new T.CatmullRomCurve3(path.map(([x, y, z]) => new T.Vector3(x, y, z + wristDepth(y))))
     const samples = [0, 0.18, 0.37, 0.39, 0.56, 0.75, 0.905, 0.978, 1]
     const frames = radii.map((r, i) => {
       const t = samples[i]
@@ -196,12 +200,12 @@ function glove(w, hand, side, { skin, artist, scout, order }) {
     const y = -0.287 - 0.010 * Math.sin((j + 0.45) * 0.87)
     const length = [0.072, 0.080, 0.071, 0.057][j]
     const bend = (artist ? 0.017 : scout ? 0.024 : 0.031) + j * 0.006
-    const r = 0.0102 - j * 0.00065
+    const r = (warden ? 0.0111 : 0.0102) - j * 0.00065
     digit([
       [x, y, 0.003], [x * 1.09, y - length * 0.32, 0.007],
       [x * 1.20, y - length * 0.66, 0.006 + bend * 0.40],
       [x * 1.24, y - length * 0.86, 0.007 + bend * 0.78],
-      [x * 1.18, y - length * 1.02 + 0.001 * j, 0.008 + bend],
+      [x * (warden ? 1.11 : 1.18), y - length * (warden ? 0.95 : 1.02) + 0.001 * j, 0.008 + bend * (warden ? 1.26 : 1)],
     ], [r, r, r * 0.98, r * 0.87, r * 0.93, r * 0.74, r * 0.69, r * 0.49, 0])
   }
   digit([
@@ -265,7 +269,26 @@ export function buildAdventurer(kind, design, alias, palette, equip) {
   )
   const style = { skin, slim, artist, scout, order, ink, gold, cloth, glow, accent }
   livery(w, chest, mantle, style)
-  if (!slim) {
+  if (order === 0 || order === 1) {
+    // The seat retreats behind the two thigh panels. At the inseam the
+    // hem rises into a shallow saddle instead of hanging below both legs.
+    const fabric = order === 1 ? 0x3b3743 : 0x332e38
+    w.shell(body, fabric, 32, 10, (u, row) => {
+      const v = Math.min(1, row * 1.25)
+      const underside = Math.max(0, row * 5 - 4)
+      const a = tau * u
+      const side = Math.sin(a)
+      const seat = Math.cos(a)
+      const tuck = T.MathUtils.smoothstep(v, 0.42, 1)
+      const width = 0.172 + 0.012 * Math.sin(Math.PI * v) - 0.024 * tuck
+      const depth = 0.114 + 0.006 * Math.sin(Math.PI * v) - 0.049 * tuck
+      return [
+        side * width,
+        1.067 - (0.111 + 0.04 * side * side) * v - 0.006 * underside,
+        seat * depth * (1 - underside) - 0.008 * v,
+      ]
+    }, true)
+  } else if (!slim) {
     // The yoke bridges the two independently posed trouser legs.
     section(w, body, order === 1 || order === 5 ? 0x3b3743 : 0x332e38, [
       [1.045, 0.163, 0.093],
