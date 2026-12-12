@@ -63,6 +63,29 @@ function specter(f, rig, c) {
     ],
     { pleats: 7, ripple: 0.11, split: 0.27, textile: true },
   )
+  // Two interrupted threads catch the hem light below the overlapping stole.
+  for (const start of [-1.02, 0.22]) {
+    for (let i = 0; i < 7; i++) {
+      const stitch = (angle) => {
+        const fold = Math.cos(7 * angle + 0.48)
+        return [
+          0.282 * (1 + 0.11 * fold) * Math.sin(angle),
+          -0.629 - 0.135 * (1 + fold),
+          0.182 * (1 + 0.11 * fold) * Math.cos(angle),
+        ]
+      }
+      f.rod(
+        chest,
+        0x6a9b9f,
+        stitch(start + i * 0.1),
+        stitch(start + (i + 1) * 0.1),
+        0.005,
+        0.005,
+        true,
+        4,
+      )
+    }
+  }
   contour(
     f,
     head,
@@ -104,6 +127,19 @@ function specter(f, rig, c) {
       ]
     }
     f.shell(chest, s === 1 ? 0x365469 : 0x496476, 10, 14, stole, true)
+    // The turned-back lapel shows a broad band of faded blue. The stitched
+    // crescents follow its curvature and stop before the hooked point.
+    if (s === -1) {
+      const inlay = (color, curve, width, start, end, lift = 0.012) =>
+        f.shell(chest, color, 2, 12, (u, t) => {
+          const [x, y, z] = stole(curve(t) + width * u, start + (end - start) * t)
+          return [x - 0.007, y, z + lift]
+        })
+      inlay(0x587e93, (t) => 0.31 + 0.17 * Math.sin(t * Math.PI), 0.4, 0.23, 0.97)
+      for (const start of [0.39, 0.64]) {
+        inlay(0xb6bfab, (t) => 0.34 + 0.3 * Math.sin(Math.PI * t), 0.05, start, start + 0.19, 0.018)
+      }
+    }
     f.shell(chest, 0x98afad, 2, 14, (u, t) => {
       const [x, y, z] = stole(0.08 + 0.043 * u, t)
       return [x, y, z + 0.006]
@@ -232,17 +268,12 @@ function castellanArmor(f, rig, c) {
     [0.77, 0.135, 0.13],
     [0.63, 0.177, 0.15],
   ])
-  contour(
-    f,
-    chest,
-    c.steel,
-    [
-      [0.74, 0.14, 0.13],
-      [0.69, 0.189, 0.157],
-      [0.62, 0.255, 0.202],
-      [0.57, 0.298, 0.211],
-    ],
-  )
+  contour(f, chest, c.steel, [
+    [0.74, 0.14, 0.13],
+    [0.69, 0.189, 0.157],
+    [0.62, 0.255, 0.202],
+    [0.57, 0.298, 0.211],
+  ])
   for (const s of [-1, 1]) {
     f.plate(
       chest,
@@ -477,6 +508,32 @@ export function buildEffigy(f, rig, design, c) {
         ],
         { pleats: 5, ripple: 0.07, split: 0.12 },
       )
+      // A narrow embroidered cuff breaks just before the sleeve opening.
+      f.shell(hand, s === -1 ? 0x86a9ac : 0x729799, 18, 2, (u, t) => {
+        const a = (u * 0.86 - 0.4) * tau
+        const fold = Math.cos(5 * a + 0.45)
+        const r = 1 + 0.07 * fold
+        return [
+          0.151 * r * Math.sin(a),
+          -0.208 - 0.035 * (1 + fold) - 0.014 * t,
+          0.157 * r * Math.cos(a),
+        ]
+      })
+      if (s === -1) {
+        f.rod(hand, c.trim, [-0.064, -0.215, 0.143], [-0.074, -0.33, 0.151], 0.008)
+        f.plate(
+          hand,
+          0x92bbc4,
+          [
+            [-0.074, -0.308],
+            [-0.046, -0.354],
+            [-0.073, -0.414],
+            [-0.101, -0.356],
+          ],
+          0.15,
+          0.016,
+        )
+      }
       for (let i = 0; i < 3; i++) {
         const x = (i - 1) * 0.05
         f.rod(hand, c.trim, [x, -0.26, 0.046], [x * 1.49, -0.399, 0.088], 0.024, 0.016)

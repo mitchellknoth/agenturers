@@ -34,7 +34,11 @@ function bell(f, parent, radius, y, metal) {
 function castellan(f) {
   const { head, left, right, iron, steel, trim, rune } = f
   // A portcullis shield and a procession of ivory spires crown the keep's knight.
-  const keep = joint(right, '', 0, 0, 0.18)
+  const keep = joint(right, '', -0.16, 0.085, 0.115)
+  // Cant the shield inward on its forearm brace for the sweeping counter.
+  f.rod(right, iron, [0, 0, 0], [-0.14, 0.07, 0.13], 0.034)
+  keep.rotation.y = -0.30
+  keep.rotation.z = 0.12
   // Pointed arch recessed in an enamel field; the three descending teeth
   // repeat the gate motif at a size visible from the encounter camera.
   const outline = [
