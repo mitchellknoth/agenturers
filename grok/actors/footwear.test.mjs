@@ -39,13 +39,13 @@ test('four separate fingers extend below the glove with the equipment grip stowe
     try {
       actor.poseForRoster()
       for (const side of [-1, 1]) {
-        const hand = localBone(actor, 'hand' + side)
+        // Slice across the glove in the palm's frame. The wrist can now
+        // turn independently of the forearm, especially at the collar.
+        const hand = localBone(actor, 'wrist' + side)
         // Equipment shares the grip joint and must not count as finger geometry.
         hand.getObjectByName('grip' + side).removeFromParent()
         hand.getObjectByName('nock')?.removeFromParent()
         let previous = false, fingers = 0
-        // Limit the slice to the palm side. A hanging sleeve can project
-        // behind the fingers from this direction.
         const ray = new Raycaster(undefined, undefined, 0, 0.205)
         const direction = new Vector3(0, 0, -1)
         for (let i = -52; i <= 52; i++) {

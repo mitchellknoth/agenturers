@@ -662,7 +662,8 @@ export function stage(canvas, labels, onPoint) {
         a.root.position.set(x, 0.1, z)
         a.shade.position.set(x, 0.11, z)
         a.root.rotation.y = turn + yaw
-        a.poseForRoster(lens.offsets && actors.size > 1 ? seat++ : undefined)
+        a.poseForRoster(lens.offsets ? seat : undefined, actors.size)
+        seat++
       }
     } else if (preview) {
       const aspect = camera.aspect
@@ -692,7 +693,7 @@ export function stage(canvas, labels, onPoint) {
       let seat = 0
       for (const a of actors.values()) {
         a.root.rotation.y = a === player ? turn : -a.data.x * 0.125
-        a.poseForRoster(actors.size > 1 ? seat++ : undefined)
+        a.poseForRoster(seat++, actors.size)
         a.root.position.x = a.data.x * (narrow ? 0.305 : 0.445)
         a.root.position.z = a === player ? leadDepth : a.data.z * (narrow ? 0.6 : 0.33)
         a.shade.position.x = a.root.position.x

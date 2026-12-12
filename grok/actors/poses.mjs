@@ -93,7 +93,7 @@ export function rosterPose(bone, alias, angle, age, seat) {
     bone.hand1.rotation.set(-1.41, -0.13, -0.77)
     bone['arm-1'].rotation.x = 0.12
     if (alias === 'aegis') bone['arm-1'].rotation.z = -0.25
-    if (alias === 'astrolabe') bone['arm-1'].rotation.z = -0.33
+    if (alias === 'astrolabe') bone['arm-1'].rotation.z = -0.305
   } else if (alias === 'ironwright') {
     // Flare the pocket-side elbow. The low fingers catch the waistband.
     bone['arm-1'].rotation.set(-0.077, 0.566, -0.953)
@@ -121,27 +121,32 @@ export function rosterPose(bone, alias, angle, age, seat) {
       bone['hand-1'].rotation.set(-0.94, 0.51, 0.68)
     }
   } else if (alias === 'goldveil') {
-    bone.arm1.rotation.set(-0.211, 0.088, 0.85)
+    bone.arm1.rotation.set(-0.171, 0.088, 0.85)
     bone.hand1.rotation.set(0.52, -0.043, -1.564)
     bone.wrist1.rotation.set(0.047, 0.002, -0.105)
     bone['arm-1'].rotation.z = -0.24
   } else if (alias === 'thorn') {
-    bone.arm1.rotation.set(-0.101, 0.272, 0.691)
+    bone.arm1.rotation.set(-0.123, 0.272, 0.691)
     bone.hand1.rotation.set(-0.03, 0.101, -1.425)
     bone.wrist1.rotation.set(0.042, 0.003, -0.183)
     bone['arm-1'].rotation.z = -0.24
   } else if (alias === 'glasswing') {
     // Fold the forearm up toward the collar, clear of the captain's belt.
-    bone['arm-1'].rotation.set(0, 0.852, -0.637)
-    bone['hand-1'].rotation.set(-1.963, -1.914, 0.352)
-    bone['wrist-1'].rotation.set(0.531, 0.033, 0.237)
+    bone['arm-1'].rotation.set(-0.132, 0.649, -0.26)
+    bone['hand-1'].rotation.set(-2.025, -1.853, 0.233)
+    bone['wrist-1'].rotation.set(0.686, 0.117, 0.361)
     bone.arm1.rotation.set(0.06, 0.12, 0.23)
     bone.hand1.rotation.set(-0.42, -0.41, -0.22)
-  } else {
-    bone['arm-1'].rotation.set(-0.265, 0.229, -0.263)
+  } else if (alias === 'augur') {
+    bone['arm-1'].rotation.set(-0.29, 0.229, -0.348)
     bone['hand-1'].rotation.set(-0.119, 0.735, 0.635)
     bone['wrist-1'].rotation.set(-0.007, 0.013, -0.156)
     bone.arm1.rotation.set(0.06, 0.12, 0.32)
+    bone.hand1.rotation.set(-0.45, -0.48, -0.23)
+  } else {
+    bone['arm-1'].rotation.set(-0.12, -0.27, -0.41)
+    bone['hand-1'].rotation.set(-0.68, 0.81, 0.12)
+    bone.arm1.rotation.set(0.06, 0.12, 0.23)
     bone.hand1.rotation.set(-0.45, -0.48, -0.23)
   }
   return seat == null ? 1 : stature
