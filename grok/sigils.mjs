@@ -1,4 +1,5 @@
 import './sigils.css'
+import { sigilHistory } from './sigil-panel.mjs'
 import slate from './art/slate.jpg'
 
 // Static art only. Names and other values from the world go through textContent.
@@ -58,7 +59,7 @@ export function sigilTitle(key) {
   return seals[key]?.name || 'Sigils'
 }
 
-export function showSigils(container, choose) {
+export function showSigils(container, choose, inspect) {
   container.closest('dialog').style.setProperty('--slate', `url("${slate}")`)
   let selected = null,
     recovering = false
@@ -86,9 +87,12 @@ export function showSigils(container, choose) {
     return b
   })
   container.append(list, message, confirm)
+  const history = sigilHistory(container, inspect, sigilTitle)
   // Polling updates the open reader too. Preserve keyboard focus and a pending
   // selection until the server rules or the character's attunement change.
-  return ({ self, tactics }, busy) => {
+  return (state, busy, expedition) => {
+    const { self, tactics } = state
+    history(state, expedition)
     recovering = busy
     const available = (choose && tactics?.sigils) || []
     if (!available.includes(selected)) selected = null
@@ -110,13 +114,15 @@ export function showSigils(container, choose) {
             : 'No sigil chosen yet.'
           : !self.hp
             ? 'Revive before attuning.'
-            : !self.sigil
-              ? 'Choose one blessing. You can switch at full health.'
-              : 'Active · ' +
-                sigilTitle(self.sigil) +
-                (available.length
-                  ? ' · Choose another to switch.'
-                  : ' · Restore full health to switch.')
+            : state.battle
+              ? 'Finish the encounter to change sigils.'
+              : !self.sigil
+                ? 'Choose one blessing. You can switch at full health.'
+                : 'Active · ' +
+                  sigilTitle(self.sigil) +
+                  (available.length
+                    ? ' · Choose another to switch.'
+                    : ' · Restore full health to switch.')
     if (message.textContent !== text) message.textContent = text
   }
 }

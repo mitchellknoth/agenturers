@@ -87,3 +87,23 @@ export function runeOrder(state) {
       (self.name.toLowerCase() === 'runekeeper' && (self.name !== 'Runekeeper' || self.role !== 'seer'))) return null
   return `${rules} Resume this captain via inspect_world with this chat’s token and expectedHero="${self.id}" on every token call. Verify self.rev=${self.rev}, living L5+, town, lineup, grants, training and lastPartyRune. Recommend Dawn for full-HP foes or Dusk for a charged Mark. The last actual effect stays on the public party card. Keep the lesson unless the human confirms this exact change and its public effect. Stop during any active or uncertain expedition, mismatch or error. Reinspect before one act_in_world train with original rev=${self.rev}, member="Runekeeper" and confirmed skill. Preserve all grants and other lessons. Report and stop.`
 }
+
+// Only public, fixed-format values go in the draft. A different chat must
+// never fall back to creating a new save when the original one is missing.
+export function sigilOrder({ self, battle, actions, tactics }) {
+  if (
+    !heroId(self.id) ||
+    battle ||
+    !['ember', 'stone', 'bloom'].includes(self.sigil) ||
+    ![self.rev, self.hp, self.xp, self.kills, self.level].every((n) => Number.isSafeInteger(n) && n >= 0) ||
+    !self.hp ||
+    self.hp !== self.maxHp ||
+    self.level < 2 ||
+    !actions?.includes('attune') ||
+    tactics?.cooldownMs !== 0 ||
+    !tactics.legalActions?.includes('attune') ||
+    !tactics.sigils?.length
+  )
+    return null
+  return `${rules} Review one sigil in this captain’s original chat. Require this chat’s saved token and ID. Use expectedHero="${self.id}" on every call. Use inspect_world twice, once now and again before deciding. Both must match that ID, rev=${self.rev}, ${self.sigil}, full HP ${self.hp}, XP ${self.xp}, kills ${self.kills}, same formation and grants, no battle, orders or cooldown and attune legal. Stop if unsure or changed. Choose only if safe despite passive XP after the check. Cite one sigilRecord turn or say evidence is sparse. Explain your next tactic. Keep means stop immediately. To switch, use one act_in_world action=attune with the original rev and a sigil from tactics.sigils. On error inspect once and stop. No retry, travel, training, other actions or messages. Report and stop.`
+}

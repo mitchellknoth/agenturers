@@ -182,3 +182,185 @@
     min-height: 46px;
   }
 }
+
+/* Keep the three choices reachable while the last three observed turns are visible. */
+#panel[open]:has(#sigilHistory:not([hidden])) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  padding-block: 22px 13px;
+}
+#panel:has(#sigilHistory:not([hidden])) #copy {
+  overflow-y: auto;
+  margin-inline: -6px;
+  padding: 6px;
+  scroll-padding-block: 8px;
+  overscroll-behavior: contain;
+}
+#panel:has(#sigilHistory:not([hidden])) h2 {
+  font-size: 25px;
+  margin-bottom: 14px;
+}
+#panel:has(#sigilHistory:not([hidden])) #seals svg {
+  max-width: 90px;
+}
+#panel:has(#sigilHistory:not([hidden])) #seals button {
+  padding-block: 7px 10px;
+  gap: 2px 6px;
+}
+#panel:has(#sigilHistory:not([hidden])) #seals em {
+  font-size: 14px;
+}
+#panel:has(#sigilHistory:not([hidden])) #seals strong {
+  font-size: 19px;
+}
+#panel:has(#sigilHistory:not([hidden])) p {
+  margin-block: 9px;
+  color: #fee3ab;
+}
+#sigilHistory {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  text-align: left;
+  margin-top: 14px;
+  border-top: 1px solid var(--edge);
+  padding-top: 14px;
+}
+#sigilHistory h3 {
+  margin: 0;
+  font: 16px Cinzel;
+  letter-spacing: 0.05em;
+  color: #f3dba9;
+}
+.sigilDate,
+.sigilEmpty,
+#sigilHistory .sigilDetail {
+  color: #d1cdc3;
+  font: 16px/1.15 Garamond;
+}
+#sigilHistory ol,
+.sigilEmpty,
+.sigilReview {
+  grid-column: 1/-1;
+  margin: 7px 0 0;
+  padding: 0;
+}
+#sigilHistory li {
+  position: relative;
+  list-style: none;
+  display: grid;
+  grid-template-columns: minmax(80px, 0.55fr) 1.5fr 1.2fr;
+  align-items: center;
+  padding: 6px 11px 6px 20px;
+  gap: 8px;
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--gem) 8%, transparent),
+    transparent 75%
+  );
+  border-bottom: 1px solid #b0936233;
+  font-size: 18px;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+#sigilHistory li::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 4px;
+  width: 6px;
+  height: 6px;
+  background: var(--gem);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--gem) 45%, transparent);
+  transform: rotate(45deg);
+}
+#sigilHistory li > span:first-child {
+  color: var(--gem);
+}
+#sigilHistory li > span:last-child {
+  text-align: right;
+}
+#sigilHistory .sigilDetail {
+  display: block;
+  margin-top: 2px;
+}
+#sigilHistory li span .sigilDetail {
+  color: #c2c5cd;
+  font-size: 15px;
+}
+.sigilReview {
+  text-align: center;
+  padding-top: 6px;
+}
+.sigilReview > .sigilDetail {
+  text-wrap: balance;
+}
+#panel #copySigil {
+  width: min(100%, 425px);
+  min-height: 46px;
+  padding: 8px 12px;
+  margin: 8px auto 0;
+  font-size: 15px;
+  text-wrap: balance;
+}
+#copySigil[aria-disabled] {
+  opacity: 0.72;
+  cursor: default;
+}
+.sigilReview [role='status']:not(:empty) {
+  font-size: 16px;
+  margin-top: 6px;
+  user-select: text;
+}
+.sigilReview textarea {
+  margin-top: 8px;
+  display: block;
+  width: 100%;
+  font: 16px Garamond;
+  user-select: text;
+  padding: 8px;
+}
+@media (max-width: 680px) {
+  #panel:has(#sigilHistory:not([hidden])) #seals button {
+    grid-template-columns: 60px auto;
+    padding: 5px 12px 5px 4px;
+  }
+  #panel:has(#sigilHistory:not([hidden])) #seals svg {
+    width: 60px;
+  }
+}
+@media (max-width: 540px) {
+  #panel:has(#sigilHistory:not([hidden])) h2 {
+    font-size: 21px;
+  }
+  #sigilHistory {
+    margin-top: 8px;
+    padding-top: 10px;
+    display: block;
+  }
+  #sigilHistory li {
+    font-size: 16px;
+    grid-template-columns: 66px 1fr;
+    gap: 2px 4px;
+    padding: 7px 5px 7px 17px;
+  }
+  #sigilHistory li > span:first-child {
+    grid-row: span 2;
+  }
+  #sigilHistory li > span:last-child {
+    text-align: left;
+  }
+  #sigilHistory li span .sigilDetail {
+    font-size: 14px;
+  }
+  #sigilHistory li > span:last-child .sigilDetail {
+    white-space: nowrap;
+    display: inline;
+  }
+  #sigilHistory li > span:last-child .sigilDetail::before {
+    content: ' · ';
+  }
+  .sigilDate {
+    margin-top: 2px;
+  }
+}

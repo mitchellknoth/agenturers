@@ -1,3 +1,4 @@
+import { copyText } from './clipboard.mjs'
 import { portrait } from './company.mjs'
 import { assignment, controllerId, muster } from './orders.mjs'
 import './dispatch.css'
@@ -155,8 +156,7 @@ export function expeditionPanel(root, plan, watch, validate) {
           checking = false
         }
         try {
-          await navigator.clipboard.writeText(text)
-          if (!active()) return
+          if (!(await copyText(text, active)) || !active()) return
           copy.textContent = 'Copied'
           message.textContent = 'Draft copied for ' + pilot.name + '. Send it in the original chat.'
         } catch {
