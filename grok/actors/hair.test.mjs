@@ -248,3 +248,30 @@ test('Pathfinder’s loose ends clear the moving sleeve and storm flap', (t) => 
     }
   }
 })
+
+test('front and three-quarter views leave the painted cheeks, nose and mouth clear', () => {
+  const ray = new Raycaster()
+  const forward = new Vector3(0, 0, -1)
+  for (const { name, role } of pilots.slice(0, 4)) {
+    const actor = createActor(role, name)
+    try {
+      const head = actor.root.getObjectByName('head')
+      head.updateWorldMatrix(true, true)
+      const face = head.getObjectByName('facePaint')
+      const hair = [head.getObjectByName('hairCrown'), head.getObjectByName('looseHair')].filter(Boolean)
+      for (const [x, y] of [[-.08, .012], [.08, .012], [0, 0], [-.022, -.055], [.022, -.055]]) {
+        const origin = head.localToWorld(new Vector3(x, y, 1))
+        ray.set(origin, forward.clone().transformDirection(head.matrixWorld))
+        const skin = ray.intersectObject(face, false)[0]
+        assert.ok(skin, name + ' painted face landmark')
+        for (const yaw of [-Math.PI / 6, 0, Math.PI / 6]) {
+          const sight = new Vector3(Math.sin(yaw), 0, Math.cos(yaw)).transformDirection(head.matrixWorld)
+          ray.set(skin.point, sight)
+          assert.equal(ray.intersectObjects(hair, false).length, 0, name + ' at ' + yaw)
+        }
+      }
+    } finally {
+      actor.dispose()
+    }
+  }
+})
