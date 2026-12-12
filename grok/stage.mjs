@@ -5,9 +5,23 @@ import { contact, sigil } from './ornaments.mjs'
 import { createActor } from './actors.mjs'
 import { landscape, elevation } from './land.mjs'
 import {
-  aimYaw, combatView, fieldOfView, stageOpponent, stageParty, travelPitch,
+  aimYaw,
+  combatView,
+  fieldOfView,
+  stageOpponent,
+  stageParty,
+  travelPitch,
 } from './framing.mjs'
 import { companyStride, exchangeReady } from './travel.mjs'
+import {
+  company,
+  turnSlots,
+  stagePosition,
+  encounterEffects,
+  encounterCamera,
+  partyView,
+} from './encounter.mjs'
+import './encounter.css'
 import { beacons } from './beacons.mjs'
 import { hunts } from './regions.mjs'
 
@@ -24,6 +38,7 @@ export function stage(canvas, labels, onPoint) {
     camera = new T.PerspectiveCamera(fieldOfView, 1, 0.08, 300)
   const land = landscape(scene),
     signals = beacons(scene, elevation),
+    ceremony = encounterEffects(scene, canvas),
     actors = new Map(),
     fx = strikeEffects(scene),
     replay = []
@@ -62,10 +77,20 @@ export function stage(canvas, labels, onPoint) {
     target = '',
     yaw = 0,
     desiredYaw = 0,
-    orbit = 0.34,
+    orbit = 0.15,
     pitch = orbit,
     route,
     formation,
+    battle,
+    acting,
+    finishAfter,
+    members = [],
+    field = [],
+    previousSelf,
+    town = null,
+    roadAxis = -0.52,
+    battleAxis = 0,
+    finish,
     manualOrbit = false,
     lift = 0,
     pan = 0,
@@ -81,7 +106,16 @@ export function stage(canvas, labels, onPoint) {
     dirty = true
     const w = canvas.clientWidth,
       h = canvas.clientHeight
+    const wasPortrait = camera.aspect < 0.9
     camera.aspect = w / h
+    if (battle && previousSelf && wasPortrait !== camera.aspect < 0.9) {
+      for (const a of field) {
+        const index = a.data.kind ? 4 : (a.data.partySlot ?? 0)
+        a.destination = stagePosition(previousSelf, battleAxis, index, true, camera.aspect < 0.9)
+        const { x, z } = a.destination
+        a.root.position.set(x, elevation(x, z), z)
+      }
+    }
     renderer.setPixelRatio(Math.min(1.6, devicePixelRatio, Math.sqrt(1900000 / (w * h))))
     renderer.setSize(w, h, false)
     camera.updateProjectionMatrix()
@@ -132,6 +166,12 @@ export function stage(canvas, labels, onPoint) {
     pitch = orbit
     manualOrbit = false
     formation = null
+    battle = finish = finishAfter = acting = previousSelf = null
+    members = []
+    town = null
+    field = []
+    roadAxis = -0.52
+    ceremony.clear()
     onImpact = null
     watchingHistory = history
     frozen = false
@@ -144,20 +184,25 @@ export function stage(canvas, labels, onPoint) {
     playbackTime = shake = light.intensity = 0
     lift = pan = pullback = 0
   }
-  function roster(role, name) {
+  function roster(role, name, companions) {
     resetScene(false)
     preview = true
     hero = 'main'
     turn = 0
-    const roles = [role, ...['warden', 'seer', 'ranger'].filter((r) => r !== role)]
-    roles.forEach((role, i) => {
-      const x = [0, -1.83, 1.83][i]
+    const others =
+      companions ?? ['warden', 'seer', 'ranger'].filter((r) => r !== role).map((role) => ({ role }))
+    const lineup = [
+      { role, name },
+      ...others.filter((p) => p.name !== name || p.role !== role).slice(0, 3),
+    ]
+    lineup.forEach(({ role, name }, i) => {
+      const x = (lineup.length === 4 ? [-0.51, -1.83, 0.64, 1.92] : [0, -1.83, 1.83])[i]
       const a = entity({
-        id: i ? role : hero,
+        id: i ? 'seat/' + i : hero,
         role,
-        name: i ? undefined : name,
+        name,
         x,
-        z: i ? -1.08 : 0.1,
+        z: i === 3 ? -0.92 : i === 2 ? -1.28 : i ? -0.87 : 0.42,
         hp: 1,
       })
       a.root.rotation.y = i ? -x * 0.2 : 0
@@ -174,27 +219,69 @@ export function stage(canvas, labels, onPoint) {
     }
     if (route && !s.hunts?.some((h) => h.id === route.id && h.hp && h.contributors)) route = null
     signals.setHunts(watchingHistory ? null : s.hunts)
+    const lastBattle = battle
+    const incoming = s.battle && s.enemies.some((e) => e.id === s.battle.target) ? s.battle : null
+    const finishing =
+      !incoming &&
+      lastBattle &&
+      s.enemies.some((e) => e.id === lastBattle.target) &&
+      (finish ||
+        events.some(
+          (e) =>
+            (e.target === lastBattle.target && e.actor === s.self.id) ||
+            (e.actor === lastBattle.target && e.target === s.self.id),
+        )) &&
+      !events.some((e) => e.actor === s.self.id && ['move', 'flee', 'party'].includes(e.action))
+    finish = finishing ? { s, id, notifyImpact } : null
+    battle = incoming || (finishing ? lastBattle : null)
+    const changed = lastBattle?.target !== battle?.target
+    members = company(s)
+    town = s.town
+    if (previousSelf && Math.hypot(s.self.x - previousSelf.x, s.self.z - previousSelf.z) > 0.1)
+      roadAxis = Math.atan2(previousSelf.x - s.self.x, previousSelf.z - s.self.z)
+    previousSelf = s.self
+    if (changed) {
+      acting = finishAfter = null
+      if (battle) {
+        const enemy = s.enemies.find((e) => e.id === battle.target)
+        battleAxis = Math.atan2(s.self.x - enemy.x, s.self.z - enemy.z) + 1.03
+        route = null
+        ceremony.enter(motion.matches)
+      } else ceremony.clear()
+      cut = true
+    }
     guarding = s.tactics?.guarding
-    target = id
+    target = battle?.target ?? id
     hero = s.self.id
     const foe = s.enemies.find((e) => e.id === id && e.inRange && e.hp && e.hp < e.maxHp)
     if (!foe) formation = null
     else {
       const axis = aimYaw(s.self, stageOpponent(s.self, foe), camera.aspect)
       // Ignore small changes in the guardian's idle orbit between polls.
-      if (formation?.id !== id || Math.cos(axis - formation.axis) < 0.96)
-        formation = { id, axis }
+      if (formation?.id !== id || Math.cos(axis - formation.axis) < 0.96) formation = { id, axis }
     }
     const arrivals = stageParty(s.self, s.players, formation?.axis)
-    const entries = [s.self, ...arrivals, ...s.enemies]
+    const companions = members.slice(1).map((d, i) => ({
+      ...d,
+      ...stagePosition(s.self, town ? desiredYaw : roadAxis, i + 1, false, false),
+    }))
+    const entries = [s.self, ...companions, ...arrivals, ...s.enemies]
     const keep = new Set(entries.map((d) => d.id))
     for (const k of actors.keys()) if (!keep.has(k)) remove(k)
     for (const d of entries) {
-      const pos = d.kind && (d.id === target || !d.hp) ? stageOpponent(s.self, d) : d
+      const slot = d.id === hero ? 0 : d.partySlot
+      const inEncounter = battle && (slot != null || d.id === target)
+      const pos = inEncounter
+        ? stagePosition(s.self, battleAxis, slot ?? 4, true, camera.aspect < 0.9)
+        : d.kind && (d.id === target || !d.hp)
+          ? stageOpponent(s.self, d)
+          : d
       const entering = !actors.has(d.id) || (actors.get(d.id).dead && d.hp)
       const a = entity(d)
       a.destination = pos
-      if (entering) a.root.position.set(pos.x, elevation(pos.x, pos.z), pos.z)
+      a.root.scale.setScalar(inEncounter && d.kind ? (eliteNames.has(d.id) ? 1.28 : 1.12) : 1)
+      if (entering || (changed && (slot != null || d.kind)))
+        a.root.position.set(pos.x, elevation(pos.x, pos.z), pos.z)
       if (!d.hp && !a.dead) {
         a.dead = true
         a.dying = true
@@ -206,10 +293,37 @@ export function stage(canvas, labels, onPoint) {
         a.faced = true
       }
     }
+    if (battle) {
+      const enemy = actors.get(target)
+      for (const d of members) {
+        const actor = actors.get(d.id)
+        actor.root.rotation.y = Math.atan2(
+          enemy.destination.x - actor.destination.x,
+          enemy.destination.z - actor.destination.z,
+        )
+      }
+      const active = actors.get(members[battle.slot]?.id ?? hero)
+      enemy.root.rotation.y = Math.atan2(
+        active.destination.x - enemy.destination.x,
+        active.destination.z - enemy.destination.z,
+      )
+    } else for (const d of companions) actors.get(d.id).root.rotation.y = roadAxis + Math.PI
+    field = members.map((d) => actors.get(d.id))
+    if (battle) field.push(actors.get(target))
+    const slots = battle
+      ? turnSlots(events, hero, battle.target, members.length, incoming, lastBattle?.slot)
+      : new Map()
+    let lastFighter = null
     const involvesHero = (event) => event.actor === hero || event.target === hero
     for (const e of events) {
-      const a = actors.get(e.actor),
-        b = actors.get(e.target)
+      if (slots.has(e)) lastFighter = members[slots.get(e)].id
+      const a = actors.get(slots.has(e) ? lastFighter : e.actor),
+        b = actors.get(
+          lastFighter && e.target === hero && (slots.has(e) || e.actor === battle?.target)
+            ? lastFighter
+            : e.target,
+        )
+      if (battle && !involvesHero(e)) continue
       if (!a || !b || e.action === 'move') continue
       const nearby = (actor) => Math.hypot(actor.data.x - s.self.x, actor.data.z - s.self.z) < 34
       if (!nearby(a) && !nearby(b)) continue
@@ -227,7 +341,7 @@ export function stage(canvas, labels, onPoint) {
             showDamage(old.b.root.position.clone().add(V(0, 1.2, 0)), old.e.amount, true)
         }
       }
-      replay.push({ a, b, e })
+      replay.push({ a, b, e, member: slots.has(e) })
     }
   }
   const valid = (a) => actors.get(a.data.id) === a
@@ -245,7 +359,7 @@ export function stage(canvas, labels, onPoint) {
     playbackTime += dt
     const waiting = new Set()
     for (let i = 0; i < replay.length;) {
-      const { a, b, e } = replay[i]
+      const { a, b, e, member } = replay[i]
       if (!valid(a) || !valid(b)) {
         replay.splice(i, 1)
         continue
@@ -257,7 +371,8 @@ export function stage(canvas, labels, onPoint) {
           b.busyUntil > playbackTime ||
           waiting.has(a) ||
           waiting.has(b) ||
-          (a !== b && !exchangeReady(a.root.position, b.root.position, a.destination, b.destination)) ||
+          (a !== b &&
+            !exchangeReady(a.root.position, b.root.position, a.destination, b.destination)) ||
           !fx.available())
       ) {
         waiting.add(a)
@@ -266,6 +381,7 @@ export function stage(canvas, labels, onPoint) {
         continue
       }
       replay.splice(i, 1)
+      if (member && !reduced) acting = { a, until: playbackTime + 0.72 }
       const kind = a.data.kind || a.data.role
       const style = a !== b && technique(kind, e.action)
       if (style) {
@@ -323,6 +439,8 @@ export function stage(canvas, labels, onPoint) {
     for (const a of actors.values()) {
       const p = a.root.position,
         d = a.data
+      if (town && !battle && d.partySlot != null)
+        a.destination = stagePosition(player.destination, desiredYaw, d.partySlot, false, false)
       const point = a.destination ?? d
       const dx = point.x - p.x,
         dz = point.z - p.z,
@@ -330,7 +448,8 @@ export function stage(canvas, labels, onPoint) {
       const moving = !preview && dist > 0.02
       let distance = 0
       if (moving) {
-        const shared = a === player ? stride?.progress : d.role ? stride?.follow(p, point) : undefined
+        const shared =
+          a === player ? stride?.progress : d.role ? stride?.follow(p, point) : undefined
         const snap = reduced || (a !== player && shared === undefined && dist > 22)
         const progress = snap ? 1 : (shared ?? Math.min(1, (dt * 3.25) / dist))
         distance = snap ? 0 : dist * progress
@@ -354,7 +473,12 @@ export function stage(canvas, labels, onPoint) {
         a.dying = false
         a.shade.visible = false
       }
-      if (a === player || p.distanceToSquared(player.root.position) < 1156 || preview) {
+      const onField = !battle || a === player || d.partySlot != null || d.id === target
+      a.shade.visible = onField && !a.dead
+      if (
+        onField &&
+        (a === player || p.distanceToSquared(player.root.position) < 1156 || preview)
+      ) {
         a.root.visible = true
         a.update(reduced ? 0 : dt, moving, reduced ? 0 : distance)
       } else a.root.visible = false
@@ -362,17 +486,29 @@ export function stage(canvas, labels, onPoint) {
     }
     if (preview) {
       const aspect = camera.aspect
-      const h = aspect < 0.76 ? 6.55 : 6.08
+      const h =
+        actors.size === 4
+          ? Math.max(7.58, 0.42 + 1.94 / (Math.tan((camera.fov * Math.PI) / 360) * aspect))
+          : aspect < 0.76
+            ? 6.55
+            : 6.08
       camera.position.set(0, 1.42, h)
       camera.lookAt(0, aspect < 0.76 ? 1.17 : 1.03, 0)
       player.root.rotation.y = turn
       for (const a of actors.values())
-        if (a !== player && aspect < 0.95) {
-          a.root.position.x = Math.sign(a.data.x) * Math.max(1.08, aspect * 1.95)
-          a.root.position.z = -1.84
+        if (a !== player) {
+          a.root.position.x =
+            aspect < 0.95
+              ? a.data.x * (actors.size === 4 ? 0.79 : Math.max(1.08, aspect * 1.95) / 1.83)
+              : a.data.x
+          a.root.position.z = a.data.z - (aspect < 0.95 ? 0.76 : 0)
           a.shade.position.x = a.root.position.x
-          a.shade.position.z = -1.84
+          a.shade.position.z = a.root.position.z
         }
+    } else if (battle) {
+      const enemy = actors.get(target)
+      encounterCamera(camera, field, battleAxis, canvas.clientWidth, canvas.clientHeight, bar)
+      ring.position.copy(enemy.root.position).y += 0.09
     } else {
       center.copy(player.root.position).y += 1.07
       const goal = route
@@ -383,7 +519,7 @@ export function stage(canvas, labels, onPoint) {
       yaw +=
         Math.atan2(Math.sin(angle), Math.cos(angle)) * (reduced || cut ? 1 : 1 - Math.exp(-dt * 7))
       const foe = actors.get(target)
-      const view = combatView({
+      let view = combatView({
         player: player.root.position,
         foe:
           foe && (watchingHistory || (!foe.dead && eliteNames.has(target)))
@@ -392,11 +528,25 @@ export function stage(canvas, labels, onPoint) {
         crown: foe && heightOf(foe),
         yaw,
         pitch,
-        zoom,
+        zoom: zoom + (members.length > 1 ? 2.6 : 0),
         width: canvas.clientWidth,
         height: canvas.clientHeight,
         bar,
       })
+      if (members.length > 1 && !formation) {
+        const fit = partyView(
+          camera,
+          field,
+          yaw,
+          pitch,
+          canvas.clientWidth,
+          canvas.clientHeight,
+          bar,
+          view.distance,
+        )
+        // Exploration orbits around a point already raised above the leader's feet.
+        view = { distance: fit.distance, pan: fit.pan, lift: fit.lift - 1.07 * Math.cos(pitch) }
+      }
       const ease = (a, b) => (reduced || cut ? b : damp(a, b, 9, dt))
       pan = ease(pan, view.pan)
       lift = ease(lift, view.lift)
@@ -435,6 +585,17 @@ export function stage(canvas, labels, onPoint) {
       charge.material.opacity = 0.84 + Math.cos(playbackTime * 4) * 0.14
       ward.rotation.z = playbackTime * 0.32
     }
+    const fighter =
+      acting && valid(acting.a) && acting.until > playbackTime
+        ? acting.a
+        : actors.get(members[battle?.slot]?.id ?? hero)
+    ceremony.update(
+      battle && fighter,
+      reduced ? 0 : dt,
+      elevation,
+      battle && actors.get(target),
+      camera,
+    )
     camera.updateMatrixWorld()
     shake = damp(shake, 0, 12, dt)
     light.intensity = damp(light.intensity, 0, 10, dt)
@@ -457,7 +618,7 @@ export function stage(canvas, labels, onPoint) {
     for (const a of [...actors.values()].sort(
       (a, b) => Number(b.data.id === target) - Number(a.data.id === target),
     )) {
-      const height = heightOf(a)
+      const height = heightOf(a) * a.root.scale.y
       if (
         !preview &&
         a.root.visible &&
@@ -471,6 +632,7 @@ export function stage(canvas, labels, onPoint) {
         x > canvas.clientWidth - 42 ||
         preview ||
         a === player ||
+        (a.data.partySlot != null && (!battle || a !== fighter)) ||
         a.dead ||
         out ||
         !a.root.visible ||
@@ -478,17 +640,27 @@ export function stage(canvas, labels, onPoint) {
         y > canvas.clientHeight - bar - 28 ||
         (x > canvas.clientWidth * 0.81 && y < 260) ||
         (x < canvas.clientWidth * 0.27 && y < 148) ||
-        placed.some((p) => Math.abs(x - p.x) < 124 && Math.abs(y - p.y) < 28)
+        placed.some(
+          (p) =>
+            Math.abs(x - p.x) < 124 && Math.abs(y - p.y) < (p.text === a.tag.textContent ? 70 : 28),
+        )
       if (!a.tag.hidden) {
-        placed.push({ x, y })
+        placed.push({ x, y, text: a.tag.textContent })
         a.tag.style.transform =
           'translate(-50%,-100%) translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)'
         a.tag.classList.toggle('selected', a.data.id === target)
       }
     }
     signals.update(reduced ? 0 : dt, player.root.position)
-    land.update(camera, reduced ? 0 : dt, preview, player.root.position)
+    land.update(camera, reduced ? 0 : dt, preview, player.root.position, battle)
     renderer.render(scene, camera)
+    if (finish && !replay.length && ![...actors.values()].some((a) => fx.pending(a) || a.dying)) {
+      finishAfter ??= playbackTime + (reduced ? 0 : 0.6)
+      if (!reduced && playbackTime < finishAfter) return
+      const next = finish
+      finish = null
+      setWorld(next.s, next.id, [], next.notifyImpact)
+    }
   }
   requestAnimationFrame(frame)
   canvas.onpointerdown = (e) => {
@@ -497,7 +669,7 @@ export function stage(canvas, labels, onPoint) {
     canvas.setPointerCapture(e.pointerId)
   }
   canvas.onpointermove = (e) => {
-    if (!drag) return
+    if (!drag || battle) return
     dirty = true
     const dx = e.clientX - drag[0],
       dy = e.clientY - drag[1]
@@ -513,7 +685,8 @@ export function stage(canvas, labels, onPoint) {
   canvas.onpointercancel = () => (drag = null)
   canvas.onpointerup = (e) => {
     drag = null
-    if (preview || !start || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 6) return
+    if (preview || battle || !start || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 6)
+      return
     const r = canvas.getBoundingClientRect(),
       x = e.clientX - r.left,
       y = e.clientY - r.top
@@ -527,7 +700,7 @@ export function stage(canvas, labels, onPoint) {
     if (hit) onPoint(hit.point)
   }
   canvas.onwheel = (e) => {
-    if (preview || window.parent !== window) return
+    if (preview || battle || window.parent !== window) return
     e.preventDefault()
     dirty = true
     zoom = clamp(zoom + e.deltaY * 0.012, 5, 20)
@@ -554,11 +727,13 @@ export function stage(canvas, labels, onPoint) {
       invalidate()
     },
     aim(d, rally = false) {
+      if (battle) return
       route = rally ? d : null
       // A watch update can contain both travel and combat. Frame from the
       // accepted arrival, even if the walking animation is still catching up.
       const player = actors.get(hero)
-      const p = d?.kind && !rally && player?.destination ? player.destination : player?.root.position
+      const p =
+        d?.kind && !rally && player?.destination ? player.destination : player?.root.position
       if (p && d) {
         dirty = true
         if (watchingHistory && d.kind && target && !actors.get(target)?.faced) cut = true

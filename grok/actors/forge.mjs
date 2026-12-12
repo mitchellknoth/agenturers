@@ -10,7 +10,7 @@ export function joint(parent, name, x = 0, y = 0, z = 0) {
   return group
 }
 
-export function forge({ metalness = 0.43, roughness = 0.34 } = {}) {
+export function forge({ metalness = 0.43, roughness = 0.34, illustrated = false } = {}) {
   const parts = new Map()
   const materials = {
     armor: new T.MeshStandardMaterial({
@@ -19,8 +19,30 @@ export function forge({ metalness = 0.43, roughness = 0.34 } = {}) {
       roughness,
       side: T.DoubleSide,
     }),
-    textile: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, side: T.DoubleSide }),
+    textile: new T.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.94,
+      side: T.DoubleSide,
+    }),
     light: new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
+  }
+  if (illustrated) {
+    // Keep authored colors legible under firelight. Two broad light bands
+    // anchor the face planes; retain a little of the region's actual lighting.
+    for (const material of [materials.armor, materials.textile]) {
+      material.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `
+          vec3 nWorld=inverseTransformDirection(normal,viewMatrix);
+          float facing=dot(nWorld,normalize(vec3(-.45,.83,.36)));
+          vec3 band=mix(vec3(.54,.52,.69),vec3(.96,.91,.87),smoothstep(-.18,-.06,facing));
+          band+=vec3(.10,.09,.06)*smoothstep(.52,.63,facing);
+          outgoingLight = mix(diffuseColor.rgb*band,clamp(outgoingLight,vec3(0.),diffuseColor.rgb*1.8),.18);
+          #include <opaque_fragment>`,
+        )
+      }
+    }
   }
   const matrix = new T.Matrix4()
   function add(parent, geometry, color, pos, size, orientation, lit = false) {
@@ -32,10 +54,12 @@ export function forge({ metalness = 0.43, roughness = 0.34 } = {}) {
     const surface = geometry.index ? geometry.toNonIndexed() : geometry
     surface.deleteAttribute('uv')
     if (!surface.hasAttribute('normal')) surface.computeVertexNormals()
-    const rgb = new T.Color(color)
-    const colors = new Float32Array(surface.attributes.position.count * 3)
-    for (let i = 0; i < colors.length; i += 3) rgb.toArray(colors, i)
-    surface.setAttribute('color', new T.BufferAttribute(colors, 3))
+    if (!surface.hasAttribute('color')) {
+      const rgb = new T.Color(color)
+      const colors = new Float32Array(surface.attributes.position.count * 3)
+      for (let i = 0; i < colors.length; i += 3) rgb.toArray(colors, i)
+      surface.setAttribute('color', new T.BufferAttribute(colors, 3))
+    }
     if (!parts.has(parent)) parts.set(parent, { armor: [], light: [], textile: [] })
     parts.get(parent)[lit === 'textile' ? 'textile' : lit ? 'light' : 'armor'].push(surface)
   }
@@ -44,7 +68,10 @@ export function forge({ metalness = 0.43, roughness = 0.34 } = {}) {
   function rod(p, c, start, end, r0, r1 = r0, lit = false, sides = 6, open = false) {
     const dir = new T.Vector3(...end).sub(new T.Vector3(...start))
     const middle = new T.Vector3(...start).addScaledVector(dir, 0.5)
-    const quat = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), dir.clone().normalize())
+    const quat = new T.Quaternion().setFromUnitVectors(
+      new T.Vector3(0, 1, 0),
+      dir.clone().normalize(),
+    )
     add(
       p,
       new T.CylinderGeometry(r1, r0, dir.length(), sides, 1, open),
@@ -77,10 +104,16 @@ export function forge({ metalness = 0.43, roughness = 0.34 } = {}) {
   // A sampled shell carries continuous normals across the rigid bone's baked batch.
   function shell(parent, color, columns, rows, point, textile = false) {
     const vertices = [],
-      indices = []
+      indices = [],
+      colors = []
+    const rgb = new T.Color()
     for (let j = 0; j <= rows; j++) {
       for (let i = 0; i <= columns; i++) {
         vertices.push(...point(i / columns, j / rows))
+        if (typeof color === 'function') {
+          rgb.setHex(color(i / columns, j / rows))
+          colors.push(rgb.r, rgb.g, rgb.b)
+        }
         if (i === columns || j === rows) continue
         const a = j * (columns + 1) + i,
           b = a + columns + 1
@@ -90,6 +123,7 @@ export function forge({ metalness = 0.43, roughness = 0.34 } = {}) {
     const geometry = new T.BufferGeometry()
     geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
     geometry.setIndex(indices)
+    if (colors.length) geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
     geometry.computeVertexNormals()
     add(parent, geometry, color, [0, 0, 0], [1, 1, 1], null, textile ? 'textile' : false)
   }
