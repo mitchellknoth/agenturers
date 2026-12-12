@@ -22,3 +22,18 @@ export function bracerSweep(position) {
   }
   return shape
 }
+
+// Gather the front sections in front of the ear. Fit the finished edges,
+// since the ribbon widths would otherwise spill across the cheek in profile.
+export function gatherTemple(position) {
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i)
+    const z = position.getZ(i)
+    // Release above the raised sleeve so Guard retains its original clearance.
+    if (z < 0.035 || y > 0.21 || y < -0.235) continue
+    const weight = MathUtils.smoothstep(y, -0.235, -0.098) *
+      (1 - MathUtils.smoothstep(y, 0.075, 0.21))
+    const tucked = 0.049 + 0.24 * (z - 0.035)
+    position.setZ(i, MathUtils.lerp(z, tucked, weight))
+  }
+}
