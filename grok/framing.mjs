@@ -81,3 +81,14 @@ export function approachingRally(before, after, hunts) {
     return x * dx + z * dz > 16 * step && Math.abs(x * dz - z * dx) <= step
   })
 }
+
+// A single poll may span a turn in the road. Only events targeting the
+// hero record their position. Outgoing strikes record the foe's instead.
+export function watchedRally(before, own, hunts) {
+  const last = own.at(-1)
+  if (last?.action !== 'move') return
+  for (let i = own.length - 2; i >= 0; i--) {
+    if (own[i].target === before.id) return approachingRally(own[i], last, hunts)
+  }
+  return approachingRally(before, last, hunts)
+}

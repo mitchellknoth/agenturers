@@ -4,7 +4,7 @@ import { theater } from './theater.mjs'
 import { showSigils, sigilTitle } from './sigils.mjs'
 import { counterWarning } from './forecast.mjs'
 import { stage } from './stage.mjs'
-import { approachingRally } from './framing.mjs'
+import { watchedRally } from './framing.mjs'
 import { place } from './land.mjs'
 import { drawMap, huntList, rallying } from './atlas.mjs'
 import { pilots, expedition } from './pilots.mjs'
@@ -364,8 +364,8 @@ function update(s) {
     true,
   )
   const own = fresh.filter((e) => e.actor === self.id || e.target === self.id)
-  if (watch && before && own.at(-1)?.action === 'move') {
-    const route = approachingRally(before, self, snapshot.hunts)
+  if (watch && before && own.length) {
+    const route = watchedRally(before, own, snapshot.hunts)
     if (route) world?.followRally(route)
     else world?.endRoute()
   }

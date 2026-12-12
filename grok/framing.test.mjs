@@ -2,7 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { beaconScale } from './beacons.mjs'
-import { approachingRally, combatView, stageOpponent, travelOffset, travelPitch } from './framing.mjs'
+import {
+  approachingRally, combatView, stageOpponent, travelOffset, travelPitch, watchedRally,
+} from './framing.mjs'
 
 test('fit the whole encounter between the top HUD and action bar, including a steep Crowspire orbit', () => {
   for (const [width, height, bar] of [
@@ -117,4 +119,17 @@ test('spectator framing follows an active approach and ignores unrelated travel'
   assert.equal(approachingRally(start, north, [{ ...live, hp: 0 }]), undefined)
   assert.equal(approachingRally(start, north, [{ ...live, contributors: 0 }]), undefined)
   assert.equal(approachingRally(start, { x: 0, z: -34 }, [live]), undefined)
+})
+
+test('the last hero step in a watch poll determines the rally and a stop clears it', () => {
+  const before = { id: 'p-1', x: -5, z: 0 }
+  const keep = { x: 0, z: -45, hp: 56, contributors: 1 }
+  const step = (x, z) => ({ actor: before.id, target: before.id, action: 'move', x, z })
+  const corner = [step(0, 0), step(0, -5)]
+  assert.equal(watchedRally(before, corner, [keep]), keep)
+  const guard = { ...step(0, 5), action: 'guard' }
+  assert.equal(watchedRally(before, [step(0, 5), guard], [keep]), undefined)
+  // An attack carries the enemy's position, even if the attacker hasn't moved.
+  const strike = { ...step(8, -3), target: 'e-0', action: 'strike' }
+  assert.equal(watchedRally(before, [step(0, 0), strike, step(0, -5)], [keep]), keep)
 })
