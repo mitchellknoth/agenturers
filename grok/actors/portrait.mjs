@@ -20,14 +20,38 @@ const looks = {
   goldveil: [0xb17e3d, 0xfce49e, 0xe7b48d, 0.5, 0.57],
   herald: [0x383749, 0x8c90bb, 0xc9886a, -0.55, 0.22],
 }
+// Keep the crown and hair seam consistent. Sculpt the lower face separately,
+// then fit the eye paint to its sockets. The lash arcs use the same UV space.
+function fitHead(breadth, mandible, extension, bridge, spacing, span, tilt, top, bottom) {
+  return { breadth, mandible, extension, bridge, spacing, span, tilt, top, bottom }
+}
+// The first four values are dimensions. Spacing, span and lift place the
+// eyes, then the last pair describes the lash centers in the painted cell.
+// prettier-ignore
+const proportions = {
+  marshal:     fitHead(1.025, 1.015,  0.003, 1.08, 0.273, 0.348,  0.016, 0.315, 0.422),
+  ironwright:  fitHead(1.052, 1.098,  0.006, 1.14, 0.271, 0.346, -0.008, 0.313, 0.411),
+  pathfinder:  fitHead(0.998, 0.992, -0.008, 0.86, 0.283, 0.352,  0.005, 0.302, 0.454),
+  runekeeper:  fitHead(0.967, 0.932,  0.007, 0.98, 0.289, 0.358,  0.031, 0.325, 0.427),
+  glasswing:   fitHead(0.978, 0.963, -0.002, 0.89, 0.279, 0.361, -0.023, 0.321, 0.415),
+  watchtower:  fitHead(1.044, 1.058,  0.012, 1.23, 0.261, 0.345,  0.019, 0.295, 0.391),
+  aegis:       fitHead(1.009, 1.018, -0.002, 1.04, 0.282, 0.381,  0.001, 0.306, 0.394),
+  thorn:       fitHead(0.965, 0.944,  0.002, 0.92, 0.287, 0.376,  0.039, 0.319, 0.425),
+  astrolabe:   fitHead(1.007, 0.961,  0.009, 1.13, 0.273, 0.349, -0.019, 0.313, 0.418),
+  oathkeeper:  fitHead(0.986, 0.958,  0.001, 0.97, 0.284, 0.338, -0.015, 0.331, 0.443),
+  goldveil:    fitHead(0.993, 0.982, -0.009, 0.85, 0.279, 0.36,   0.018, 0.311, 0.45),
+  augur:       fitHead(0.968, 0.934,  0.006, 1.03, 0.288, 0.37,  -0.004, 0.343, 0.445),
+  herald:      fitHead(1.026, 0.988, -0.004, 1.01, 0.278, 0.351,  0.008, 0.309, 0.411),
+}
 // Radii and longitudinal center of horizontal sections, from chin to crown.
 const sections = new T.CatmullRomCurve3(
   [
-    [-0.161, 0.007, 0.033],
-    [-0.142, 0.046, 0.077],
-    [-0.111, 0.085, 0.116],
-    [-0.072, 0.127, 0.144],
-    [-0.017, 0.161, 0.161],
+    [-0.161, 0.006, 0.022],
+    [-0.142, 0.044, 0.071],
+    [-0.111, 0.082, 0.114],
+    [-0.072, 0.115, 0.142],
+    [-0.017, 0.148, 0.161],
+    [0.007, 0.164, 0.167],
     [0.041, 0.18, 0.173],
     [0.106, 0.184, 0.179],
     [0.183, 0.181, 0.169],
@@ -53,7 +77,7 @@ function section(y) {
 
 // One continuous indexed surface from the jaw to the crown. Forehead, cheeks
 // and chin have independent sections so the lips also read in silhouette.
-function sculpt(breadth, strong) {
+function sculpt({ breadth, mandible, extension, bridge, spacing, span, tilt, top, bottom }) {
   const vertices = [],
     indices = [],
     uv = []
@@ -62,34 +86,39 @@ function sculpt(breadth, strong) {
   for (let j = 0; j <= rows; j++) {
     const y = -0.161 + (0.506 * j) / rows
     const r = section(y)
-    const chin = 0.071 * Math.exp(-((y + 0.161) / 0.082))
-    const jaw = 1 + (strong ? 0.003 : -0.043) * Math.exp(-(((y + 0.087) / 0.055) ** 2))
+    const chin = 0.094 * Math.exp(-((y + 0.161) / 0.051))
+    const jaw = 1 + (mandible - 1) * Math.exp(-(((y + 0.087) / 0.069) ** 2))
+    const radius = r.x * T.MathUtils.lerp(breadth, 1, T.MathUtils.smoothstep(y, 0.044, 0.17)) * jaw
+    const underside = 1 - T.MathUtils.smoothstep(y, -0.162, -0.027)
     for (let i = 0; i < columns; i++) {
       const a = tau * (i / columns - 0.5)
       const c = Math.cos(a)
-      const x = r.x * breadth * Math.sin(a) * jaw
+      const x = radius * Math.sin(a)
       const cheek = Math.abs(x)
       const relief =
-        0.01 * gaussian(x, y, 0, 0.036, 0.023, 0.062) +
-        0.017 * gaussian(x, y, 0, -0.016, 0.021, 0.021) +
-        0.004 * gaussian(cheek, y, 0.018, -0.021, 0.014, 0.013) +
+        0.013 * bridge * gaussian(x, y, 0, 0.025, 0.023, 0.057) +
+        0.022 * bridge * gaussian(x, y, 0, -0.01, 0.019, 0.022) +
+        0.004 * gaussian(cheek, y, 0.018, -0.019, 0.014, 0.013) +
         0.013 * gaussian(cheek, y, 0.105, 0.017, 0.058, 0.051) -
         0.006 * gaussian(cheek, y, 0.079, 0.067, 0.051, 0.029) +
-        0.006 * gaussian(x, y, 0, -0.065, 0.053, 0.021) +
-        0.003 * gaussian(x, y, 0, -0.076, 0.037, 0.005) +
-        0.005 * gaussian(x, y, 0, -0.117, 0.048, 0.025)
-      vertices.push(x, y, chin + r.z * c + relief * Math.max(0, c))
+        0.011 * gaussian(x, y, 0, -0.062, 0.053, 0.016) +
+        0.008 * gaussian(x, y, 0, -0.077, 0.035, 0.007) +
+        0.009 * gaussian(x, y, 0, -0.119, 0.05, 0.024)
+      // Taper the underside toward the ear and keep the mouth fixed. This
+      // gives the chin a readable edge in profile without stretching the lips.
+      const rise = 0.017 * (1 - c) * T.MathUtils.smoothstep(cheek, 0.02, 0.117) * underside
+      vertices.push(x, y - extension * underside + rise, chin + r.z * c + relief * Math.max(0, c))
       // Preserve the painted width of the nose and mouth in elevation. Wrap
       // the outer lash over the cheek rather than projecting through the ear.
       const lower = 1 - T.MathUtils.smoothstep(y, -0.06, 0.014)
-      const width = (strong ? 0.28 : 0.29) * breadth - lower * 0.04
+      const width = T.MathUtils.lerp(spacing * breadth, 0.244, lower)
       const u = 0.5 + (x + 0.17 * (a - Math.sin(a)) * r.x) / width
       // Give the iris and upper lash more room while pinning the corners
       // of the mouth. The animated eyelid uses this same coordinate.
       const eye = 1 - T.MathUtils.smoothstep(Math.abs(y - 0.054), 0.018, 0.096)
       const v = T.MathUtils.lerp(
         0.344 + (0.061 - y) / (y < 0.061 ? 0.28 : 0.32),
-        0.344 + (0.054 - y) / (strong ? 0.374 : 0.408),
+        (top + bottom) * 0.5 + (0.054 - y) / span + tilt * (cheek / 0.077 - 1),
         eye,
       )
       uv.push(u, v)
@@ -98,6 +127,16 @@ function sculpt(breadth, strong) {
         b = j * columns + ((i + 1) % columns)
       indices.push(k, b, k + columns, b, b + columns, k + columns)
     }
+  }
+  // The underside becomes visible from below during an upward cast.
+  // Close both polar rings, winding the upper cap in the opposite direction.
+  const center = vertices.length / 3
+  vertices.push(0, -0.162 - extension, 0.094, 0, 0.347, 0)
+  uv.push(0.5, 1.14, 0.5, -0.54)
+  const end = rows * columns
+  for (let i = 0; i < columns; i++) {
+    const next = (i + 1) % columns
+    indices.push(center, next, i, center + 1, end + i, end + next)
   }
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
@@ -111,11 +150,9 @@ export function portrait(w, head, kind, alias, iris) {
   if (!Object.hasOwn(looks, alias))
     alias = { warden: 'marshal', seer: 'runekeeper', ranger: 'pathfinder' }[kind]
   const [hair, shine, skin, sweep, length] = looks[alias]
-  const strong = ['ironwright', 'watchtower', 'marshal', 'herald', 'astrolabe', 'aegis'].includes(
-    alias,
-  )
-  const breadth = strong ? 1.045 : 0.978
-  const face = new T.Mesh(sculpt(breadth, strong), faceMaterial(alias, skin))
+  const fit = proportions[alias]
+  const { breadth, top, bottom } = fit
+  const face = new T.Mesh(sculpt(fit), faceMaterial(alias, skin, [top, bottom]))
   face.name = 'facePaint'
   head.add(face)
   joint(head, 'lashes', 0, 0.062, 0)
