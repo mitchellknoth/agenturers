@@ -5,6 +5,7 @@ import { contact, sigil } from './ornaments.mjs'
 import { createActor } from './actors.mjs'
 import { landscape, elevation } from './land.mjs'
 import { combatView, fieldOfView, stageOpponent } from './framing.mjs'
+import { beacons } from './beacons.mjs'
 import { hunts } from './regions.mjs'
 
 const eliteNames = new Map(hunts.map((h) => [h.id, h.name]))
@@ -19,6 +20,7 @@ export function stage(canvas, labels, onPoint) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(fieldOfView, 1, 0.08, 300)
   const land = landscape(scene),
+    signals = beacons(scene, elevation),
     actors = new Map(),
     fx = strikeEffects(scene),
     replay = []
@@ -126,6 +128,7 @@ export function stage(canvas, labels, onPoint) {
     for (const id of actors.keys()) remove(id)
     labels.replaceChildren()
     fx.clear()
+    signals.setHunts(null)
     replay.length = 0
     playbackTime = shake = light.intensity = 0
     lift = pan = pullback = 0
@@ -158,6 +161,7 @@ export function stage(canvas, labels, onPoint) {
       lift = pan = pullback = 0
       preview = false
     }
+    signals.setHunts(watchingHistory ? null : s.hunts)
     guarding = s.tactics?.guarding
     target = id
     hero = s.self.id
@@ -459,6 +463,7 @@ export function stage(canvas, labels, onPoint) {
         a.tag.classList.toggle('selected', a.data.id === target)
       }
     }
+    signals.update(reduced ? 0 : dt, player.root.position)
     land.update(camera, reduced ? 0 : dt, preview, player.root.position)
     renderer.render(scene, camera)
   }
