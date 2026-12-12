@@ -68,6 +68,37 @@ with sync_playwright() as pw:
     expect(find("#zone")).to_have_text("Cinderwatch", timeout=16000)
     expect(find("#stop")).to_be_hidden(timeout=6000)
     training()
+    for member, choice in [("Ironwright", "cover"), ("Pathfinder", "volley")]:
+        find(".students").get_by_role("button", name=member).tap()
+        expect(find(".apprentice h3")).to_have_text(member)
+        find("[data-skill=" + choice + "]").focus()
+        hero.keyboard.press("Enter")
+        expect(find("#train")).to_have_text("Learn " + choice.capitalize())
+        if member == "Pathfinder":
+            hero.set_viewport_size(dict(width=390, height=844))
+        expect(find("#train")).to_be_enabled()
+        capture(member.lower() + "-training")
+        totals = accept("#train")["tactics"]["training"]
+        assert totals[member] == choice and totals["Glasswing"] is None
+        if member == "Pathfinder":
+            assert totals["Ironwright"] == "cover"
+        training()
+    hero.set_viewport_size(dict(width=1280, height=800))
+    hero.keyboard.press("Escape")
+    assert accept("#engage")["battle"]["target"] == "e-0"
+    accept("[data-act=guard]")
+    expect(find("#forecast")).to_contain_text("Guard prepares Cover")
+    prepared = accept("[data-act=guard]")
+    assert prepared["battle"]["setup"] == "cover"
+    expect(find("#turn")).to_contain_text("Cover")
+    foe = next(e for e in prepared["enemies"] if e["id"] == "e-0")
+    assert foe["forecast"]["attackCounterDamage"] == 1
+    expect(find("[data-act=guard]")).to_have_attribute("data-amount", "Take " + str(foe["forecast"]["guardedDamage"]))
+    capture("cover-handoff")
+    hit = accept("[data-act=strike]")
+    assert hit["self"]["hp"] == prepared["self"]["hp"] - 1
+    assert accept("[data-act=strike]")["self"]["xp"] == 125
+    training()
     expect(find(".apprentice h3 + span")).to_have_text("In reserve")
     find("[data-skill=wellspring]").focus()
     hero.keyboard.press("Enter")
@@ -84,7 +115,7 @@ with sync_playwright() as pw:
     hero.reload()
     find("#join").tap()
     training()
-    expect(find(".apprentice h3 + span")).to_have_text("Pass to Pathfinder")
+    expect(find(".apprentice h3 + span")).to_have_text("Next turn · Pathfinder")
     expect(find("[data-skill=wellspring]")).to_be_disabled()
     find("[data-skill=trace]").tap()
     capture("training")
@@ -92,9 +123,6 @@ with sync_playwright() as pw:
     capture("training-mobile")
     assert accept("#train")["tactics"]["training"]["Glasswing"] == "trace"
     print("Reserve training, lineup, resume and respec passed")
-    assert accept("#engage")["battle"]["target"] == "e-0"
-    accept("[data-act=strike]")
-    assert accept("[data-act=strike]")["self"]["xp"] == 125
     find("#map").tap()
     box = find("#atlas").bounding_box()
     find("#atlas").tap(position=dict(x=box["width"] * (.5 + 15/218),

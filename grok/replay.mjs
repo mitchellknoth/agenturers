@@ -51,7 +51,8 @@ export function encounter(self, entry) {
       outgoing = opening
     } else {
       opening = prefix + (action === 'strike' ? 'Strike' : 'Mark')
-      if (entry.applied) opening += ' · ' + skillName(entry.applied)
+      for (const benefit of [entry.applied, entry.passive])
+        if (benefit) opening += ' · ' + skillName(benefit)
       outgoing = opening + ' · ' + damage + ' damage'
     }
     summary = outgoing

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { actionBrief } from './brief.mjs'
 import {
   firstContact,
+  lessons,
   partyActions,
   partySchema,
   publicParty,
@@ -51,7 +52,7 @@ export const actShape = {
   party: partySchema.optional(),
   member: z.enum(pilots.map((pilot) => pilot.name)).optional(),
   controller: id.nullable().optional(),
-  skill: z.enum(['trace', 'wellspring']).optional(),
+  skill: z.enum(Object.values(lessons).flat()).optional(),
   rev,
   sigil: z.enum(sigils).optional(),
   x: coord.optional(),
@@ -68,7 +69,7 @@ export const actSchema = z.strictObject(actShape).refine((a) => {
     (a.party !== undefined) === (a.action === 'party') &&
     (a.sigil !== undefined) === (a.action === 'attune') &&
     (a.member !== undefined) === (a.action === 'assign' || a.action === 'train') &&
-    (a.action !== 'train' || a.member === 'Glasswing') &&
+    (a.action !== 'train' || lessons[a.member]?.includes(a.skill)) &&
     (a.controller !== undefined) === (a.action === 'assign') &&
     (a.skill !== undefined) === (a.action === 'train') &&
     (a.x !== undefined) === move &&
@@ -123,7 +124,7 @@ function restHp(hero) {
 }
 
 // Both the snapshot and the transaction use this calculation at their own observation time.
-function forecast(hero, enemy, phase, activeRole, setup) {
+function forecast(hero, enemy, phase, activeRole, setup, skill) {
   const charged = phase === 2
   // A capped hit cannot be inverted by subtracting the temporary bonus.
   const strike =
@@ -132,13 +133,15 @@ function forecast(hero, enemy, phase, activeRole, setup) {
   const marked = enemy.markedMs > 0
   const markedStrike = activeRole === 'ranger' ? 8 : 4
   const spring = setup === 'wellspring' ? 6 : 0
-  const strikeWithoutMark = strike + spring + (setup === 'trace' ? markedStrike : 0)
-  const markWithoutMark = mark + spring
+  const quarry = skill === 'quarry' && enemy.hp * 2 <= enemy.maxHp ? 4 : 0
+  const strikeBase = strike + quarry + spring + (setup === 'challenge' ? 6 : 0)
+  const strikeWithoutMark = strikeBase + (setup === 'trace' ? markedStrike : 0)
+  const markWithoutMark = mark + spring + (setup === 'volley' ? 8 : 0)
   const incoming = enemy.level * (charged ? 8 : 4)
   const guarded = charged ? Math.ceil(incoming / 4) : Math.max(1, incoming - 6)
   const ward = hero.sigil === 'stone' ? 3 : 0
-  return {
-    strikeDamage: Math.min(enemy.hp, marked ? strike + spring + markedStrike : strikeWithoutMark),
+  const prediction = {
+    strikeDamage: Math.min(enemy.hp, marked ? strikeBase + markedStrike : strikeWithoutMark),
     markDamage: Math.min(enemy.hp, markWithoutMark + (marked ? 4 : 0)),
     ...(marked && {
       unmarkedStrikeDamage: Math.min(enemy.hp, strikeWithoutMark),
@@ -152,9 +155,22 @@ function forecast(hero, enemy, phase, activeRole, setup) {
         Math.max(1, (hero.guard ? guarded : incoming) - ward)
       )
     }),
+    ...(setup === 'cover' && {
+      attackCounterDamage: Math.min(hero.hp, Math.max(1, (hero.guard ? guarded : incoming) - ward - 6))
+    }),
     charged,
     moveName: counters[enemy.kind][charged ? 1 : 0]
   }
+  const attackCounter = prediction.attackCounterDamage ?? (hero.guard ? prediction.guardedDamage : prediction.incomingDamage)
+  if ((skill === 'trace' || skill === 'challenge') && enemy.hp > prediction.markDamage && hero.hp > attackCounter)
+    prediction.prepares = { mark: skill }
+  if (skill === 'volley' && (marked || setup === 'trace') && enemy.hp > prediction.strikeDamage && hero.hp > attackCounter)
+    prediction.prepares = { strike: skill }
+  if (skill === 'cover' && hero.hp > prediction.guardedDamage)
+    prediction.prepares = { guard: skill }
+  if (skill === 'wellspring' && hero.hp + restHp(hero) > prediction.restCounterDamage)
+    prediction.prepares = { rest: skill }
+  return prediction
 }
 
 function enemyAt(e, now) {
@@ -200,7 +216,10 @@ export class WorldRoom {
     if (!this.rows('PRAGMA table_info(enemies)').some((column) => column.name === 'life'))
       this.sql.exec('ALTER TABLE enemies ADD COLUMN life INTEGER NOT NULL DEFAULT 0')
     const partyColumns = this.rows('PRAGMA table_info(parties)').map((column) => column.name)
-    if (!partyColumns.includes('glasswing')) this.sql.exec('ALTER TABLE parties ADD COLUMN glasswing TEXT')
+    for (const alias of Object.keys(lessons)) {
+      const column = alias.toLowerCase()
+      if (!partyColumns.includes(column)) this.sql.exec('ALTER TABLE parties ADD COLUMN ' + column + ' TEXT')
+    }
     if (!partyColumns.includes('setup')) this.sql.exec('ALTER TABLE parties ADD COLUMN setup TEXT')
     if (!this.first('SELECT n FROM population'))
       this.storage.transactionSync(() => {
@@ -398,7 +417,7 @@ export class WorldRoom {
     const mode = publicParty(
       hero,
       this.first(
-        'SELECT p.companions,p.turn,p.glasswing,p.setup,e.id AS target FROM parties p LEFT JOIN enemies e ON e.id=p.target AND e.life=p.life WHERE p.player=?',
+        'SELECT p.companions,p.turn,p.glasswing,p.ironwright,p.pathfinder,p.setup,e.id AS target FROM parties p LEFT JOIN enemies e ON e.id=p.target AND e.life=p.life WHERE p.player=?',
         hero.id
       )
     )
@@ -424,7 +443,7 @@ export class WorldRoom {
     const mode = this.partyState(self)
     const training = mode?.training
     const partyView = mode && { party: mode.party, town: mode.town, battle: mode.battle }
-    const activeRole = mode?.battle ? mode.party[mode.battle.slot].role : undefined
+    const actor = mode?.battle && mode.party[mode.battle.slot]
     const reach = roles[self.role].reach
     const distance = (e) => Math.hypot(self.x - e.x, self.z - e.z)
     // hits is keyed by (enemy, player) and retains at most 32 rows per enemy.
@@ -456,13 +475,13 @@ export class WorldRoom {
         })
       }
       const range = distance(enemy)
-      if (range <= 48)
-        enemies.push({
-          ...enemy,
-          distance: range,
-          inRange: mode?.battle ? mode.battle.target === enemy.id : range <= reach,
-          forecast: enemy.hp ? forecast(hero, enemy, row.phase, activeRole, mode?.battle?.target === enemy.id ? mode.battle.setup : null) : null
-        })
+      if (range > 48) continue
+      const target = mode?.battle?.target === enemy.id
+      const prediction = enemy.hp ? forecast(hero, enemy, row.phase, actor?.role,
+        target ? mode.battle.setup : null, target ? training[actor.name] : null) : null
+      // Unplayed training choices are private. Everyone sees actual damage and committed setups.
+      if (!owner && prediction) delete prediction.prepares
+      enemies.push({ ...enemy, distance: range, inRange: mode?.battle ? target : range <= reach, forecast: prediction })
     }
     const earned = new Set(
       this.rows('SELECT enemy FROM trophies WHERE player=?', id).map((t) => t.enemy)
@@ -636,9 +655,9 @@ export class WorldRoom {
       }
       this.event(p.id, p.id, 'assign', 0, p.x, p.z)
     } else if (a.action === 'train') {
-      if (!mode?.training || mode.training.Glasswing === a.skill)
-        throw new WorldError(409, 'Form a party and choose a different Glasswing skill.')
-      this.sql.exec('UPDATE parties SET glasswing=? WHERE player=?', a.skill, p.id)
+      if (!Object.hasOwn(mode?.training ?? {}, a.member) || !lessons[a.member].includes(a.skill) || mode.training[a.member] === a.skill)
+        throw new WorldError(409, 'Form a party and choose a different skill for this member.')
+      this.sql.exec('UPDATE parties SET ' + a.member.toLowerCase() + '=? WHERE player=?', a.skill, p.id)
       this.event(p.id, p.id, 'train', 0, p.x, p.z)
     } else if (a.action === 'engage') {
       if (!mode) throw new WorldError(409, 'Form a party in town.')
@@ -660,18 +679,12 @@ export class WorldRoom {
       if (a.target && a.target !== battle.target)
         throw new WorldError(409, 'Target is outside this battle.')
       const member = mode.party[battle.slot]
-      combat = this.fight(p, { ...a, target: battle.target }, now, changed, member.role, battle.setup, grant?.guest)
+      combat = this.fight(p, { ...a, target: battle.target }, now, changed, member.role, battle.setup, grant?.guest, mode.training[member.name])
       combat.member = member
       combat.turn = battle.turn
       if (!p.hp || (combat.foe && combat.damage === combat.foe.hp))
         this.sql.exec('UPDATE parties SET target=NULL,turn=0,setup=NULL WHERE player=?', p.id)
       else {
-        const skill = mode.training?.Glasswing
-        if (
-          member.name === 'Glasswing' && member.role === 'seer' &&
-          ((skill === 'trace' && a.action === 'mark') ||
-            (skill === 'wellspring' && a.action === 'rest'))
-        ) combat.setup = skill
         this.sql.exec('UPDATE parties SET turn=turn+1,setup=? WHERE player=?', combat.setup ?? null, p.id)
       }
     } else if (a.action === 'guard') {
@@ -740,7 +753,7 @@ export class WorldRoom {
     this.event(p.id, p.id, 'move', contact?.distance ?? length * step, p.x, p.z)
     if (contact) return this.startBattle(p.id, contact.target)
   }
-  fight(p, a, now, changed, activeRole, setup, guest) {
+  fight(p, a, now, changed, activeRole, setup, guest, skill) {
     const row = this.first(enemyQuery + ' WHERE enemies.id=?', a.target)
     if (!row) throw new WorldError(404, 'Unknown enemy.')
     const e = enemyAt(row, now)
@@ -753,9 +766,9 @@ export class WorldRoom {
     const defensive = a.action === 'guard' || a.action === 'rest'
     const heal = a.action === 'rest' ? restHp(p) : 0
     const raisingGuard = a.action === 'guard' && !p.guard
+    const next = forecast(p, e, row.phase, activeRole, setup, skill)
     p.hp += heal
     if (a.action === 'guard') p.guard = 1
-    const next = forecast(p, e, row.phase, activeRole, setup)
     const hit = defensive ? 0 : mark ? next.markDamage : next.strikeDamage
     const hp = e.hp - hit
     if (defensive) this.event(p.id, p.id, a.action, heal, p.x, p.z)
@@ -777,7 +790,7 @@ export class WorldRoom {
       )
       this.event(p.id, e.id, a.action, hit, e.x, e.z)
     }
-    const protectedHp = raisingGuard && next.guardedDamage < next.incomingDamage
+    const protectedHp = raisingGuard && next.guardedDamage < (next.attackCounterDamage ?? next.incomingDamage)
     if (guest && (hit > 0 || heal > 0 || protectedHp)) {
       // row.life is the life on entry, including when this turn dealt the finishing hit.
       this.sql.exec('DELETE FROM companion_credit WHERE enemy=? AND (life<>? OR time<?)',
@@ -789,10 +802,22 @@ export class WorldRoom {
         e.id
       )
     }
-    const record = { foe, damage: hit, counter: 0 }
+    const prepared = next.prepares?.[a.action]
+    const record = { foe, damage: hit, counter: 0, ...(prepared && { setup: prepared }) }
     if (setup && !defensive) {
-      const base = forecast(p, e, row.phase, activeRole)
+      const base = forecast(p, e, row.phase, activeRole, null, skill)
       if (hit > (mark ? base.markDamage : base.strikeDamage)) record.applied = setup
+    }
+    const ordinary = p.guard ? next.guardedDamage : next.incomingDamage
+    const damage = defensive
+      ? (a.action === 'rest' ? next.restCounterDamage : next.guardedDamage)
+      : next.attackCounterDamage ?? ordinary
+    if (!defensive && hp && damage < ordinary) record.applied = 'cover'
+    const quarryApplied = skill === 'quarry' && a.action === 'strike' &&
+      hit > forecast(p, e, row.phase, activeRole, setup).strikeDamage
+    if (quarryApplied) {
+      if (record.applied) record.passive = 'quarry'
+      else record.applied = 'quarry'
     }
     if (hp) {
       if (hunt)
@@ -801,11 +826,10 @@ export class WorldRoom {
           e.id,
           (row.phase + 1) % 3
         )
-      const damage = p.guard ? next.guardedDamage : next.incomingDamage
       p.guard = 0
       p.hp -= damage
       this.event(e.id, p.id, 'strike', damage, p.x, p.z)
-      if (defensive) return { response: { foe, damage }, ...(a.action === 'rest' && { heal }) }
+      if (defensive) return { response: { foe, damage }, ...(prepared && { setup: prepared }), ...(a.action === 'rest' && { heal }) }
       record.counter = damage
       return record
     }
