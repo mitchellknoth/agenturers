@@ -279,6 +279,18 @@ function stormFlap(w, arm, material, side) {
     0.361 + 0.201 * t,
     1,
   ])
+  // The storm cape continues across the articulated shoulder. Give the
+  // waxed panel a cut on the bias so the pale lining peeks out on the turn.
+  w.shell(arm, (u, t) => {
+    const bias = t - (0.67 - 0.5 * u)
+    const highlight = 0.19 + 0.29 * (1 - t) + 0.31 * Math.exp(-66 * (bias + 0.11) ** 2)
+    return new T.Color(0x46523d).lerp(new T.Color(0x97a477), highlight)
+      .multiplyScalar(1 - 0.29 * Math.exp(-48 * bias ** 2)).getHex()
+  },
+    24, 5, (u, t) => {
+      const seam = 0.22 + 0.48 * u + 0.11 * Math.sin(u * Math.PI)
+      return flap(u, lerp(seam, 0.971, t), 0.0018)
+    }, true)
   w.shell(arm, 0xd0c8a0, 24, 1, (u, t) => flap(u, 0.958 + 0.043 * t, 0.0015), true)
   w.shell(arm, 0xb3ab55, 24, 1, (u, t) => flap(u, 1, -0.017 * t), true)
 }
