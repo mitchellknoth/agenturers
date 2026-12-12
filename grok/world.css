@@ -51,7 +51,7 @@ main.embed {
 #view {
   touch-action: none;
   cursor: grab;
-  background: center/cover url(art/meridian.jpg);
+  background: center/cover url(art/highlands.jpg);
 }
 #view:active {
   cursor: grabbing;
@@ -62,11 +62,11 @@ main.embed {
 }
 .vignette {
   background:
-    radial-gradient(ellipse at center, transparent 42%, #03060859 75%, #020304ca),
-    linear-gradient(#000a, transparent 28%, transparent 49%, #05060c85 67%, #03050aef 88%, #030509);
+    radial-gradient(ellipse at center, transparent 42%, #15214118 75%, #0f304258),
+    linear-gradient(#0d376657, transparent 25%, transparent 49%, #05060c85 67%, #03050aef 88%, #030509);
 }
 .playing .vignette {
-  background: linear-gradient(#0009, transparent 25%, transparent 61%, #000b);
+  background: linear-gradient(#0c244b85, transparent 25%, transparent 61%, #000b);
 }
 header,
 .tools,

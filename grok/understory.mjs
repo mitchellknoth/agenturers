@@ -127,12 +127,58 @@ export function vegetationShapes() {
       )
     }
   })
-  return { spruce, sedge, fern, rosette }
+  // Build one layered crown. Its shaded core closes gaps between sprays,
+  // with lighter upward-facing petals defining the sunlit silhouette.
+  const crown = plant((triangle, leaf) => {
+    for (let j = 0; j < 112; j++) {
+      const a = j * 2.4,
+        t = ((j + 0.5) / 112) * 2 - 1,
+        r = Math.sqrt(1 - t * t) * (0.69 + 0.12 * Math.sin(j))
+      const y = 0.72 * t
+      const base = polar(a, r * 0.53, y * 0.63)
+      const tint = t > 0.24 ? 0xfffaed : t > -0.35 ? 0xf3e0df : 0xb5acbf
+      leaf(
+        base,
+        polar(a - 0.48, r + 0.02, y - 0.07),
+        polar(a, r + 0.1, y + 0.16),
+        polar(a + 0.48, r + 0.03, y),
+        polar(a + 0.18, r + 0.21, y + 0.09),
+        t > 0.2 ? 0xefd7c9 : 0xa996af,
+        tint,
+      )
+      for (let k = -1; k < 2; k++)
+        triangle(
+          polar(a, r, y),
+          polar(a + k * 0.31, r + 0.27, y + 0.19),
+          polar(a + k * 0.31 + 0.18, r + 0.17, y - 0.04),
+          tint,
+        )
+    }
+  })
+  const flowers = plant((triangle) => {
+    for (let i = 0; i < 4; i++) {
+      const a = i * 2.4,
+        x = 0.24 * Math.sin(a),
+        z = 0.24 * Math.cos(a),
+        h = 0.72 + 0.2 * Math.cos(4 * i)
+      triangle([0, 0, 0], [x - 0.015, h, z], [x + 0.015, h, z], 0x70ae67)
+      for (let j = 0; j < 6; j++) {
+        const t = (j * turn) / 6
+        triangle(
+          [x, h, z],
+          [x + 0.11 * Math.cos(t), h + 0.1, z + 0.11 * Math.sin(t)],
+          [x + 0.13 * Math.cos(t + 0.94), h + 0.07, z + 0.13 * Math.sin(t + 0.94)],
+          j % 2 ? 0xfffaff : 0xffe6ef,
+        )
+      }
+    }
+  })
+  return { spruce, sedge, fern, rosette, crown, flowers }
 }
 
 // Palette and dominant leaf shape change together across the eight regions.
 const palettes = {
-  Cinderwatch: ['sedge', 0xad9963, 0x748850],
+  Cinderwatch: ['sedge', 0xc8ec74, 0x96d267],
   'The Pale Keep': ['rosette', 0x8d9c99, 0x66816a],
   Blackfen: ['fern', 0x87b386, 0x538d75],
   'The Red Choir': ['sedge', 0xc97861, 0x935953],
@@ -163,6 +209,8 @@ export function groundCover(add, ground, scatter, detail) {
         z = v + r * Math.cos(a)
       const size = scale * (0.58 + detail() * 0.62)
       const form = detail() < 0.74 ? dominant : detail() < 0.5 ? 'rosette' : 'sedge'
+      if (j === 1 && nearest === 'Cinderwatch')
+        add('flowers', a % 2 < 1 ? 0xffbfea : 0xbbaaff, x, ground(x, z), z, size, size, size, a)
       add(form, detail() < 0.4 ? tip : base, x, ground(x, z) - 0.018, z, size, size, size, a)
     }
   }

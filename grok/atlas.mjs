@@ -1,3 +1,4 @@
+import { towns } from './settlements.mjs'
 import { elevation, landmarks } from './land.mjs'
 
 // Relief, roads and ink are static. Only repaint the markers on each world update.
@@ -183,6 +184,10 @@ export function drawMap(el, big, state, tracked) {
   }
   for (const e of state.enemies) if (e.hp) dot(e, e.kind === 'king' ? 10 : 7, '#fa6a4e')
   for (const e of state.players) if (e.hp) dot(e, 6, '#80e9ff')
+  for (const town of towns.slice(1)) {
+    dot(town, big ? 10 : 6, '#a1ffce')
+    if (big) label(town.name, x(town.x), z(town.z) + 28, 19, '#afffce')
+  }
   for (const [name, a, b] of landmarks) {
     const hunt = state.hunts.find((h) => h.region === name)
     const lit = hunt?.earned
@@ -288,7 +293,9 @@ export function huntList(root, state, watch, start) {
       item.classList.toggle('rally', active)
       health.textContent = h.respawnMs
         ? 'Returns in ' + Math.ceil(h.respawnMs / 1000) + 's'
-        : h.maxHp ? h.hp + ' / ' + h.maxHp + ' HP' : ''
+        : h.maxHp
+          ? h.hp + ' / ' + h.maxHp + ' HP'
+          : ''
       danger.hidden = !h.charged
       report.hidden = !active && !h.charged
       const group = h.contributors + (h.contributors === 1 ? ' hunter' : ' hunters')

@@ -107,7 +107,7 @@ export function theater(world, paint, request, resume, notice) {
     if (!exchange) result()
     else {
       paint(shot.start)
-      $('caption').textContent = shot.events[0].action === 'mark' ? 'Mark' : 'Strike'
+      $('caption').textContent = shot.opening || (shot.events[0].action === 'mark' ? 'Mark' : 'Strike')
     }
     startTime = world?.time
     last = performance.now()

@@ -7,7 +7,10 @@ import { stage } from './stage.mjs'
 import { watchedOpponent, watchedRally } from './framing.mjs'
 import { place } from './land.mjs'
 import { drawMap, huntList, rallying } from './atlas.mjs'
-import { pilots, expedition } from './pilots.mjs'
+import { pilots } from './pilots.mjs'
+import { companions, quest } from './party.mjs'
+import { paintCompany, partyEditor, portrait } from './company.mjs'
+import { towns, townAt } from './settlements.mjs'
 
 const $ = (id) => document.getElementById(id)
 const parentCard = parent !== window
@@ -22,6 +25,7 @@ let roster = pilots,
   focus = '',
   generation = 0,
   lastEvent = 0,
+  animationUntil = 0,
   ready = 0
 let timer,
   recoveryTimer,
@@ -78,6 +82,7 @@ $('help').onclick = () =>
     'The Ashen Marches',
     'Play with Grok Bot prepares a quest for your primary Bot. Send it in Grok to have the Bot choose its own route, fights and rests. Follow its watch link. Replay shows up to 24 recent actions. Select Live to return.',
     'Enter world gives you a separate hero saved in this browser. Move with WASD or tap the ground. Drag to orbit, use the map to travel, or tap a creature to approach.',
+    'Select Party to choose up to three companions before joining. Swap them in Cinderwatch, Dawnpost or Wayfarer’s Rest. Your party takes turns and shares HP and XP. Travel near a foe or choose Engage to begin battle. Each turn draws a counter if the foe survives. Flee returns you to town.',
     'Select the level badge to inspect sigils. Choose one at level 2 and switch at full health.',
     'Strike deals damage. Mark weakens a foe for 8 seconds. Guard reduces the next counter. Every third guardian counter is charged. Allies can draw it first. A finishing blow prevents the counter. Rest heals or revives. Allies who help take down a foe share XP. Each 50 XP raises your level.',
   )
@@ -90,7 +95,7 @@ function loadRoster() {
       if (!Number.isInteger(i) || !pilots[i] || typeof label !== 'string') throw Error()
       return { ...pilots[i], label: label.slice(0, 38) }
     })
-    if (projected.length) roster = projected
+    if (projected.length) roster = [...new Map(projected.map((p) => [p.name, p])).values()]
   } catch {
     notice('Invalid local roster. Showing default adventurers.')
   }
@@ -102,14 +107,66 @@ try {
   console.warn('3D unavailable', err)
 }
 if (!world) notice('WebGL 2 unavailable. Use the world map to travel.')
+const display = (member) =>
+  watch ? member.name : roster.find((p) => p.name === member.name)?.label || member.name
+const lineupKey = (p) => 'party-' + p.name
+const groupFor = (p) => companions(roster, p, storage.get(lineupKey(p)))
+$('lineup').onclick = () => {
+  const p = roster[index]
+  dialog(
+    'Bot party',
+    'Pick up to three companions in turn order for new heroes and the Grok quest. Tap again to remove. Change a saved party in town.',
+  )
+  partyEditor($('copy'), roster, [p, ...groupFor(p)], (names) => {
+    storage.set(lineupKey(p), JSON.stringify(names))
+    $('panel').close()
+    select(index)
+  })
+}
+function canEdit() {
+  return !watch && snapshot?.self.hp && !snapshot.battle && townAt(snapshot.self)
+}
+$('company').onclick = () => {
+  keys.clear()
+  if (!watch) cancelTravel()
+  if (!snapshot) return
+  const town = canEdit()
+  const group = snapshot.party || [snapshot.self, ...(town ? groupFor(snapshot.self) : [])]
+  dialog(
+    town ? town.name : 'Bot party',
+    watch
+      ? 'Watching this party in turn order.'
+      : snapshot.battle
+        ? 'Finish the encounter before changing companions in town.'
+        : town
+          ? 'Choose companions in turn order. Remove one to free a slot. The party shares health and experience.'
+          : 'Visit a town to change your party. Select a town on the map to travel.',
+  )
+  partyEditor(
+    $('copy'),
+    roster,
+    group.map((p) => ({ ...p, label: display(p) === p.name ? undefined : display(p) })),
+    town
+      ? (names) => {
+          if (!canEdit()) return
+          $('panel').close()
+          act('party', { party: names })
+        }
+      : null,
+  )
+  controls()
+}
 function select(i) {
   index = (i + roster.length) % roster.length
   const p = roster[index]
   $('name').textContent = p.label || p.name
+  $('keyArt').replaceChildren(portrait(p))
   $('class').textContent = (p.label ? p.name + ' · ' : '') + p.role
   $('style').textContent = p.style
   $('join').textContent = storage.get(p.name) ? 'Resume' : 'Enter world'
-  world?.roster(p.role, p.name)
+  const group = groupFor(p)
+  paintCompany($('lineup'), [p, ...group])
+  world?.roster(p.role, p.name, group)
 }
 $('prev').onclick = () => select(index - 1)
 $('next').onclick = () => select(index + 1)
@@ -121,16 +178,17 @@ $('roster').onclick = () => {
       select(i)
     })
     row.className = 'seat'
+    row.prepend(portrait(p))
     const role = document.createElement('span')
     role.textContent = p.role
     row.append(role)
   })
 }
 $('launch').onclick = () => {
-  const prompt = expedition(roster[index])
+  const prompt = quest(roster[index], groupFor(roster[index]))
   dialog(
     'Play with Grok Bot',
-    'Your primary Bot will choose its own moves. Send the prepared quest in Grok Bot. To use another Bot, copy the quest to its chat.',
+    'One Bot chooses moves for the party. Companions use your selected templates. Send the prepared quest in Grok Bot. To use another Bot, copy the quest to its chat.',
     'In Connect apps, enable Agenturers World. If you only see the duel, add Agenturers World as a Remote HTTPS connector at this address.',
     'https://agenturers-grok.mitchellknoth.workers.dev/mcp?world=v1',
   )
@@ -187,10 +245,28 @@ function range() {
 function setTarget(d, aim, rendered = false) {
   focus = d?.id || ''
   $('focus').hidden = !d
+  $('engage').hidden = !d || !snapshot.self.hp
+  $('engage').textContent = d?.inRange ? 'Engage' : 'Approach'
   if (d) {
     const n = Math.ceil(distance(d))
     $('target').textContent =
-      d.name + '  ·  Lv ' + d.level + '  ·  ' + d.hp + ' HP  ·  ' + n + 'm  ›'
+      d.name +
+      '  ·  Lv ' +
+      d.level +
+      '  ·  ' +
+      d.hp +
+      ' HP  ·  ' +
+      n +
+      (snapshot.battle ? 'm' : 'm  ›')
+    $('target').setAttribute(
+      'aria-label',
+      (snapshot.battle ? 'Encounter target' : 'Cycle targets') +
+        ' · ' +
+        d.name +
+        ' · ' +
+        d.hp +
+        ' HP',
+    )
     $('enemy').max = d.maxHp
     $('enemy').value = d.hp
     if (aim) world?.aim(d)
@@ -199,7 +275,8 @@ function setTarget(d, aim, rendered = false) {
   if (!rendered) world?.setWorld(snapshot, focus, [])
 }
 function showForecast(enemy) {
-  const f = enemy?.inRange && snapshot.self.hp && enemy.forecast
+  const f =
+    (!snapshot.party || snapshot.battle) && enemy?.inRange && snapshot.self.hp && enemy.forecast
   const warning = $('forecast')
   warning.hidden = !f
   if (f) {
@@ -231,12 +308,19 @@ function showForecast(enemy) {
       delete b.dataset.amount
       b.removeAttribute('aria-label')
     }
+    if (move === 'rest' && f?.restCounterDamage != null) {
+      b.dataset.amount += ' / −' + f.restCounterDamage
+      b.setAttribute(
+        'aria-label',
+        'Rest · heal ' + snapshot.tactics.restHp + ', take ' + f.restCounterDamage + ' HP',
+      )
+    }
     if (move === 'guard')
       b.classList.toggle('raised', !!snapshot.tactics?.guarding && !!snapshot.self.hp)
   }
 }
 function paintHero(self) {
-  $('hero').textContent = self.name
+  $('hero').textContent = display(self)
   $('level').textContent = self.level
   const unlocked = self.level >= 2 && !self.sigil && !watch
   const label = sigilTitle(self.sigil)
@@ -297,16 +381,28 @@ const historyView = theater(
 )
 function update(s) {
   if (watch) {
-    const { self, players, enemies, events, actions, hunts, tactics } = s
-    live = { self, players, enemies, events, actions, hunts, tactics }
+    const { self, players, enemies, events, actions, hunts, tactics, party, town, battle } = s
+    live = { self, players, enemies, events, actions, hunts, tactics, party, town, battle }
     if (historyView.active) return
   }
 
+  const entering = s.battle && snapshot?.battle?.target !== s.battle.target
+  const leaving = snapshot?.battle && !s.battle
+  if (entering || leaving) {
+    keys.clear()
+    cancelTravel()
+    if ($('panel').open) $('panel').close()
+  }
+  if (
+    (leaving || (s.battle && snapshot?.battle?.turn !== s.battle.turn)) &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+    animationUntil = performance.now() + 1050
   // An inspection may resume partway through a cooldown. A local re-render
   // of the same snapshot (e.g. selecting a hunt) must not restart it.
   if (!watch && s !== snapshot) {
     clearTimeout(recoveryTimer)
-    const remaining = s.tactics?.cooldownMs ?? 0
+    const remaining = Math.max(s.tactics?.cooldownMs ?? 0, animationUntil - performance.now())
     ready = remaining > 0 ? performance.now() + remaining + 25 : 0
     if (remaining > 0) recoveryTimer = setTimeout(controls, remaining + 40)
   }
@@ -321,6 +417,9 @@ function update(s) {
     actions: s.actions,
     hunts: s.hunts ?? [],
     tactics: s.tactics,
+    party: s.party,
+    town: s.town,
+    battle: s.battle,
   }
   const fresh = before ? events.filter((e) => Number(e.id) > lastEvent) : []
   lastEvent = Math.max(lastEvent, ...events.map((e) => Number(e.id)))
@@ -331,14 +430,52 @@ function update(s) {
   $('replay').hidden = !watch || !self.rev
   $('near').textContent =
     players.length + ' nearby · ' + Math.round(self.x) + ', ' + Math.round(self.z)
-  $('action').hidden = !!watch
+  const fighting = !!s.battle
+  $('realm').classList.toggle('fighting', fighting)
+  $('fighter').hidden = !fighting
+  $('company').hidden = !!watch && !s.party
+  if (s.party) {
+    paintCompany($('company'), s.party, s.battle?.slot)
+    if (!watch && (!before || self.rev !== before.rev)) {
+      const names = JSON.stringify(s.party.slice(1).map((p) => p.name))
+      if (names !== storage.get(lineupKey(self))) storage.set(lineupKey(self), names)
+    }
+  } else {
+    $('company').removeAttribute('aria-label')
+    delete $('company').dataset.party
+    $('company').textContent = 'Form party'
+  }
+  $('zone').textContent = s.town || place(self.x, self.z)
+  $('turn').hidden = !fighting
+  if (fighting) {
+    const actor = s.party[s.battle.slot]
+    const text = 'Turn ' + s.battle.turn + '  ·  ' + display(actor) + '  ·  ' + actor.role
+    if ($('turn').textContent !== text) {
+      $('turn').textContent = text
+      $('fighter').replaceChildren(portrait(actor))
+    }
+  }
+  $('explore').hidden = !!watch || !s.party || fighting
+  $('action').hidden = !!watch || (!!s.party && !fighting)
+  $('flee').hidden = !!watch || !fighting
+  $('map').disabled = $('ledger').disabled = fighting
+  $('target').disabled = fighting
+
+  $('camp').textContent = !self.hp ? 'Revive' : 'Rest'
+  $('camp').hidden = self.hp === self.maxHp
   $('exit').hidden = parentCard
   $('share').hidden = parentCard
-  $('hint').textContent = watch
-    ? 'Spectating · Drag to orbit'
-    : self.hp
-      ? 'Tap to travel · Drag to look · Map to explore'
-      : 'Rest to revive at Cinderwatch'
+  $('hint').textContent = fighting
+    ? watch
+      ? 'Spectating'
+      : ''
+    : watch
+      ? 'Spectating · Drag to orbit'
+      : self.hp
+        ? s.town
+          ? s.town + ' · Change companions here'
+          : 'Tap to travel · Drag to look · Map to explore'
+        : 'Rest to revive at Cinderwatch'
   // History can guide initial framing without reanimating previous turns.
   const aimed = watch && watchedOpponent(self.id, before ? fresh : events, foes, snapshot.hunts)
   const quarry = tracked && foes.find((e) => e.id === tracked.id)
@@ -350,14 +487,16 @@ function update(s) {
     $('stop').hidden = true
   }
   const acquired = arrived && quarry.hp && focus !== quarry.id
-  const chosen = arrived
-    ? quarry.hp
-      ? quarry
-      : undefined
-    : aimed || current() || enemies()[0]
+  const chosen = fighting
+    ? foes.find((d) => d.id === s.battle.target)
+    : arrived
+      ? quarry.hp
+        ? quarry
+        : undefined
+      : aimed || current() || enemies()[0]
   focus = chosen?.id || ''
   world?.setWorld(snapshot, focus, fresh)
-  setTarget(chosen, acquired || !before || !!aimed, true)
+  setTarget(chosen, entering || acquired || !before || !!aimed, true)
   const own = fresh.filter((e) => e.actor === self.id || e.target === self.id)
   if (watch && before && own.length) {
     const route = watchedRally(before, own, snapshot.hunts)
@@ -367,26 +506,36 @@ function update(s) {
   if (!before)
     $('readout').textContent = watch
       ? 'Watching ' + self.name
-      : chosen?.inRange
-        ? 'Choose your move'
-        : 'Find a foe in the Marches'
+      : s.party
+        ? 'Travel near a foe or select Engage'
+        : chosen?.inRange
+          ? 'Choose your move'
+          : 'Find a foe in the Marches'
   if (own.length) {
     const lines = own
       .filter((e) => e.action !== 'move')
       .slice(-2)
       .map((e) =>
-        e.action === 'attune'
-          ? 'Attuned to ' + label
-          : e.action === 'rest'
-            ? 'Rest · +' + e.amount + ' HP'
-            : e.action === 'guard'
-              ? 'Guard raised'
-              : e.target === self.id
-                ? '−' + e.amount + ' HP'
-                : e.action + ' · ' + e.amount + ' damage',
+        e.action === 'party'
+          ? 'Party assembled'
+          : e.action === 'flee'
+            ? 'Returned to ' + s.town
+            : e.action === 'engage'
+              ? 'Encounter'
+              : e.action === 'attune'
+                ? 'Attuned to ' + label
+                : e.action === 'rest'
+                  ? 'Rest · +' + e.amount + ' HP'
+                  : e.action === 'guard'
+                    ? 'Guard raised'
+                    : e.target === self.id
+                      ? '−' + e.amount + ' HP'
+                      : e.action + ' · ' + e.amount + ' damage',
       )
     $('readout').textContent = lines.join('   /   ') || place(self.x, self.z)
   }
+  if (entering) $('readout').textContent = 'Encounter · ' + chosen?.name
+  else if (leaving && !own.length) $('readout').textContent = 'Encounter ended'
   // A delayed poll may include both a new trophy and a respawn. Resolve
   // the arrival before dropping its route and give the reward text priority.
   if (acquired) $('readout').textContent = tracked.region
@@ -431,6 +580,9 @@ function update(s) {
   controls()
 }
 function controls() {
+  const busy = locked || performance.now() < ready
+  for (const id of ['camp', 'flee', 'engage']) $(id).disabled = busy
+  if ($('saveParty') && snapshot) $('saveParty').disabled = busy || !canEdit()
   if (snapshot) refreshSigils?.(snapshot, locked || performance.now() < ready)
   for (const b of buttons) {
     const type = b.dataset.act
@@ -464,7 +616,9 @@ async function enter() {
   locked = true
   $('join').disabled = true
   try {
-    const s = token ? await request('look') : await request('join', { name: p.name, role: p.role })
+    const s = token
+      ? await request('look')
+      : await request('join', { name: p.name, role: p.role, party: groupFor(p).map((m) => m.name) })
     if (g !== generation) return
     if (s.token) {
       token = s.token
@@ -488,7 +642,7 @@ $('join').onclick = enter
 $('exit').onclick = () => {
   clearTimeout(timer)
   clearTimeout(recoveryTimer)
-  ready = 0
+  ready = animationUntil = 0
   generation++
   historyView.reset()
   live = replayRequest = null
@@ -502,7 +656,7 @@ $('exit').onclick = () => {
   locked = false
   $('game').hidden = true
   $('select').hidden = false
-  $('realm').classList.remove('playing')
+  $('realm').classList.remove('playing', 'fighting')
   history.replaceState(null, '', location.pathname + location.hash)
   select(index)
 }
@@ -533,7 +687,8 @@ function poll() {
   )
 }
 async function act(action, params = {}) {
-  if (watch || locked || !snapshot || !snapshot.actions.includes(action)) return
+  const forming = action === 'party' && !snapshot?.party && canEdit()
+  if (watch || locked || !snapshot || (!forming && !snapshot.actions.includes(action))) return
   if (performance.now() < ready) {
     notice('Recovering…')
     return
@@ -563,12 +718,12 @@ async function act(action, params = {}) {
   }
 }
 function fight(type) {
-  if (!snapshot || watch) return
+  if (!snapshot || watch || !snapshot.actions.includes(type)) return
   cancelTravel()
   const d = current()
-  if (type === 'strike' || type === 'mark') {
+  if (['strike', 'mark', 'engage'].includes(type)) {
     if (!d) return
-    if (distance(d) > range()) {
+    if (!snapshot.battle && distance(d) > range()) {
       onPoint(d)
       notice(approachHint)
       return
@@ -577,6 +732,9 @@ function fight(type) {
     act(type, { target: d.id })
   } else act(type)
 }
+$('camp').onclick = () => fight('rest')
+$('engage').onclick = () => fight('engage')
+$('flee').onclick = () => fight('flee')
 for (const b of buttons) b.onclick = () => fight(b.dataset.act)
 $('target').onclick = () => {
   cancelTravel()
@@ -592,11 +750,11 @@ function cancelTravel() {
 }
 $('stop').onclick = cancelTravel
 function onPoint(d) {
-  if (historyView.active || !snapshot || !snapshot.self.hp) return
+  if (historyView.active || !snapshot || snapshot.battle || !snapshot.self.hp) return
   cancelTravel()
   if (d.kind) {
     setTarget(d, true)
-    if (distance(d) < range()) {
+    if (distance(d) <= range()) {
       pending = null
       return
     }
@@ -612,12 +770,12 @@ document.onkeydown = (e) => {
     if (k === 'arrowleft') select(index - 1)
     return
   }
-  if (directions.includes(k)) {
+  if (!snapshot.battle && directions.includes(k)) {
     e.preventDefault()
     keys.add(k)
     cancelTravel()
   }
-  if (!e.repeat && /^[1-4]$/.test(k)) buttons[Number(k) - 1].click()
+  if (!e.repeat && !$('action').hidden && /^[1-4]$/.test(k)) buttons[Number(k) - 1].click()
   if (k === 'm') $('map').click()
   if (k === 'escape') cancelTravel()
 }
@@ -627,6 +785,7 @@ setInterval(() => {
   if (
     !snapshot ||
     watch ||
+    snapshot.battle ||
     document.hidden ||
     locked ||
     $('panel').open ||
@@ -685,6 +844,23 @@ $('map').onclick = () => {
       ? 'Following ' + snapshot.self.name + '. Cyan marks hunts with hits in the last minute.'
       : 'Choose a hunt to travel. Cyan rings mark recent fights. Hit in the last 60s before a kill to share XP.',
   )
+  if (!watch && snapshot.self.hp) {
+    const routes = document.createElement('div')
+    routes.id = 'routes'
+    for (const t of towns) {
+      const b = option(t.name, () => {
+        $('panel').close()
+        keys.clear()
+        onPoint(t)
+        $('stop').hidden = false
+        $('stop').textContent = 'Stop · ' + t.name
+        world?.aim(t)
+      })
+      b.disabled = townAt(snapshot.self) === t
+      routes.append(b)
+    }
+    $('copy').append(routes)
+  }
   const map = document.createElement('canvas')
   map.id = 'atlas'
   map.width = map.height = 720

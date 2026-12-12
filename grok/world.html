@@ -22,11 +22,13 @@
           >Agenturers
         </div>
         <div class="tools">
-          <button id="roster">Adventurers</button><a href="/duel">Duel</a
+          <button id="roster">Leader</button><a href="/duel">Duel</a
           ><button id="help" aria-label="How to play">?</button>
         </div>
       </header>
       <section id="select">
+        <div id="keyArt" aria-hidden="true"></div>
+        <button class="company" id="lineup" aria-haspopup="dialog"></button>
         <div class="title">
           <small>Grok Bot</small>
           <h1>The Ashen Marches</h1>
@@ -46,6 +48,7 @@
         </div>
       </section>
       <section id="game" hidden>
+        <button class="company" id="company" aria-haspopup="dialog"></button>
         <div id="status">
           <button id="sigils" aria-haspopup="dialog">
             <strong id="level"></strong><span id="sigilName">Sigils</span>
@@ -73,12 +76,18 @@
             <div id="forecast" hidden></div>
           </div>
           <div id="readout" role="status"></div>
+          <div id="fighter" aria-hidden="true" hidden></div>
+          <div id="turn" role="status" hidden></div>
+          <div id="explore" hidden>
+            <button id="engage">Engage</button><button id="camp">Rest</button>
+          </div>
           <div id="action">
             <button data-act="strike"><kbd>1</kbd>Strike</button
             ><button data-act="mark"><kbd>2</kbd>Mark</button
             ><button data-act="guard"><kbd>3</kbd>Guard</button
             ><button data-act="rest"><kbd>4</kbd>Rest</button>
           </div>
+          <button id="flee" hidden>Flee to town</button>
           <div id="spectate">
             <button id="replay" hidden>Replay</button>
             <p id="hint"></p>

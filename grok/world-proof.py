@@ -1,5 +1,6 @@
 """Run against a fresh local Worker. Two real clients, one simulated MCP Apps host."""
 import os
+import json
 import time
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
@@ -11,6 +12,13 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"),
                                  args=["--enable-unsafe-swiftshader"])
     api = pw.request.new_context(base_url=url)
+
+    def legacy_join(route):
+        # Exercise backwards compatibility with heroes created before parties.
+        body = route.request.post_data_json
+        body.pop('party', None)
+        route.continue_(post_data=json.dumps(body))
+
     def tool(tool_name, **args):
         result = api.post("/mcp", headers={"Accept": "application/json, text/event-stream"},
                           data={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
@@ -151,6 +159,7 @@ with sync_playwright() as pw:
 
     player = browser.new_page(viewport={"width":390,"height":844},has_touch=True)
     player.on("pageerror", lambda err: errors.append(str(err)))
+    player.route('**/world/join', legacy_join)
     player.goto(url)
     player.locator('#roster').tap()
     expect(player.locator('.seat')).to_have_count(13)
@@ -215,6 +224,7 @@ with sync_playwright() as pw:
     # The next visitor arrives during the same elite's 20-second recovery.
     visitor = browser.new_page(viewport={"width": 520, "height": 640}, reduced_motion="reduce")
     visitor.on('pageerror', lambda err: errors.append(str(err)))
+    visitor.route('**/world/join', legacy_join)
     visitor.goto(url)
     visitor.locator('#join').click()
     visitor.locator('#ledger').click()
