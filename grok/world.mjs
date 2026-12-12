@@ -1,5 +1,6 @@
 import { runeTrainingOpen } from './rune-rules.mjs'
 import { regentId, hallAction, inHall, hallView, bellTurn, forfeitBell, settleBell } from './hunt-hall.mjs'
+import { crossings, nearestPass, stride } from './crossings.mjs'
 import { lodgeSurvey } from './survey.mjs'
 import { PartyWaits } from './world-waits.mjs'
 import { z } from 'zod'
@@ -15,7 +16,7 @@ import {
   townAt
 } from './encounters.mjs'
 import { pilots } from './pilots.mjs'
-import { hunts } from './regions.mjs'
+import { hunts, ordinaryKind } from './regions.mjs'
 
 const roles = {
   warden: { hp: 90, reach: 10, hit: 12 },
@@ -416,14 +417,7 @@ export class WorldRoom {
         for (const x of [-80, -48, -16, 16, 48, 80])
           for (const z of [-80, -48, -16, 16, 48, 80]) points.push([x, z])
         points.forEach(([x, z], i) => {
-          const kind =
-            i < 3
-              ? ['wraith', 'golem', 'wraith'][i]
-              : i % 9 === 0
-                ? 'king'
-                : i % 2
-                  ? 'wraith'
-                  : 'golem'
+          const kind = ordinaryKind(i)
           const level = 1 + Math.floor(Math.hypot(x, z) / 32) + (kind === 'king' ? 2 : 0)
           const hp = (kind === 'king' ? 40 : kind === 'golem' ? 24 : 18) * level
           this.sql.exec(
@@ -726,7 +720,10 @@ export class WorldRoom {
     const drill = owner && inspect && crownfallDrill(self, mode)
     const command = owner && inspect && firstCommand(self, mode)
     const survey = owner && inspect && lodgeSurvey(self, mode, enemies)
+    const regions = hunts.map((h) => ({ ...h, ...huntStates.get(h.id), earned: earned.has(h.id) }))
+    const routes = owner && inspect && crossings(self, mode, reach, regions, enemies)
     const tactics = {
+      ...(routes && { crossings: routes }),
       ...(Object.keys(shield).length && { shield }),
       ...(hall && { huntHall: hall }),
       ...(survey && { survey }),
@@ -744,7 +741,6 @@ export class WorldRoom {
       afterCooldown,
       legalActions: cooldownMs ? [] : afterCooldown
     }
-    const regions = hunts.map((h) => ({ ...h, ...huntStates.get(h.id), earned: earned.has(h.id) }))
     const cx = cell(self.x)
     const cz = cell(self.z)
     const since = now - 300000
@@ -997,27 +993,23 @@ export class WorldRoom {
     const dx = a.x - p.x,
       dz = a.z - p.z
     const length = Math.hypot(dx, dz)
-    const step = Math.min(1, 12 / (length || 1))
+    const step = Math.min(1, stride / (length || 1))
     const end = { x: p.x + dx * step, z: p.z + dz * step }
-    // A foe orbits within one unit of home. Only this swept box can yield contact.
-    const margin = 4.5
-    const contact =
-      mode &&
-      firstContact(
-        p,
-        end,
-        this.rows(
-          'SELECT * FROM enemies WHERE x BETWEEN ? AND ? AND z BETWEEN ? AND ?',
-          Math.min(p.x, end.x) - margin,
-          Math.max(p.x, end.x) + margin,
-          Math.min(p.z, end.z) - margin,
-          Math.max(p.z, end.z) + margin
-        ).map((row) => enemyAt(row, now))
-      )
+    // Home positions can be one metre from the sampled orbit. The wider box
+    // also includes near passes; firstContact still uses its normal radius.
+    const margin = 7
+    const local = mode ? this.rows(
+      'SELECT * FROM enemies WHERE x BETWEEN ? AND ? AND z BETWEEN ? AND ?',
+      Math.min(p.x, end.x) - margin, Math.max(p.x, end.x) + margin,
+      Math.min(p.z, end.z) - margin, Math.max(p.z, end.z) + margin
+    ).map(row => enemyAt(row, now)) : []
+    const contact = firstContact(p, end, local)
+    const pass = !contact && nearestPass(p, end, local)
     p.x = contact?.x ?? end.x
     p.z = contact?.z ?? end.z
     this.event(p.id, p.id, 'move', contact?.distance ?? length * step, p.x, p.z)
     if (contact) return this.startBattle(p.id, contact.target)
+    if (pass) return { pass }
   }
   fight(p, a, now, changed, activeRole, setup, guest, skill, companion = null) {
     const row = this.first(enemyQuery + ' WHERE enemies.id=?', a.target)

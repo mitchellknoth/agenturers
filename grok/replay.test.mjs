@@ -203,7 +203,7 @@ test('encounter openings, escape and roster edits never borrow a previous enemy 
     shots.filter((_, i) => i % 2).map((s) => s.summary),
     [
       'Engage · e-7',
-      'Travel · 15 m · Encounter e-7',
+      'Travel · 15 m · Encounter Wraith 8',
       'Party updated in town',
       'Flee · Returned to town',
     ],
