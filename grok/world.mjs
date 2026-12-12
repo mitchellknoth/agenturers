@@ -31,7 +31,7 @@ export const joinSchema = z.strictObject({
     .regex(/^[^\p{Cc}<>]+$/u),
   role: z.enum(['warden', 'seer', 'ranger'])
 })
-export const watchSchema = z.strictObject({ id })
+export const watchSchema = z.strictObject({ id, replay: z.boolean().optional() })
 export const actShape = {
   action: z.enum(['move', 'strike', 'guard', 'mark', 'rest', 'attune']),
   rev,
@@ -65,6 +65,10 @@ export class WorldError extends Error {
     this.status = status
   }
 }
+function replayState({ x, z, hp, xp, level, kills, rev, sigil, guard }) {
+  return { x, z, hp, xp, level, kills, rev, sigil, guarding: Boolean(guard) }
+}
+
 function sigilChoices(hero) {
   if (hero.level < 2 || !hero.hp || (hero.sigil && hero.hp !== hero.maxHp)) return []
   return sigils.filter((sigil) => sigil !== hero.sigil)
@@ -126,6 +130,7 @@ export class WorldRoom {
       CREATE TABLE IF NOT EXISTS elite_counters(enemy TEXT PRIMARY KEY, phase INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS trophies(player TEXT, enemy TEXT, PRIMARY KEY(player,enemy));
       CREATE TABLE IF NOT EXISTS hits(enemy TEXT,player TEXT,time INTEGER,PRIMARY KEY(enemy,player));
+      CREATE TABLE IF NOT EXISTS hero_replay(player TEXT NOT NULL,rev INTEGER NOT NULL,entry TEXT NOT NULL,PRIMARY KEY(player,rev));
       CREATE TABLE IF NOT EXISTS receipts(player TEXT,rev INTEGER,body TEXT,PRIMARY KEY(player,rev));
       CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,actor TEXT,target TEXT,action TEXT,amount INTEGER,x REAL,z REAL);
       CREATE INDEX IF NOT EXISTS hero_history ON events(${eventHero},id DESC);
@@ -227,7 +232,15 @@ export class WorldRoom {
           )
           return { ...this.snapshot(player, now), token }
         }
-        if (op === 'watch') return this.snapshot(body.id, now)
+        if (op === 'watch') {
+          const snapshot = this.snapshot(body.id, now)
+          if (body.replay)
+            snapshot.replay = this.rows(
+              'SELECT entry FROM hero_replay WHERE player=? ORDER BY rev',
+              body.id
+            ).map((row) => JSON.parse(row.entry))
+          return snapshot
+        }
         const p = this.first('SELECT * FROM players WHERE secret=?', hash)
         if (!p) throw new WorldError(401, 'Invalid bearer.')
         if (op === 'act') this.act(p, body, now)
@@ -360,6 +373,8 @@ export class WorldRoom {
     }
     if (p.ready > now) throw new WorldError(429, 'Action cooling down.')
     if (!p.hp && a.action !== 'rest') throw new WorldError(409, 'Rest to respawn.')
+    const before = replayState(p)
+    let combat
     if (a.action === 'move') {
       const dx = a.x - p.x,
         dz = a.z - p.z,
@@ -384,9 +399,10 @@ export class WorldRoom {
       }
       p.hp += heal
       this.event(p.id, p.id, 'rest', heal, p.x, p.z)
-    } else this.fight(p, a, now)
-    this.sql.exec(
-      'UPDATE players SET x=?,z=?,cx=?,cz=?,hp=?,guard=?,ready=?,seen=?,rev=rev+1 WHERE id=?',
+    } else combat = this.fight(p, a, now)
+    // The same transaction may already have awarded XP or changed the sigil in SQLite.
+    const after = this.first(
+      'UPDATE players SET x=?,z=?,cx=?,cz=?,hp=?,guard=?,ready=?,seen=?,rev=rev+1 WHERE id=? RETURNING x,z,hp,xp,level,kills,rev,sigil,guard',
       p.x,
       p.z,
       cell(p.x),
@@ -397,6 +413,13 @@ export class WorldRoom {
       now,
       p.id
     )
+    this.sql.exec(
+      'INSERT INTO hero_replay(player,rev,entry) VALUES(?,?,?)',
+      p.id,
+      after.rev,
+      JSON.stringify({ action: a.action, before, after: replayState(after), ...combat })
+    )
+    this.sql.exec('DELETE FROM hero_replay WHERE player=? AND rev<=?', p.id, after.rev - 24)
     this.sql.exec('INSERT INTO receipts VALUES(?,?,?)', p.id, a.rev, key)
     this.sql.exec('DELETE FROM receipts WHERE player=? AND rev<=?', p.id, a.rev - 16)
   }
@@ -426,6 +449,12 @@ export class WorldRoom {
       p.id
     )
     this.event(p.id, e.id, a.action, hit, e.x, e.z)
+    const { id, name, kind, x, z, maxHp, level } = e
+    const record = {
+      foe: { id, name, kind, x, z, hp: e.hp, maxHp, level },
+      damage: hit,
+      counter: 0
+    }
     if (hp) {
       if (hunt)
         this.sql.exec(
@@ -437,7 +466,8 @@ export class WorldRoom {
       p.guard = 0
       p.hp -= damage
       this.event(e.id, p.id, 'strike', damage, p.x, p.z)
-      return
+      record.counter = damage
+      return record
     }
     if (hunt) this.sql.exec('DELETE FROM elite_counters WHERE enemy=?', e.id)
     for (const { player } of this.rows(
@@ -461,5 +491,6 @@ export class WorldRoom {
       )
     }
     this.sql.exec('DELETE FROM hits WHERE enemy=?', e.id)
+    return record
   }
 }

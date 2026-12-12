@@ -101,7 +101,41 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   assert.equal(kill.enemies.find((e) => e.id === 'e-0').hp, 0)
   assert.ok(!kill.tactics.afterCooldown.includes('strike'))
   assert.ok(kill.enemies.some((e) => e.id === 'e-2' && e.hp > 0))
+  const watcher = (await client.listTools()).tools.find((t) => t.name === 'watch_world')
+  assert.deepEqual(watcher._meta.ui.visibility, ['app'])
+  assert.equal(watcher.annotations.readOnlyHint, true)
+  assert.equal(watcher.inputSchema.properties.replay?.type, 'boolean')
   const watch = await call('watch_world', { id: self.id })
+  const withReplay = (await call('watch_world', { id: self.id, replay: true })).structuredContent
+  assert.deepEqual(
+    Object.keys(withReplay).sort(),
+    [...Object.keys(watch.structuredContent), 'replay'].sort()
+  )
+  const browserTrail = async (id) =>
+    (await (await post('watch', { id, replay: true })).json()).replay
+  assert.deepEqual(await browserTrail(self.id), withReplay.replay)
+  const [opening, finisher] = withReplay.replay
+  assert.deepEqual(
+    withReplay.replay.map((r) => r.action),
+    ['mark', 'strike']
+  )
+  assert.deepEqual(opening.after, finisher.before)
+  assert.deepEqual([opening.foe.hp, opening.damage, opening.counter], [18, 3, 4])
+  assert.deepEqual([finisher.foe.hp, finisher.damage, finisher.counter], [2, 2, 0])
+  assert.deepEqual([finisher.after.xp, finisher.after.kills, finisher.after.rev], [25, 1, 2])
+  const [assist] = await browserTrail(ally.self.id)
+  assert.equal(assist.after.xp, 0)
+  assert.equal(assist.after.kills, 0)
+  for (const value of [
+    entry.structuredContent,
+    marked.structuredContent,
+    brief,
+    await (await post('watch', { id: self.id, replay: false })).json(),
+    watch.structuredContent
+  ]) {
+    assert.ok(!('replay' in value))
+  }
+  assert.equal((await post('watch', { id: self.id, replay: 'true' })).status, 400)
   assert.equal(watch.structuredContent.self.rev, 2)
   assert.ok(!JSON.stringify(watch).includes(token))
   assert.equal((await call('view_world', { token })).structuredContent.self.id, self.id)
@@ -116,7 +150,7 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   const db = new DatabaseSync(join(worker.stateDirectory, save))
   try {
     db.exec(
-      'ALTER TABLE players DROP COLUMN sigil; DROP TABLE IF EXISTS elite_counters; DROP TABLE IF EXISTS trophies; DELETE FROM enemies WHERE CAST(substr(id,3) AS INTEGER)>=39'
+      'DROP TABLE IF EXISTS hero_replay; ALTER TABLE players DROP COLUMN sigil; DROP TABLE IF EXISTS elite_counters; DROP TABLE IF EXISTS trophies; DELETE FROM enemies WHERE CAST(substr(id,3) AS INTEGER)>=39'
     )
     assert.equal(db.prepare('SELECT count(*) AS n FROM enemies').get().n, 39)
   } finally {
@@ -125,6 +159,7 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   await worker.restart()
   const replay = await (await post('act', finish, token)).json()
   assert.deepEqual(replay.self, won.self)
+  assert.deepEqual(await browserTrail(self.id), [])
   assert.equal((await post('act', { ...finish, target: 'e-1' }, token)).status, 409)
   const spectated = await (await post('watch', { id: ally.self.id })).json()
   assert.equal(spectated.self.xp, 25)
@@ -245,6 +280,7 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
     })
     assert.equal(rejected.isError, true)
   }
+  const trailBeforeRestart = await browserTrail(self.id)
   await worker.restart()
   const retry = await (
     await post('act', { action: 'strike', rev: lastRev, ...target }, token)
@@ -264,6 +300,17 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
     409
   )
   assert.deepEqual(retry.self, hero.self)
+  const trail = await browserTrail(self.id)
+  assert.deepEqual(trail, trailBeforeRestart)
+  assert.equal(trail[0].before.rev, 2)
+  assert.equal(trail[0].after.x, 12)
+  assert.equal(trail.at(-1).action, 'attune')
+  assert.equal(trail.at(-1).before.sigil, null)
+  assert.equal(trail.at(-1).after.sigil, 'ember')
+  assert.deepEqual(
+    [trail.at(-2).after.xp, trail.at(-2).after.level, trail.at(-2).after.kills],
+    [hero.self.xp, hero.self.level, hero.self.kills]
+  )
   const eliteAfterRestart = retry.enemies.find((e) => e.id === hunt.id)
   assert.equal(eliteAfterRestart.hp, 0)
   assert.ok(eliteAfterRestart.respawnMs > 0)

@@ -486,3 +486,88 @@ test('a marked finisher exposes the real cost of waiting through expiry', async 
   assert.equal(strike.enemies.find((e) => e.id === id).hp, 4)
   assert.equal(strike.self.hp, 0)
 })
+
+test('replay exposes only accepted actions and exact public state, retaining 24 per hero', async (t) => {
+  const { db, invoke, reopen } = clockWorld(t)
+  const hero = await (await invoke('join', { name: 'Private label', role: 'seer' })).json()
+  const other = await (await invoke('join', { name: 'Other label', role: 'warden' })).json()
+  const trail = async (id) => (await (await invoke('watch', { id, replay: true })).json()).replay
+  const look = async () => await (await invoke('look', {}, hero.token)).json()
+  const state = ({ self: { x, z, hp, xp, level, kills, rev, sigil }, tactics }) => ({
+    x,
+    z,
+    hp,
+    xp,
+    level,
+    kills,
+    rev,
+    sigil,
+    guarding: tactics.guarding
+  })
+  const expected = []
+  async function run(action, params = {}) {
+    t.mock.timers.tick(3001)
+    const before = await look()
+    const res = await invoke('act', { action, rev: before.self.rev, ...params }, hero.token)
+    assert.equal(res.status, 200)
+    const after = await res.json()
+    const entry = { action, before: state(before), after: state(after) }
+    if (params.target) {
+      const { id, name, kind, x, z, hp, maxHp, level } = before.enemies.find(
+        (e) => e.id === params.target
+      )
+      entry.foe = { id, name, kind, x, z, hp, maxHp, level }
+      entry.damage = hp - after.enemies.find((e) => e.id === id).hp
+      entry.counter = before.self.hp - after.self.hp
+    }
+    expected.push(entry)
+    assert.deepEqual(await trail(hero.self.id), expected.slice(-24))
+    return entry
+  }
+  const initial = await (await invoke('act', { action: 'guard', rev: 0 }, other.token)).json()
+  const independent = await trail(other.self.id)
+  assert.equal(independent[0].after.rev, initial.self.rev)
+  assert.deepEqual(await trail(hero.self.id), [])
+  await run('move', { x: 6, z: -5 })
+  await run('guard')
+  await run('mark', { target: 'e-0' })
+  await run('strike', { target: 'e-0' })
+  const finish = await run('strike', { target: 'e-0' })
+  assert.equal(finish.after.xp, 25)
+  assert.equal(finish.counter, 0)
+  await run('rest')
+  // Start a wounded level-two hero at a guardian to cover attunement, death and revival.
+  const hunt = hunts[0]
+  db.prepare('UPDATE players SET level=2,xp=50,x=?,z=?,hp=1 WHERE id=?').run(
+    hunt.x,
+    hunt.z,
+    hero.self.id
+  )
+  await run('attune', { sigil: 'ember' })
+  const fatal = await run('mark', { target: hunt.id })
+  assert.equal(fatal.after.hp, 0)
+  const revived = await run('rest')
+  assert.equal(revived.after.hp - revived.before.hp, hero.self.maxHp)
+  assert.deepEqual([revived.after.x, revived.after.z, revived.after.sigil], [0, 0, 'ember'])
+  const rejected = await invoke(
+    'act',
+    { action: 'move', x: 0, z: 0, rev: revived.after.rev },
+    hero.token
+  )
+  assert.equal(rejected.status, 429)
+  t.mock.timers.tick(301)
+  const outOfRange = await invoke(
+    'act',
+    { action: 'strike', target: hunt.id, rev: revived.after.rev },
+    hero.token
+  )
+  assert.equal(outOfRange.status, 409)
+  assert.deepEqual(await trail(hero.self.id), expected)
+  for (let i = 0; i < 26; i++) await run('guard')
+  reopen()
+  const expired = await invoke('act', { action: 'move', x: 6, z: -5, rev: 0 }, hero.token)
+  assert.equal(expired.status, 409)
+  assert.deepEqual(await trail(hero.self.id), expected.slice(-24))
+  assert.deepEqual(await trail(other.self.id), independent)
+  assert.equal(db.prepare('SELECT count(*) AS n FROM hero_replay').get().n, 25)
+})
