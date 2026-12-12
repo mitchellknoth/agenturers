@@ -672,16 +672,14 @@ function openShield() {
   const status = document.createElement('p')
   status.setAttribute('role', 'status')
   $('copy').append(status)
-  const f = foe.forecast
-  const counter = f.attackCounterDamage ?? (state.tactics.guarding ? f.guardedDamage : f.incomingDamage)
   const choices = (ask ?? ['guard']).map(action => {
-    const cost = action === 'mark' ? f.markCounterDamage ?? counter : counter
+    const shieldQuote = answer ? {damage: 0, cost: answer.cost} : state.tactics.shield.quotes[action]
     const label = answer ? 'Answer with Guard · −' + answer.cost + ' HP' :
-      skillName(action) + ' & call · ' + foe.forecast[action + 'Damage'] + ' damage · −' + cost + ' HP'
+      skillName(action) + ' & call · ' + shieldQuote.damage + ' damage · −' + shieldQuote.cost + ' HP'
     return option(label, () => {
       if (!refreshShield || stale || shieldBasis(snapshot) !== basis || locked || performance.now() < ready) return
       $('panel').close()
-      act(action, {rev, guardCall: answer?.key ?? 'ask', ...(!answer && {target: foe.id})}, id)
+      act(action, {rev, shieldQuote, guardCall: answer?.key ?? 'ask', ...(!answer && {target: foe.id})}, id)
     })
   })
   let stale = false
@@ -989,8 +987,8 @@ function update(s) {
     const turn = 'Turn ' + s.battle.turn + '  ·  '
     const actorName = display(actor)
     const shield = !watch && !expedition && s.tactics?.shield
-    const hint = shield?.answer ? ' · Party: Guard requested' : shield?.ask ? ' · Party: Call for Guard' : ''
-    const role = '  ·  ' + (actor.controlled ? 'Bot turn' : actor.role) + hint
+    const hint = shield?.answer ? 'Party: Guard requested' : shield?.ask ? 'Party: Call for Guard' : ''
+    const role = '  ·  ' + (actor.controlled ? 'Bot turn' : actor.role)
     const text = turn + actorName + role
     const setup = {
       trace: 'Trace · Strike stays marked',
@@ -999,7 +997,7 @@ function update(s) {
       challenge: 'Challenge · +6 to Strike',
       volley: 'Volley · +8 to Mark',
     }[s.battle.setup] ?? ''
-    if ($('turn').textContent !== text + setup) {
+    if ($('turn').textContent !== text + hint + setup) {
       const order = document.createElement('span')
       order.className = 'turn-order'
       const name = document.createElement('span')
@@ -1007,6 +1005,12 @@ function update(s) {
       order.append(turn, name, role)
       order.title = text
       $('turn').replaceChildren(order)
+      if (hint) {
+        const line = document.createElement('span')
+        line.className = 'shield-hint'
+        line.textContent = hint
+        $('turn').append(line)
+      }
       if (setup) {
         const bonus = document.createElement('span')
         bonus.className = 'setup'

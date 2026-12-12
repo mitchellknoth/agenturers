@@ -77,7 +77,7 @@ try {
   const a = await captain(0,'Herald','ranger',['Watchtower'])
   const b = await captain(1,'Aegis','warden',['Ironwright'])
   const target = (await a.look()).hunts.find(h=>h.name==='Mire Lantern').id
-  const attack = (p, ask=false) => p.act('strike',{target,...(ask && {guardCall:'ask'})})
+  const attack = async (p, ask=false) => p.act('strike',{target,...(ask && {guardCall:'ask',shieldQuote:(await p.look()).tactics.shield.quotes.strike})})
   // A pre-column namespace already has the first counter and both real saves.
   await a.travel(target)
   await attack(a)
@@ -99,7 +99,7 @@ try {
     assert.equal(view.tactics.shield,undefined)
     assert.ok(!JSON.stringify(view).includes(key))
   }
-  const guard = {action:'guard',rev:5,guardCall:key}
+  const guard = {action:'guard',rev:5,guardCall:key,shieldQuote:{damage:0,cost}}
   const paid = await b.send(guard)
   assert.equal(paid.self.hp,84)
   assert.equal(paid.hunts.find(h=>h.id===target).creditMs,0)
@@ -113,7 +113,7 @@ try {
   const reverse = await attack(b,true)
   assert.equal(reverse.enemies.find(e=>e.id===target).hp,33)
   const offer = (await a.look()).tactics.shield.answer
-  await a.act('guard',{guardCall:offer.key})
+  await a.act('guard',{guardCall:offer.key,shieldQuote:{damage:0,cost:offer.cost}})
   await attack(b)
   await attack(b)
   const finish = await b.look()
@@ -138,7 +138,7 @@ try {
   if (process.env.SHIELD_PYTHON) await browser('ask',caller.auth)
   else await attack(caller,true)
   await helper.travel(target)
-  const stale = {action:'guard',rev:5,guardCall:(await helper.look()).tactics.shield.answer.key}
+  const stale = {action:'guard',rev:5,guardCall:(await helper.look()).tactics.shield.answer.key,shieldQuote:{damage:0,cost:6}}
   await browser('stale',{helper:helper.auth,caller:caller.auth})
   if (!process.env.SHIELD_PYTHON) await caller.act('guard')
   await helper.send(stale,/409/)
@@ -148,7 +148,7 @@ try {
   await attack(caller,true)
   const oldKey = (await helper.look()).tactics.shield.answer.key
   await boot(old,'rollback')
-  const oldGuard = {action:'guard',rev:6,guardCall:oldKey}
+  const oldGuard = {action:'guard',rev:6,guardCall:oldKey,shieldQuote:{damage:0,cost:6}}
   await helper.send(oldGuard,/guardCall|invalid|unrecognized/i)
   for(const who of [helper,caller,helper]) await who.act('guard')
   await boot(current,'rollback')

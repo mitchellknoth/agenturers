@@ -54,6 +54,7 @@ export const actShape = {
   action: z.enum(['move', 'strike', 'guard', 'mark', 'rest', 'attune', 'party', 'engage', 'flee', 'train', 'assign', 'pin_bell', 'mount_pennant']),
   party: partySchema.optional(),
   guardCall: z.union([z.literal('ask'), z.uuid()]).optional().describe('Captain only, pin expectedHero. Attach ask to an eligible Strike/Mark, or the exact private answer key to Guard without a target.'),
+  shieldQuote: z.strictObject({damage: z.number().int().nonnegative(), cost: z.number().int().nonnegative()}).optional().describe("Required with guardCall. Copy the reviewed damage and HP cost. Guard deals zero outgoing damage."),
   opener: z.enum(pilots.map(pilot => pilot.name)).optional().describe('On deliberate L4+ engage only, choose one active companion by alias. Pin expectedHero. Omit for captain first.'),
   member: z.enum(pilots.map((pilot) => pilot.name)).optional(),
   controller: id.nullable().optional(),
@@ -75,6 +76,7 @@ export const actSchema = z.strictObject(actShape).refine((a) => {
   const move = a.action === 'move'
   const combat = ['strike', 'mark', 'engage'].includes(a.action)
   return (
+    (!!a.guardCall === !!a.shieldQuote) &&
     (!a.guardCall || (a.guardCall === 'ask' ? ['strike','mark'].includes(a.action) : a.action === 'guard')) &&
     (!a.opener || a.action === 'engage') &&
     (a.party !== undefined) === (a.action === 'party') &&
@@ -113,7 +115,7 @@ export class WorldError extends Error {
 }
 function receiptFields(a, grant) {
   if (grant) return ['companion', grant.guest, grant.granted, a.action, a.target]
-  if (a.guardCall) return ['shield', a.guardCall, a.action, a.target]
+  if (a.guardCall) return ['shield', a.guardCall, a.action, a.target, a.shieldQuote?.damage, a.shieldQuote?.cost]
   if (a.opener) return ['engage', a.target, a.opener]
   switch (a.action) {
     case 'assign': return ['assign', a.member, a.controller]
@@ -679,7 +681,12 @@ export class WorldRoom {
         target ? mode.battle.setup : null, target ? training[actor.name] : null) : null
       if (owner && target && self.hp && prediction && !actor.controlled && huntIds.includes(row.id)) {
         const ask = askMoves(hero, enemy, row.phase, prediction)
-        if (ask.length) shield.ask = ask
+        if (ask.length) {
+          shield.ask = ask
+          shield.quotes = Object.fromEntries(ask.map(action => [action, {
+            damage: prediction[action + 'Damage'], cost: counterCost(prediction, action, hero.guard)
+          }]))
+        }
         if (call && call.caller !== id && self.hp > prediction.guardedDamage) {
           shield.answer = { key: call.key, cost: prediction.guardedDamage,
             nextSlot: (mode.battle.slot + 1) % mode.party.length, setup: mode.battle.setup ?? null }
@@ -1020,6 +1027,10 @@ export class WorldRoom {
     const heal = a.action === 'rest' ? restHp(p) : 0
     const raisingGuard = a.action === 'guard' && !p.guard
     const next = forecast(p, e, row.phase, activeRole, setup, skill)
+    const damage = counterCost(next, a.action, p.guard)
+    const hit = defensive ? 0 : mark ? next.markDamage : next.strikeDamage
+    if (a.guardCall && (a.shieldQuote?.damage !== hit || a.shieldQuote?.cost !== damage))
+      throw new WorldError(409, 'Shield Call damage or HP cost changed. Inspect again.')
     let answered, opened
     if (a.guardCall === 'ask') {
       if (!askMoves(p, e, row.phase, next).includes(a.action))
@@ -1031,13 +1042,11 @@ export class WorldRoom {
         throw new WorldError(409, 'Shield Call closed or unavailable. Inspect again.')
     }
     if (a.guardCall && p.ready > now) throw new WorldError(429, 'Action cooling down.')
-    const damage = counterCost(next, a.action, p.guard)
     const command = skill === 'vanguard' || skill === 'regroup'
     const savedByCommand = command &&
       damage < counterCost(forecast(p, e, row.phase, activeRole, setup), a.action, p.guard)
     p.hp += heal
     if (a.action === 'guard') p.guard = 1
-    const hit = defensive ? 0 : mark ? next.markDamage : next.strikeDamage
     const hp = e.hp - hit
     if (defensive) this.event(p.id, p.id, a.action, heal, p.x, p.z, companion)
     else {

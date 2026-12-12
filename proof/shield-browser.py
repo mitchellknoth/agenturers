@@ -30,6 +30,15 @@ with sync_playwright() as pw:
         expect(page.locator('#company')).to_be_visible()
         return page
 
+    def check_turn(page):
+        actor = page.locator('#turn .turn-order span')
+        expect(actor).to_be_visible()
+        assert actor.inner_text().strip()
+        assert actor.evaluate('el => el.clientWidth >= el.scrollWidth && el.clientWidth > 0')
+        hint = page.locator('#turn .shield-hint')
+        expect(hint).to_be_visible()
+        assert hint.bounding_box()['y'] >= actor.bounding_box()['y'] + actor.bounding_box()['height'] - 1
+
     if scene=='legacy':
         s = api.post('/world/join',data={'name':'Marshal','role':'warden','party':[]}).json()
         page = resume('Marshal',s['token'])
@@ -42,16 +51,21 @@ with sync_playwright() as pw:
 
     if scene=='ask':
         page = resume('Herald',data['token'],320,568)
-        page.locator('#company').click()
+        check_turn(page)
+        if out: page.screenshot(path=out/'hud-320.jpg',quality=84)
+        page.locator('#company').focus()
+        page.keyboard.press('Enter')
         page.get_by_role('button',name='Ask another party to Guard').click()
         choice = page.get_by_role('button',name='Strike & call',exact=False)
         choice.focus()
         if out:
             page.screenshot(path=out/'ask-320.jpg',quality=84)
+        reviewed = choice.inner_text()
         with page.expect_response('**/world/act') as result:
             page.keyboard.press('Enter')
         sent = result.value.request.post_data_json
         assert result.value.ok and sent['action']=='strike' and sent['guardCall']=='ask'
+        assert f"{sent['shieldQuote']['damage']} damage · −{sent['shieldQuote']['cost']} HP" in reviewed
         assert result.value.request.headers['x-expected-hero']==data['expectedHero']
         assert result.value.json()['self']['rev']==7
         browser.close()
@@ -62,6 +76,8 @@ with sync_playwright() as pw:
     writes = []
     for width,height in [(320,568),(390,844)]:
         page = resume('Aegis',helper['token'],width,height)
+        check_turn(page)
+        if out: page.screenshot(path=out/f'answer-hud-{width}.jpg',quality=84)
         page.on('request',lambda r:writes.append(r.url) if r.url.endswith('/world/act') else None)
         page.locator('#company').click()
         inspect = page.get_by_role('button',name='Guard requested · Review')
@@ -92,7 +108,7 @@ with sync_playwright() as pw:
         act('move',x=x,z=z)
     hunt = next(h for h in third['hunts'] if h.get('guardCallMs',0)>0)
     act('engage',target=hunt['id'])
-    act('guard',guardCall=third['tactics']['shield']['answer']['key'])
+    act('guard',guardCall=third['tactics']['shield']['answer']['key'],shieldQuote={'damage':0,'cost':third['tactics']['shield']['answer']['cost']})
     for page,button in pages:
         expect(button).to_have_attribute('aria-disabled','true',timeout=10000)
         expect(button).to_be_focused()
