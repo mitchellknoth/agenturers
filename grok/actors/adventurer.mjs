@@ -415,8 +415,9 @@ export function buildAdventurer(kind, design, alias, palette, equip) {
     cloth,
     rune: glow,
   })
+  const attachWaist = waist(chest, style, w)
   w.finish()
-  waist(chest, style)
+  attachWaist()
   bakeFringe(head)
   return model
 }
