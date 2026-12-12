@@ -1,3 +1,4 @@
+import { browLocks, hairlineEdge } from './brow-locks.mjs'
 import { overCollar } from './seer-hair.mjs'
 import * as T from 'three'
 import { scoutTail } from './scout-tail.mjs'
@@ -54,7 +55,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
           back = (1 - Math.cos(a)) * 0.5
         const sideburn = 0.62 * Math.exp(-(((q - 1.16) / 0.23) ** 2))
         const earArch = 0.28 * Math.exp(-(((q - 1.61) / 0.25) ** 2))
-        const lat = (1.25 + 1.45 * back + sideburn - earArch) * t
+        const lat = (1.25 + 1.45 * back + sideburn - earArch + 0.87 * hairlineEdge(alias, a)) * t
         const radius = Math.sin(lat) + 0.2 * T.MathUtils.smoothstep(lat, 1.9, 2.72)
         return [
           0.213 * radius * Math.sin(a),
@@ -276,7 +277,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
   // edge of the primary sections. Their endpoints break up the brow line.
   const faceZ = (x, y) =>
     0.207 * Math.sqrt(Math.max(0.04, 1 - (x / 0.216) ** 2 - ((y - 0.108) / 0.262) ** 2)) - 0.008
-  const offsets = scout ? [-0.11, -0.038] : lead
+  const offsets = browLocks(brush, head, alias) ? [] : scout ? [-0.11, -0.038] : lead
     ? []
     : alias === 'runekeeper'
       ? [-0.133, -0.013, 0.13]
@@ -325,7 +326,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
       }
     }
   }
-  for (const s of smith ? [] : [-1, 1]) {
+  for (const s of smith || alias === 'watchtower' ? [] : [-1, 1]) {
     ribbon(
       loose,
       [
