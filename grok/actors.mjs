@@ -183,11 +183,14 @@ export function createActor(kind, alias, id) {
       : 0
     const wind = attack ? Math.sin(Math.PI * clamp(p / 0.45, 0, 1)) : 0
     const guard = action === 'guard' ? ease(p, 0, 0.21) * (1 - ease(p, 0.78, 1)) : 0
+    const casting = style === 'spell' || style === 'brand'
     if (sweep !== undefined) {
-      const markSweep = style === 'brand' ? ease(p, 0.22, 0.48) * (1 - ease(p, 0.78, 1)) : 0
-      bone.looseHair.morphTargetInfluences[sweep] = Math.max(guard, markSweep)
+      // Gather the locks before either arm crosses the chest, then let
+      // them drop as both hands settle.
+      const gather = casting ? ease(p, 0, 0.22) * (1 - ease(p, 0.78, 1)) : 0
+      bone.looseHair.morphTargetInfluences[sweep] = Math.max(guard, gather)
     }
-    const cast = style === 'spell' || style === 'brand' ? pulse : 0
+    const cast = casting ? pulse : 0
     const rest = action === 'rest' ? ease(p, 0, 0.36) * (1 - ease(p, 0.57, 1)) : 0
     const recoil =
       hurt < 0.36 ? (0.58 + 0.42 * ease(hurt, 0, 0.055)) * (1 - ease(hurt, 0.055, 0.36)) : 0

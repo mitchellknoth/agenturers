@@ -32,7 +32,9 @@ export function hairBrush(loose, base, shine) {
   }
   function ribbon(parent, path, width, tone = 1, bend, chestLift) {
     const curve = new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)))
-    const steps = Math.ceil(Math.max(11, path.length * (path.length > 12 ? 1.5 : 2.3)))
+    // The locks that turn over the collar need a round bend at the jaw.
+    const segments = Math.ceil(Math.max(11, path.length * (path.length > 12 ? 1.5 : 2.3)))
+    const steps = chestLift === undefined ? segments : 2 * segments
     const frames = Array.from({ length: steps + 1 }, (_, j) => {
       const t = j / steps,
         p = curve.getPoint(t),
