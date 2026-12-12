@@ -129,6 +129,49 @@ export function bareSleeve(w, arm, hand, side, tile, skin) {
   armwear(w, arm, side, tile)
 }
 
+// Cut a short cap on the same cross sections as the arm. The inner seam
+// returns under the armhole while the outside arches above the armband.
+function shoulderCap(w, arm, side, tile, seam) {
+  const [ground, facing, edge] = silks[tile]
+  const lining = tile === 3 ? 0x675079 : ground
+  const face = tile === 3 ? 0x927598 : tile === 10 ? 0x4b7658 : facing
+  const angle = (u) => tau * u - side * Math.PI / 2
+  const hem = (a) => {
+    const outside = side * Math.sin(a)
+    const arch = tile === 4 ? 0.022 : tile === 10 ? 0.027 : 0.016
+    const cut = -0.044 + arch * outside + 0.012 * Math.cos(a) - 0.007 * Math.cos(2 * a)
+    // Reserve the rolled edge plus an open strip above the lower sleeve.
+    return Math.max(cut, seam(a) + 0.019)
+  }
+  // Preserve the tight rings at the crown. Only fan out below the
+  // widest section, so the last two rows never fold back at the arch.
+  const crown = [0.049, 0.046, 0.037, 0.022, -0.004]
+  function tailor(u, t) {
+    const a = angle(u)
+    const row = Math.round(t * 7)
+    const y = row < 5 ? crown[row] : lerp(crown[4], hem(a), (row - 4) / 3)
+    const round = smoothstep(y, -0.004, 0.049)
+    const [x, h, z] = skinSurface(a, y, side, 0.005 - 0.004 * round)
+    return [x, h + 0.005 * round, z]
+  }
+  const sheet = (u, t) => {
+    const a = angle(u)
+    const ridge = Math.cos(3 * a * side + 1.7 * t)
+    return tint(lining, face, 0.38 + 0.24 * ridge + 0.28 * Math.sin(Math.PI * t))
+  }
+  w.shell(arm, sheet, 24, 7, tailor, true)
+  // Bridge opposite halves of the 24-point neck of the cap. Offset
+  // one sample to avoid collapsing triangles at either end.
+  w.shell(arm, lining, 11, 1, (u, t) => tailor((t ? 23 - 11 * u : 11 * u) / 24, 0), true)
+  const rim = (u, t, lift = 0) => {
+    const a = angle(u)
+    return skinSurface(a, hem(a) - 0.009 * t, side, 0.005 + lift)
+  }
+  w.shell(arm, lining, 24, 1, rim, true)
+  w.shell(arm, edge, 24, 1, (u, t) => rim(u, 0.5 + 0.32 * t, 0.0008))
+  w.shell(arm, shadow, 24, 1, (u, t) => rim(u, 1, -0.007 * t), true)
+}
+
 function armwear(w, arm, side, tile) {
   const [cloth, face, edge, inlay] = silks[tile]
   const wing = tile === 4 && side === 1
@@ -142,6 +185,7 @@ function armwear(w, arm, side, tile) {
   const around = (angle, y, lift) => skinSurface(angle, y, side, lift)
   const clasp = tile === 2 ? -0.71 : tile === 7 ? 0.21 : 0.55
   const seam = (a) => base - fall * Math.sin(a * side - clasp)
+  if ([2, 3, 4, 10].includes(tile)) shoulderCap(w, arm, side, tile, seam)
   const band = (u, t, lift = 0) => {
     const a = u * tau
     const outside = smoothstep(side * Math.sin(a), -0.7, 0.91)
