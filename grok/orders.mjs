@@ -70,8 +70,10 @@ export function turnOrder(state, takeover = false) {
   if (!member?.controlled || !state.battle.slot) return null
   const id = captain(state, member)
   if (!id) return null
+  // An ally kill can close the fight without advancing the captain's revision.
+  // Rest is also legal in the field, so reserve it for the battle-scoped guest tool.
   if (takeover)
-    return `${rules} Cover one companion turn as captain. Use this chat’s existing token with expectedHero="${id}" for inspect_world and act_in_world. Verify self.id, self.rev=${state.self.rev} and controlled ${member.name} acting in party[battle.slot]. Stop on error or mismatch. Wait cooldownMs. Choose once using forecast and battle.setup. Use act_in_world with rev=${state.self.rev} to strike or mark battle.target, or guard or rest without target. Keep assignments. Report and stop.`
+    return `${rules} Cover one companion turn as captain. Use this chat’s existing token with expectedHero="${id}" for inspect_world and act_in_world. Verify self.id, self.rev=${state.self.rev} and controlled ${member.name} acting in party[battle.slot]. Stop on error or mismatch. Wait cooldownMs. Choose once using forecast and battle.setup. Use act_in_world with rev=${state.self.rev} only to strike or mark battle.target, or guard without target. Keep assignments. Report and stop.`
   const p = pilot(member)
   return `${rules} Play one ${p.name} turn. ${p.style} Use inspect_world with your existing token in this chat only. Verify your name="${p.name}" role="${p.role}". Keep your own self.id as expectedHero. Use watch_world id="${id}". Verify captain self.rev=${state.self.rev}, active battle and party[battle.slot] is controlled ${p.name}. Stop on any mismatch, conflict or error. Consider HP, forecast and battle.setup. Wait cooldownMs. Use companion_turn once with YOUR token and expectedHero, captain="${id}", rev=${state.self.rev}. Choose strike or mark with target=battle.target, or guard or rest without target. Report your decision and next seat. Stop.`
 }
