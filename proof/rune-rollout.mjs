@@ -43,6 +43,13 @@ const pin = hero => ({token:hero.token,expectedHero:hero.self.id})
 const look = hero => tool('inspect_world',pin(hero))
 const watch = hero => tool('watch_world',{id:hero.self.id,replay:true})
 async function cool(hero) { await delay((await look(hero)).tactics.cooldownMs + 5) }
+async function capture(scene, identity) {
+  if (!process.env.RUNE_CAPTURE_PYTHON) return
+  const {spawn} = await import('node:child_process')
+  const proc = spawn(process.env.RUNE_CAPTURE_PYTHON,['proof/rune-captures.py',origin,scene],{stdio:['pipe','inherit','inherit']})
+  proc.stdin.end(identity)
+  assert.equal(await new Promise(resolve=>proc.on('close',resolve)),0)
+}
 try {
   for (const [i,ref] of refs.entries()) {
     const path = join(dir,String(i))
@@ -64,7 +71,7 @@ try {
   const rel = (await readdir(state,{recursive:true})).find(f=>f.includes('WorldRoom') && f.endsWith('.sqlite'))
   const db = new DatabaseSync(join(state,rel))
   try {
-    db.prepare('UPDATE players SET level=5,xp=200 WHERE id=?').run(cap.self.id)
+    db.prepare('UPDATE players SET level=7,xp=300 WHERE id=?').run(cap.self.id)
     assert.ok(!db.prepare('PRAGMA table_info(parties)').all().some(c=>c.name==='runekeeper'))
   } finally { db.close() }
   const train = {action:'train',member:'Runekeeper',skill:'dawn',rev:1}
@@ -79,7 +86,9 @@ try {
   const wait = () => tool('await_party_turn',{...pin(guest),captain:cap.self.id,startRev:2,startKills:0,waitMs:1})
   const seen = await wait()
   const enemy = seen.enemies.find(e=>e.id===seen.battle.target)
-  assert.equal(enemy.forecast.markDamage,16)
+  assert.equal(enemy.hp,18)
+  assert.equal(enemy.forecast.markDamage,enemy.hp)
+  assert.ok(enemy.forecast.strikeDamage < enemy.hp)
   assert.equal(seen.tactics.training,undefined)
   await boot(1)
   await owner(train) // exact accepted retry still works below the initiation gate
@@ -90,6 +99,8 @@ try {
     action:enemy.forecast.markDamage > enemy.forecast.strikeDamage ? 'mark':'strike',expedition:refreshed.expedition}
   const played = await tool('companion_turn',cmd)
   assert.equal(played.lastPartyRune.amount,6)
+  assert.equal(played.self.kills,1)
+  assert.equal(played.self.hp,cap.self.hp)
   await boot(2)
   await tool('companion_turn',cmd)
   assert.equal((await watch(cap)).replay.filter(e=>e.rune).length,1)
@@ -97,20 +108,11 @@ try {
   assert.equal((await tool('view_world',pin(guest))).tactics.lastRune,undefined)
   assert.equal((await watch(guest)).lastPartyRune,undefined)
   assert.equal((await look(cap)).tactics.lastRune,undefined)
-  await cool(cap)
-  await owner({action:'strike',target,rev:4})
   assert.equal((await look(guest)).self.xp,25)
   assert.equal((await look(guest)).self.rev,0)
-  if (process.env.RUNE_CAPTURE_PYTHON) {
-    // The subprocess reads this disposable credential through stdin, without printing it.
-    // Use async spawn so the worker's loopback proxy continues serving the browser.
-    const {spawn} = await import('node:child_process')
-    const proc = spawn(process.env.RUNE_CAPTURE_PYTHON,['proof/rune-captures.py',origin],{stdio:['pipe','inherit','inherit']})
-    proc.stdin.end(cap.token)
-    assert.equal(await new Promise(resolve=>proc.on('close',resolve)),0)
-  }
+  await capture('training', cap.token)
   await cool(cap)
-  const dusk = {rev:5,action:'train',member:'Runekeeper',skill:'dusk'}
+  const dusk = {rev:4,action:'train',member:'Runekeeper',skill:'dusk'}
   await owner(dusk)
   await stop()
   // Stage the design's wounded, charged Lantern on the same populated namespace.
@@ -118,14 +120,15 @@ try {
   const lantern = 'e-40'
   try {
     const {x,z} = wounded.prepare('SELECT x,z FROM enemies WHERE id=?').get(lantern)
-    wounded.prepare("UPDATE players SET x=?,z=?,hp=12,sigil='stone' WHERE id=?").run(x,z,cap.self.id)
+    wounded.prepare("UPDATE players SET x=?,z=?,hp=12,level=5,xp=200,sigil='stone' WHERE id=?").run(x,z,cap.self.id)
     wounded.prepare('UPDATE enemies SET hp=27 WHERE id=?').run(lantern)
     wounded.prepare('INSERT OR REPLACE INTO elite_counters VALUES(?,2)').run(lantern)
   } finally { wounded.close() }
   await boot(2)
   await cool(cap)
-  await owner({rev:6,action:'engage',target:lantern,opener:'Runekeeper'})
-  const guestReady = () => tool('await_party_turn',{...pin(guest),captain:cap.self.id,startRev:6,startKills:1,waitMs:1})
+  await owner({rev:5,action:'engage',target:lantern,opener:'Runekeeper'})
+  const guestReady = () => tool('await_party_turn',{...pin(guest),captain:cap.self.id,startRev:5,startKills:1,waitMs:1})
+  await capture('spectator',cap.self.id)
   const beforeRollback = await guestReady()
   const risk = s => s.enemies.find(e=>e.id===s.battle.target).forecast
   const f = risk(beforeRollback)
