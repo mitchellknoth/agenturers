@@ -138,9 +138,21 @@ with sync_playwright() as pw:
                               r.request.post_data_json["x"] > 11) as waypoint:
         travel(13, 2)
     assert waypoint.value.ok and not waypoint.value.json()["battle"]
-    travel(15, -14)
+    # Touch rounding can steer a tap on (15, -14) into the Wraith at
+    # (16, -16) first. Cut across the west edge of the Golem's orbit.
+    approach = []
+    def track_move(r):
+        if r.url.endswith("/world/act") and r.request.post_data_json["action"] == "move":
+            approach.append(r)
+
+    hero.on("response", track_move)
+    travel(12.75, -14)
     expect(find("#turn")).to_contain_text("Turn 1", timeout=16000)
-    assert accept("[data-act=guard]")["battle"]["target"] == "e-1"
+    hero.remove_listener("response", track_move)
+    assert approach and all(r.ok for r in approach)
+    contact = approach[-1].json()["battle"]
+    assert contact and contact["target"] == "e-1", contact
+    assert accept("[data-act=guard]")["battle"]["target"] == contact["target"]
     marked = accept("[data-act=mark]")
     assert marked["battle"]["setup"] == "trace"
     expect(find("#turn")).to_contain_text("Trace")
