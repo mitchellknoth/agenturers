@@ -433,13 +433,13 @@ test('a pre-training party upgrades in workerd and exposes its benched build thr
   sdk = await connect()
   const inspect = async () => (await call('inspect_world', { token })).structuredContent
   const initial = await inspect()
-  assert.deepEqual(initial.tactics.training, { Glasswing: null })
+  assert.deepEqual(initial.tactics.training, { Glasswing: null, Ironwright: null })
   assert.ok(initial.tactics.legalActions.includes('train'))
   const args = { action: 'train', token, rev: 0, member: 'Glasswing', skill: 'trace', brief: true }
   for (const invalid of [{ member: 'Pathfinder' }, { skill: 'echo' }, { action: 'guard' }, { skill: undefined }])
     assert.ok((await call('act_in_world', { ...args, ...invalid })).isError)
   const brief = (await call('act_in_world', args)).structuredContent
-  assert.deepEqual(brief.tactics.training, { Glasswing: 'trace' })
+  assert.deepEqual(brief.tactics.training, { Glasswing: 'trace', Ironwright: null })
   assert.ok(!('events' in brief))
   assert.equal((await call('act_in_world', args)).structuredContent.self.rev, 1)
   await worker.restart()

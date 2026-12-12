@@ -4,6 +4,11 @@ import { z } from 'zod'
 import { pilots } from './pilots.mjs'
 
 const companions = new Map(pilots.map(({ name, role }) => [name, { name, role }]))
+export const lessons = {
+  Glasswing: ['trace', 'wellspring'],
+  Ironwright: ['cover', 'challenge'],
+}
+
 export const partySchema = z
   .array(z.enum([...companions.keys()]))
   .max(3)
@@ -20,9 +25,12 @@ export function publicParty(hero, row) {
     ? { target: row.target, turn: row.turn, slot: (row.turn - 1) % party.length, ...(row.setup && { setup: row.setup }) }
     : null
   // A custom leader can block the canonical companion without being that pilot.
-  const eligible = hero.name.toLowerCase() !== 'glasswing' ||
-    (hero.name === 'Glasswing' && hero.role === 'seer')
-  const training = eligible ? { Glasswing: row.glasswing } : null
+  const training = {}
+  for (const name of Object.keys(lessons)) {
+    if (hero.name.toLowerCase() !== name.toLowerCase() ||
+        (hero.name === name && hero.role === companions.get(name).role))
+      training[name] = row[name.toLowerCase()] ?? null
+  }
   return { training, party, town: townAt(hero)?.name ?? null, battle }
 }
 
