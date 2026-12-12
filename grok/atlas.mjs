@@ -248,7 +248,7 @@ export function drawMap(el, big, state, tracked) {
   label('N', big ? w / 2 : 150, big ? 40 : 27, 24, '#f8d99d')
 }
 
-export function huntList(root, state, watch, start) {
+export function huntList(root, state, watch, start, review) {
   const list = document.createElement('div')
   list.id = 'hunts'
   const heading = document.createElement('h3')
@@ -276,16 +276,26 @@ export function huntList(root, state, watch, start) {
     }
     item.append(name, region, award, health, report)
     list.append(item)
-    rows.set(hunt.id, { item, award, health, report, party, danger })
+    let crossing
+    if (!watch && review) {
+      crossing = document.createElement('button')
+      crossing.className = 'road-review'
+      crossing.textContent = 'Review crossing'
+      crossing.setAttribute('aria-label', 'Review crossing to ' + hunt.name)
+      crossing.onclick = () => review(hunt.id)
+      list.append(crossing)
+    }
+    rows.set(hunt.id, { crossing, item, award, health, report, party, danger })
   }
   root.append(list)
 
   // Update in place. A poll must not steal focus or replace a pressed button.
-  function refresh({ self, hunts }) {
+  function refresh({ self, hunts, battle, tactics }) {
     const count = hunts.filter((h) => h.earned).length
     heading.textContent = 'Regional hunts · ' + count + ' / ' + hunts.length
     for (const h of hunts) {
-      const { item, award, health, report, party, danger } = rows.get(h.id)
+      const { crossing, item, award, health, report, party, danger } = rows.get(h.id)
+      if (crossing) crossing.hidden = !self.hp || !!battle || !h.hp || !tactics?.crossings?.[h.id]
       if (!watch) item.disabled = !self.hp
       item.classList.toggle('earned', h.earned)
       award.textContent = h.earned ? '✓ Trophy' : '+' + h.bonusXp + ' XP'

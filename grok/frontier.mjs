@@ -9,6 +9,7 @@ import { counterWarning } from './forecast.mjs'
 import { stage } from './stage.mjs'
 import { watchedOpponent, watchedRally } from './framing.mjs'
 import { place } from './land.mjs'
+import { roadChoice, sameRoadChoice } from './road-choice.mjs'
 import { drawMap, huntList, rallying } from './atlas.mjs'
 import { pilots } from './pilots.mjs'
 import { companions, quest, continueQuest, skillName } from './party.mjs'
@@ -1492,6 +1493,70 @@ setInterval(() => {
     act('move', { x: p.x + (pending.x - p.x) * t, z: p.z + (pending.z - p.z) * t })
   }
 }, 70)
+function reviewCrossing(id) {
+  const initial = roadChoice(snapshot, id)
+  if (watch || expedition || locked || !initial) return
+  cancelTravel()
+  keys.clear()
+  const g = generation
+  dialog('Road to ' + initial.hunt,
+    initial.foe[0].toUpperCase() + initial.foe.slice(1) + ' · Lv ' + initial.level + (initial.kind === 'contact'
+      ? ' is in the direct path.' : ' is close to the direct path.'),
+    ...(initial.baseXp && Number.isSafeInteger(initial.needed)
+      ? [initial.baseXp + ' XP for a qualifying win. ' + initial.needed + ' XP to your next level.'] : []),
+    'Choose one step. A roaming foe, respawn or another hunter can change contact before you move.')
+  const root = $('copy')
+  const status = document.createElement('p')
+  status.setAttribute('role', 'status')
+  status.tabIndex = -1
+  status.className = 'road-feedback'
+  root.prepend(status)
+  const active = () => g === generation && status.isConnected && $('panel').open && !watch && !expedition
+  const steps = []
+  let checking = false
+  function stop(text) {
+    for (const button of steps) button.remove()
+    status.textContent = text
+    status.focus()
+    status.scrollIntoView({block:'nearest'})
+  }
+  for (const [key,label] of [['direct','Direct step'],['alternative','Pass around']]) {
+    const point = initial[key]
+    if (!point) continue
+    const button = option(label + ' · (' + point.x.toFixed(1) + ', ' + point.z.toFixed(1) + ')', async event => {
+      if (event.detail > 1 || !active() || checking) return
+      checking = true
+      for (const b of steps) b.disabled = true
+      try {
+        const fresh = await request('look',{},initial.hero)
+        if (!active()) return
+        if (locked || performance.now() < ready || !fresh.tactics?.legalActions.includes('move') ||
+            !sameRoadChoice(initial,fresh,id) || !sameRoadChoice(initial,snapshot,id)) {
+          stop('No move spent. Reopen Hunts to review the current crossing.')
+          return
+        }
+        $('panel').close()
+        cancelTravel()
+        keys.clear()
+        await act('move',{x:point.x,z:point.z,rev:initial.rev},initial.hero)
+      } catch {
+        if (active()) stop('Inspection failed. Reopen Hunts to try again.')
+      }
+    })
+    button.onkeydown = e => { if (e.repeat && ['Enter',' '].includes(e.key)) e.preventDefault() }
+    steps.push(button)
+  }
+  if (!initial.alternative) status.textContent = 'No clear alternate step in sight.'
+  option('Back to hunts', () => {
+    $('ledger').click()
+    const launcher = [...$('hunts').querySelectorAll('.road-review')].find(b =>
+      !b.hidden && b.getAttribute('aria-label') === 'Review crossing to ' + initial.hunt)
+    const nextFocus = launcher ?? $('close')
+    nextFocus.focus()
+  })
+  $('heading').tabIndex = -1
+  $('heading').focus()
+}
 function showHunts() {
   $('hunts')?.remove()
   if (!snapshot.hunts.length) return
@@ -1504,7 +1569,7 @@ function showHunts() {
     // Drop the previous target before the first travel tick. Otherwise Engage
     // can still refer to a nearby foe while the party sets out on a hunt.
     update(snapshot)
-  })
+  }, watch || expedition ? null : reviewCrossing)
 }
 $('ledger').onclick = () => {
   $('map').click()

@@ -1,7 +1,7 @@
 // From the checkout root: node proof/road-crossings.mjs
 import assert from 'node:assert/strict'
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -9,6 +9,7 @@ import { unstable_dev } from 'wrangler'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 
+const browserProof = process.argv.includes('--browser')
 const tmp = await mkdtemp(join(tmpdir(), 'road-crossings-'))
 let worker, client, auth
 async function stop() {
@@ -47,7 +48,8 @@ try {
     filter: path => !['dist', '.wrangler', 'proof'].includes(path.split('/').pop()) })
   await symlink(resolve('node_modules'), join(tmp, 'node_modules'))
   await mkdir(join(tmp, 'dist'))
-  await writeFile(join(tmp, 'dist/index.html'), 'Local resource')
+  if (browserProof) await cp(resolve('grok/dist/index.html'), join(tmp,'dist/index.html'))
+  else await writeFile(join(tmp, 'dist/index.html'), 'Local resource')
   const config = JSON.parse(await readFile('grok/wrangler.jsonc', 'utf8'))
   await writeFile(join(tmp, 'wrangler.jsonc'), JSON.stringify({ ...config, main: 'fixture.mjs' }))
   await writeFile(join(tmp, 'fixture.mjs'), `
@@ -81,8 +83,9 @@ try {
   while (Math.hypot(s.self.x,s.self.z) > .01) s = await play(s, 'move', { x:0,z:0 })
   assert.deepEqual([s.self.rev,s.self.xp,s.self.hp], [23,125,74])
   await stop()
-  for (const take of [false,true]) {
-    const state = join(tmp, take ? 'fight' : 'pass')
+  for (const route of (browserProof ? ['pass','fight','default'] : ['pass','fight'])) {
+    const take = route === 'fight'
+    const state = join(tmp, route)
     await cp(checkpoint, state, { recursive:true })
     await boot(state)
     s = await look()
@@ -92,6 +95,7 @@ try {
       const hint = s.tactics.crossings?.[goal.id]
       const dx = goal.x-s.self.x, dz = goal.z-s.self.z
       const gap = Math.hypot(dx,dz), stride = Math.min(12,gap-s.tactics.reach+1)
+      let browserStep = false
       let point = { x:s.self.x+dx*stride/gap, z:s.self.z+dz*stride/gap }
       if (hint) {
         const foe = s.enemies.find(e => e.id === hint.foe)
@@ -99,17 +103,35 @@ try {
           assert.equal(s.tactics.xpToLevel,25)
           assert.equal((await watch()).tactics.crossings,undefined)
           assert.equal((await call('view_world',auth)).tactics.crossings,undefined)
+          browserStep = browserProof
           fork = true
           point = take ? hint.direct : hint.alternative
         } else point = hint.alternative
         assert.ok(point)
       }
-      s = await play(s,'move',point)
+      if (browserStep) {
+        const proc = spawn(process.env.PYTHON || 'python3',['proof/road-choice.py',
+          'http://127.0.0.1:'+worker.port,route],{stdio:['pipe','inherit','inherit']})
+        proc.stdin.end(JSON.stringify({auth,point,rev:s.self.rev}))
+        await new Promise((ok,fail) => {
+          proc.once('error',fail)
+          proc.once('exit',code => code === 0 ? ok() : fail(Error('Browser proof failed')))
+        })
+        s = await look()
+        if (route === 'default') break
+      } else s = await play(s,'move',point)
       if (s.battle) {
         assert.ok(take)
         assert.equal(s.battle.target,'e-24')
         while (s.battle) s = await play(s,'strike',{target:'e-24'})
       }
+    }
+    if (route === 'default') {
+      assert.ok(fork)
+      assert.equal(s.battle.target,'e-24')
+      console.log('Ordinary Hunt travel continued to automatic contact with Golem 25.')
+      await stop()
+      continue
     }
     assert.ok(fork && s.enemies.some(e => e.id === goal.id && e.inRange))
     s = await play(s,'engage',{target:goal.id,...(take && {opener:'Pathfinder'})})
