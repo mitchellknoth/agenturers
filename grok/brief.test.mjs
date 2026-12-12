@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { actionBrief } from './world-api.mjs'
+import { actionBrief } from './brief.mjs'
 
 test('brief keeps decision targets, nearby options and trophy state without repeating other players or the feed', () => {
   const foes = [
@@ -14,7 +14,7 @@ test('brief keeps decision targets, nearby options and trophy state without repe
   ]
   const snapshot = {
     self: { id: 'pilot', rev: 9 },
-    players: [{ name: 'Private sentinel' }],
+    nearbyPlayers: 1,
     tactics: { afterCooldown: ['guard', 'strike'] },
     enemies: foes,
     events: [{ actor: 'other' }],

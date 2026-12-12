@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { actionBrief } from './brief.mjs'
 import { hunts } from './regions.mjs'
 
 const roles = {
@@ -201,7 +202,8 @@ export class WorldRoom {
     return this.rows(sql, ...args)[0]
   }
   async fetch(req) {
-    const op = new URL(req.url).pathname.slice(1)
+    const url = new URL(req.url)
+    const op = url.pathname.slice(1)
     const body = await req.json()
     const token =
       op === 'join'
@@ -247,7 +249,8 @@ export class WorldRoom {
         if (!p) throw new WorldError(401, 'Invalid bearer.')
         if (op === 'act') this.act(p, body, now)
         if (now - p.seen > 30000) this.sql.exec('UPDATE players SET seen=? WHERE id=?', now, p.id)
-        return this.snapshot(p.id, now)
+        const brief = op === 'act' && url.searchParams.get('brief') === '1'
+        return this.snapshot(p.id, now, brief ? body : null)
       })
       return Response.json(data, { status: op === 'join' ? 201 : 200 })
     } catch (e) {
@@ -255,28 +258,12 @@ export class WorldRoom {
       return Response.json({ error: e.message }, { status: e.status })
     }
   }
-  snapshot(id, now) {
+  snapshot(id, now, briefAction = null) {
     const hero = this.first('SELECT ' + fields + ',guard,ready FROM players WHERE id=?', id)
     if (!hero) throw new WorldError(404, 'Unknown hero.')
     const { guard, ready, ...self } = hero
     const reach = roles[self.role].reach
-    const nearby = []
-    for (let x = cell(self.x) - 1; x <= cell(self.x) + 1; x++)
-      for (let z = cell(self.z) - 1; z <= cell(self.z) + 1; z++) {
-        nearby.push(
-          ...this.rows(
-            'SELECT ' +
-              fields +
-              ' FROM players WHERE cx=? AND cz=? AND seen>? AND id!=? ORDER BY seen DESC LIMIT 32',
-            x,
-            z,
-            now - 300000,
-            id
-          )
-        )
-      }
     const distance = (e) => Math.hypot(self.x - e.x, self.z - e.z)
-    const players = nearby.sort((a, b) => distance(a) - distance(b)).slice(0, 32)
     // hits is keyed by (enemy, player) and retains at most 32 rows per enemy.
     const cutoff = now - contributionWindowMs
     const credits = new Map(
@@ -314,6 +301,58 @@ export class WorldRoom {
           forecast: enemy.hp ? forecast(self, enemy, row.phase) : null
         })
     }
+    const earned = new Set(
+      this.rows('SELECT enemy FROM trophies WHERE player=?', id).map((t) => t.enemy)
+    )
+    const cooldownMs = Math.max(0, ready - now)
+    const choices = sigilChoices(self)
+    const available = choices.length ? [...actions, 'attune'] : self.hp ? actions : ['rest']
+    const canAttack = enemies.some((e) => e.inRange && e.hp > 0)
+    // Predicted choices after recovery are useful even on a fresh connection.
+    // Transactions still validate the current position, health and timing.
+    const afterCooldown = available.filter((a) => !['strike', 'mark'].includes(a) || canAttack)
+    const tactics = {
+      reach,
+      restHp: restHp(self),
+      sigils: choices,
+      guarding: Boolean(guard),
+      cooldownMs,
+      xpToLevel: self.level * 50 - self.xp,
+      afterCooldown,
+      legalActions: cooldownMs ? [] : afterCooldown
+    }
+    const regions = hunts.map((h) => ({ ...h, ...huntStates.get(h.id), earned: earned.has(h.id) }))
+    const cx = cell(self.x)
+    const cz = cell(self.z)
+    const since = now - 300000
+    if (briefAction) {
+      // The full scene caps each cell at 32, then takes 32 across all cells.
+      // Counting up to 32 across the same nine cells gives the same length.
+      const { nearbyPlayers } = this.first(
+        `SELECT count(*) AS nearbyPlayers FROM (
+           SELECT 1 FROM players WHERE cx IN (?,?,?) AND cz IN (?,?,?)
+           AND seen>? AND id!=? LIMIT 32
+         )`,
+        cx - 1, cx, cx + 1, cz - 1, cz, cz + 1, since, id
+      )
+      return actionBrief({ self, nearbyPlayers, enemies, tactics, hunts: regions }, briefAction.target)
+    }
+    const nearby = []
+    for (let x = cx - 1; x <= cx + 1; x++)
+      for (let z = cz - 1; z <= cz + 1; z++) {
+        nearby.push(
+          ...this.rows(
+            'SELECT ' +
+              fields +
+              ' FROM players WHERE cx=? AND cz=? AND seen>? AND id!=? ORDER BY seen DESC LIMIT 32',
+            x,
+            z,
+            since,
+            id
+          )
+        )
+      }
+    const players = nearby.sort((a, b) => distance(a) - distance(b)).slice(0, 32)
     const local = [id, ...players.map((p) => p.id)]
     // Old rooms can still hold 128 events for one player until their next
     // turn. Cap each history on read too. The other participant in a PvE
@@ -338,35 +377,7 @@ export class WorldRoom {
       // Restore chronological order for the client's high-water mark.
       .sort((a, b) => a.id - b.id)
       .map((e) => ({ ...e, id: String(e.id) }))
-    const earned = new Set(
-      this.rows('SELECT enemy FROM trophies WHERE player=?', id).map((t) => t.enemy)
-    )
-    const cooldownMs = Math.max(0, ready - now)
-    const choices = sigilChoices(self)
-    const available = choices.length ? [...actions, 'attune'] : self.hp ? actions : ['rest']
-    const canAttack = enemies.some((e) => e.inRange && e.hp > 0)
-    // Predicted choices after recovery are useful even on a fresh connection.
-    // Transactions still validate the current position, health and timing.
-    const afterCooldown = available.filter((a) => !['strike', 'mark'].includes(a) || canAttack)
-    const tactics = {
-      reach,
-      restHp: restHp(self),
-      sigils: choices,
-      guarding: Boolean(guard),
-      cooldownMs,
-      xpToLevel: self.level * 50 - self.xp,
-      afterCooldown,
-      legalActions: cooldownMs ? [] : afterCooldown
-    }
-    return {
-      self,
-      players,
-      enemies,
-      events,
-      actions: available,
-      tactics,
-      hunts: hunts.map((h) => ({ ...h, ...huntStates.get(h.id), earned: earned.has(h.id) }))
-    }
+    return { self, players, enemies, events, actions: available, tactics, hunts: regions }
   }
   event(actor, target, action, amount, x, z) {
     this.sql.exec(
