@@ -37,8 +37,13 @@ export function forge({ metalness = 0.43, roughness = 0.34, illustrated = false 
           vec3 nWorld=inverseTransformDirection(normal,viewMatrix);
           float facing=dot(nWorld,normalize(vec3(-.45,.83,.36)));
           vec3 band=mix(vec3(.54,.52,.69),vec3(.96,.91,.87),smoothstep(-.18,-.06,facing));
+          band*=mix(.90,1.04,smoothstep(-.65,.60,facing));
           band+=vec3(.10,.09,.06)*smoothstep(.52,.63,facing);
           outgoingLight = mix(diffuseColor.rgb*band,clamp(outgoingLight,vec3(0.),diffuseColor.rgb*1.8),.18);
+          // Retain a narrow metal glint at grazing angles in the illustrated lighting.
+          vec3 halfLight=normalize(normalize(vec3(-.45,.83,.36))+inverseTransformDirection(normalize(vViewPosition),viewMatrix));
+          float glint=smoothstep(.90,.98,dot(nWorld,halfLight));
+          outgoingLight+=metalnessFactor*glint*vec3(.39,.32,.23);
           #include <opaque_fragment>`,
         )
       }

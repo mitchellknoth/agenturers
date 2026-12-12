@@ -36,7 +36,7 @@ export function buildAdventurer(kind, design, alias, palette, equip) {
   const seer = kind === 'seer',
     scout = kind === 'ranger'
   w.rod(chest, skin, [0, 0.6, 0], [0, 0.79, 0.004], 0.086, 0.084, 'textile', 16)
-  tailored(w, chest, cloth, [
+  tailored(w, chest, blend(ink, cloth, 0.41), [
     [-0.16, 0.185, 0.145],
     [-0.03, 0.207, 0.155],
     [0.17, 0.168, 0.134],
@@ -120,7 +120,7 @@ export function buildAdventurer(kind, design, alias, palette, equip) {
     w.gem(ankle, ink, [0, -0.085, 0.078], [0.095, 0.028, 0.173], null, 'textile')
     const arm = joint(chest, 'arm' + side, side * 0.266, 0.565, 0),
       hand = joint(arm, 'hand' + side, 0, -0.35, 0.027)
-    tailored(w, arm, cloth, [
+    tailored(w, arm, blend(ink, cloth, 0.55), [
       [0.05, 0.074, 0.082],
       [-0.015, 0.111, 0.116],
       [-0.104, 0.108, 0.099],
@@ -154,10 +154,12 @@ export function buildAdventurer(kind, design, alias, palette, equip) {
   for (let j = 0; j < 2; j++) {
     const s = j ? 1 : -1,
       tail = (u, t, edge = 0) => {
-        const width = (scout ? 0.098 : 0.137) * (1 - 0.28 * t)
+        const width = (scout ? 0.108 : 0.147) * (1 - 0.32 * t)
         return [
-          s * (0.105 + 0.12 * t + 0.046 * Math.sin(t * 4)) + (u - 0.5) * 2 * width,
-          -0.035 - t * (seer ? 1.06 : scout ? 0.66 : 0.85) + t * t * (u - 0.5) * s * 0.19,
+          s * (0.105 + (j ? 0.22 : 0.14) * t + 0.067 * Math.sin(t * 4)) + (u - 0.5) * 2 * width,
+          -0.035 -
+            t * (seer ? 1.1 : scout ? 0.82 : 0.95) * (j ? 1.13 : 0.85) +
+            t * t * (u - 0.5) * s * 0.19,
           -0.087 - 0.18 * Math.sin(t * 1.9) - 0.046 * Math.sin(u * Math.PI) + edge,
         ]
       }
