@@ -2163,3 +2163,48 @@ test('a pinned opener receipt from a previous deployment retains its seat', asyn
   assert.equal((await invoke('act', engage, hero.token)).status, 400)
   assert.equal((await act({ ...engage, opener: 'Glasswing' })).status, 409)
 })
+
+test('stored Dusk survives restart, charges once, and records only actual capped HP saved on the deciding save', async t => {
+  const { db, invoke, reopen } = clockWorld(t)
+  const join = async (name, role, party) => (await invoke('join', { name, role, party })).json()
+  const leader = await join('Marshal', 'warden', ['Runekeeper'])
+  const guest = await join('Runekeeper', 'seer', [])
+  const target = 'e-40'
+  const captain = leader.self.id
+  db.prepare("UPDATE players SET level=5,xp=200,hp=12,sigil='stone' WHERE id=?").run(captain)
+  const assignment = await invoke('act', { action:'assign', member:'Runekeeper', controller:guest.self.id, rev:0 }, leader.token)
+  assert.equal(assignment.status, 200)
+  db.prepare("UPDATE parties SET runekeeper='dusk',target=?,turn=2,life=0 WHERE player=?").run(target,captain)
+  db.prepare('UPDATE enemies SET hp=27 WHERE id=?').run(target)
+  const foe = db.prepare('SELECT x,z FROM enemies WHERE id=?').get(target)
+  db.prepare('UPDATE players SET x=?,z=? WHERE id=?').run(foe.x,foe.z,captain)
+  db.prepare('INSERT OR REPLACE INTO elite_counters VALUES(?,2)').run(target)
+  reopen()
+  t.mock.timers.tick(301)
+  const read = async (op, body, who) => {
+    const reply = await invoke(op, body, who?.token, who?.self.id)
+    assert.equal(reply.status,200,await reply.clone().text())
+    return reply.json()
+  }
+  const waiting = await read('await', {captain,startRev:1,startKills:0,waitMs:1}, guest)
+  const f = waiting.enemies.find(e => e.id === target).forecast
+  assert.deepEqual([f.markDamage,f.incomingDamage,f.markCounterDamage,f.guardedDamage],[10,12,9,3])
+  assert.equal(waiting.lastPartyRune,undefined)
+  const cmd = {action:'mark',target,captain,rev:1,expedition:waiting.expedition}
+  const result = await read('companion',cmd,guest)
+  const fact = {skill:'dusk',amount:3}
+  assert.equal(result.self.hp,3)
+  assert.deepEqual(result.lastPartyRune,{...fact,foe:'Mire Lantern'})
+  assert.equal(result.tactics.lastRune,undefined)
+  reopen()
+  assert.deepEqual((await read('companion',cmd,guest)).lastPartyRune,result.lastPartyRune)
+  const own = await read('look',{},guest)
+  assert.equal(own.self.rev,0)
+  assert.deepEqual(own.tactics.lastRune,fact)
+  assert.equal(own.lastPartyRune,undefined)
+  assert.equal((await read('look',{},leader)).tactics.lastRune,undefined)
+  const watched = await read('watch',{id:captain,replay:true})
+  assert.deepEqual(watched.replay.at(-1).rune,fact)
+  assert.equal(watched.enemies.find(e=>e.id===target).forecast.charged,false)
+  assert.equal((await read('watch',{id:guest.self.id})).tactics.lastRune,undefined)
+})

@@ -1,10 +1,12 @@
 import { townAt, towns, distance } from './settlements.mjs'
 export { townAt, refuge } from './settlements.mjs'
 import { z } from 'zod'
+import { runeTrainingOpen } from './rune-rules.mjs'
 import { pilots } from './pilots.mjs'
 
 const companions = new Map(pilots.map(({ name, role }) => [name, { name, role }]))
 export const lessons = {
+  Runekeeper: ['dawn', 'dusk'],
   Glasswing: ['trace', 'wellspring'],
   Ironwright: ['cover', 'challenge'],
   Pathfinder: ['quarry', 'volley'],
@@ -29,6 +31,7 @@ export function publicParty(hero, row) {
   // A custom leader can block the canonical companion without being that pilot.
   const training = {}
   for (const name of Object.keys(lessons)) {
+    if (name === 'Runekeeper' && (!row.runekeeper && (!runeTrainingOpen || hero.level < 5))) continue
     if (name === 'Marshal' && hero.name !== name) continue
     if (hero.name.toLowerCase() !== name.toLowerCase() ||
         (hero.name === name && hero.role === companions.get(name).role))

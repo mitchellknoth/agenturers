@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { bareSleeve, bracer } from './armwear.mjs'
 import { cutaway, dressForm, fastenings, neckline } from './fastenings.mjs'
+import { fitSash } from './sashes.mjs'
 import { patch, surface, weave } from './cloth.mjs'
 export { loadVestments } from './cloth.mjs'
 
@@ -521,55 +522,85 @@ function wrapLayers() {
 }
 
 // Cut the sash over the waist, separate from the long panels at the back.
-// Keep the buckle centred and let the angled side flap run past the hem.
-export function waist(chest, style) {
+export function waist(chest, style, w) {
   const tile = swatch(style)
   const { artist, scout, slim, ink } = style
   const side = tile === 2 || tile === 3 ? -1 : tile % 2 ? 1 : -1
   const trouser = !slim
-  const drop = [
-    0.103, 0.103, 0.283, 0.339, 0.357, 0.103, 0.351, 0.317, 0.374, 0.365, 0.309, 0.414, 0.103,
-  ][tile]
+  const drop = [0.103, 0.103, 0.283, 0.339, 0.357, 0.103, 0.351, 0.317, 0.374, 0.365, 0.309, 0.414, 0.103][
+    tile
+  ]
   const flare = trouser ? 0.009 : tile === 3 ? 0.049 : artist ? 0.089 : scout ? 0.048 : 0.054
   const waist = slim ? 0.179 : tile === 0 ? 0.191 : 0.199
-  surface(
-    chest,
-    'panels',
-    weave('belts', tile, ink),
-    64,
-    16,
-    (u, v) => {
-      const a = tau * (u - 0.5)
-      const f = Math.cos(a),
-        s = Math.sin(a)
-      const t = smoothstep(v, 0, 0.87)
-      const sideFold = side * s
-      const drape = trouser
-        ? 0.018 * Math.abs(s)
-        : 0.041 * sideFold + (artist ? 0.088 : scout ? 0.064 : 0.056) * Math.pow(Math.abs(s), 3)
-      const backPleat = !trouser && tile < 4 ? 0.058 * smoothstep(-f, 0.01, 0.55) : 0
-      const hem = drop + drape + backPleat + 0.014 * Math.sin(3 * a + tile)
-      const ribs = (trouser ? 0.002 : 0.004 + 0.006 * t) * Math.sin(13 * a + 1.32 * v) * t
-      // Tuck the lower edge into the yoke above the moving legs.
-      const taper = trouser ? smoothstep(v, 0.58, 1) : 0
-      const x = s * (waist + flare * t + ribs - 0.064 * taper)
-      const y = 0.104 - v * hem - 0.012 * Math.cos(a - 0.4) * v
-      const z =
-        f *
-          (0.133 +
-            (trouser ? 0.006 : 0.052) * t +
-            Math.max(0, f) * t * (trouser ? 0 : 0.028) +
-            ribs -
-            0.072 * taper) +
-        0.006
-      // Return along a quiet strip of the print, avoiding a second buckle.
-      // Feather the dye at the side seam before changing UV direction.
-      const paint = smoothstep(Math.abs(f), 0.04, 0.36)
-      const along = f > 0 ? 0.5 + 0.377 * s + 0.083 * a : 0.692 - 0.241 * s
-      return [x, y, z, along, trouser ? v * 0.68 : v, paint * (f > 0 ? 1 : 0.72)]
-    },
-    tile === 3 ? wrapLayers() : [],
-  )
+  const rows = style.order < 0 ? 16 : slim ? 14 : 12
+  function panel(a, v, lining = false) {
+    const f = Math.cos(a),
+      s = Math.sin(a)
+    const t = smoothstep(v, 0, 0.87)
+    const sideFold = side * s
+    const drape = trouser
+      ? 0.018 * Math.abs(s)
+      : 0.041 * sideFold + (artist ? 0.088 : scout ? 0.064 : 0.056) * Math.pow(Math.abs(s), 3)
+    const backPleat = !trouser && tile < 4 ? 0.058 * smoothstep(-f, 0.01, 0.55) : 0
+    const biasCut =
+      style.order < 0 || trouser
+        ? 0
+        : Math.max(0, f) *
+          (tile === 4
+            ? -0.077 * Math.sin(2 * a + 0.4)
+            : tile === 10
+              ? 0.068 * Math.sin(a + 0.7)
+              : tile === 2
+                ? 0.038 * Math.sin(2 * a - 0.8)
+                : 0.03 * sideFold)
+    const hem = drop + drape + backPleat + biasCut + 0.014 * Math.sin(3 * a + tile)
+    const ribs = (trouser ? 0.002 : 0.004 + 0.006 * t) * Math.sin(13 * a + 1.32 * v) * t
+    // Tuck the lower edge into the yoke above the moving legs.
+    const taper = trouser ? smoothstep(v, 0.58, 1) : 0
+    const x = s * (waist + flare * t + ribs - 0.064 * taper)
+    const y = 0.104 - v * hem - 0.012 * Math.cos(a - 0.4) * v
+    const z =
+      f *
+        (0.133 +
+          (trouser ? 0.006 : 0.052) * t +
+          Math.max(0, f) * t * (trouser ? 0 : 0.028) +
+          ribs -
+          0.072 * taper) +
+      0.006
+    // Return along a quiet strip of the print, avoiding a second buckle.
+    // Feather the dye at the side seam before changing UV direction.
+    const paint = smoothstep(Math.abs(f), 0.04, 0.36)
+    const along = f > 0 ? 0.5 + 0.377 * s + 0.083 * a : 0.692 - 0.241 * s
+    // The old waist hardware lives in the top half of every atlas cell.
+    // Sample the cloth below it, preserving the pinned zero row.
+    const named = style.order >= 0
+    const texY = named && v > 0 ? 0.51 + 0.47 * v : trouser ? v * 0.68 : v
+    // Press the underlayer into the seam beneath the smith’s resting
+    // fingers. The fitted webbing above it remains the contact surface.
+    const inset =
+      lining && tile === 1 ? 0.005 * Math.exp(-5 * (a + 0.84) ** 2) * smoothstep(y, 0.018, 0.053) : 0
+    return [
+      x - s * inset,
+      y,
+      z - f * inset,
+      along,
+      texY,
+      named && v <= 1 / rows ? 0 : paint * (f > 0 ? 1 : 0.72),
+    ]
+  }
+  const layers = tile === 3 ? wrapLayers() : []
+  if (style.order >= 0) layers.push(...fitSash(w, chest, tile, panel))
+  // Attach the printed panels after the rigid chest batches, as on the field rig.
+  return () =>
+    surface(
+      chest,
+      'panels',
+      weave('belts', tile, ink),
+      style.order < 0 ? 64 : 56,
+      rows,
+      (u, v) => panel(tau * (u - 0.5), v, true),
+      layers,
+    )
 }
 
 // Cut the trousers across two moving joints. The lower panel starts

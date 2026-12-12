@@ -108,6 +108,7 @@ test('the pocket and hip gestures touch the belt while the other hand hangs free
     try {
       const get = id => actor.root.getObjectByName(id)
       const chest = get('chest'), wrist = get('wrist' + side), belt = get('panels')
+      const waistLayers = chest.children.filter(mesh => mesh.isMesh && mesh !== belt)
       const ray = new Raycaster()
       for (let frame = 0; frame < 12; frame++) {
         actor.update(0.17)
@@ -131,6 +132,9 @@ test('the pocket and hip gestures touch the belt while the other hand hangs free
             const hit = ray.intersectObject(belt, false)[0]
             if (!hit) continue
             const gap = hit.distance - outside.distanceTo(tip)
+            const layer = ray.intersectObjects(waistLayers, false)[0]
+            if (layer) assert.ok(layer.distance >= outside.distanceTo(tip) - 0.002,
+              name + ' resting hand sinks through the waist fittings')
             if (pad) nearest = Math.min(nearest, gap)
             if (palm) palmGap = Math.min(palmGap, gap)
           }
