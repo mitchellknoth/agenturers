@@ -18,6 +18,7 @@ test('draft pins only public counters and identity, defers the exact lesson to i
     assert.ok(draft.length <= 1000, draft.length)
     assert.ok(draft.includes('expectedHero="' + id + '"'))
     assert.ok(draft.includes('rev=' + captain.rev))
+    assert.match(draft,/First lessons require Cinderwatch/)
     assert.match(draft,/confirm the exact lesson/i)
     assert.match(draft,/inspect_world again.*original basis/)
     assert.equal(draft.includes('replace a learned lesson'), replace)

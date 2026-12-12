@@ -293,7 +293,9 @@ $('company').onclick = () => {
     draft.disabled = Boolean(expedition)
   }
   if (watch && canPrepareCommand(snapshot)) {
-    const draft = option('Prepare First Command in the captain chat', () => rehearse('Marshal'))
+    const invitation = snapshot.town === 'Cinderwatch' ? 'Prepare First Command in the captain chat' :
+      'Prepare First Command in the captain chat · First lessons require Cinderwatch'
+    const draft = option(invitation, () => rehearse('Marshal'))
     draft.disabled = Boolean(expedition)
   }
   if (watch && !turn) {

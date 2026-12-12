@@ -144,6 +144,25 @@ with sync_playwright() as pw:
     draft = watcher.evaluate("window.draft")
     assert captain["self"]["id"] in draft and captain["token"] not in draft
     assert "Keep any learned lesson" in draft and "human to confirm the exact lesson" in draft
+    assert "First lessons require Cinderwatch" in draft
+    # Reuse the public watch response to exercise the same invitation in another town.
+    def dawnpost(route):
+        response = route.fetch()
+        public = response.json()
+        public["town"] = "Dawnpost"
+        public["self"].update(x=40, z=32)
+        route.fulfill(response=response, json=public)
+
+    watcher.route("**/world/watch", dawnpost)
+    watcher.reload()
+    watcher.locator("#company").click()
+    invitation = watcher.get_by_role("button", name="Prepare First Command in the captain chat · First lessons require Cinderwatch")
+    expect(invitation).to_be_visible()
+    shot("spectator-dawnpost", watcher)
+    invitation.click()
+    expect(watcher.locator(".command table,.command .learned,.command .charge")).to_have_count(0)
+    watcher.locator("[data-confirm]").click()
+    assert "First lessons require Cinderwatch" in watcher.evaluate("window.draft")
     assert set(p for p in watched if p.startswith("/world/")) == {"/world/watch"}
     assert not errors, errors
     print("Direct 100 XP, sigil gate, 2-seat 3/9 and solo 3/6/9/12 charge strip, both HP tables, stale formation, replacement and watch draft passed")
