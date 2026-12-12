@@ -71,11 +71,11 @@ test('the portrait fringe clears the irises and hair covers the center nape', ()
   }
 })
 
-test('the four leads keep both irises visible from either three-quarter angle', () => {
+test('the six sculpted fringes keep both irises visible from either three-quarter angle', () => {
   const ray = new Raycaster()
   const eye = new Vector3()
   const sight = new Vector3()
-  for (const { name, role } of pilots.slice(0, 4)) {
+  for (const { name, role } of pilots.filter(({ name }) => ['Marshal', 'Ironwright', 'Pathfinder', 'Runekeeper', 'Glasswing', 'Goldveil'].includes(name))) {
     const actor = createActor(role, name)
     try {
       const crown = actor.root.getObjectByName('hairCrown').clone(false)
@@ -252,7 +252,7 @@ test('Pathfinder’s loose ends clear the moving sleeve and storm flap', (t) => 
 test('front and three-quarter views leave the painted cheeks, nose and mouth clear', () => {
   const ray = new Raycaster()
   const forward = new Vector3(0, 0, -1)
-  for (const { name, role } of pilots.slice(0, 4)) {
+  for (const { name, role } of pilots.filter(({ name }) => ['Marshal', 'Ironwright', 'Pathfinder', 'Runekeeper', 'Glasswing', 'Goldveil'].includes(name))) {
     const actor = createActor(role, name)
     try {
       const head = actor.root.getObjectByName('head')
