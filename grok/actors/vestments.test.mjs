@@ -271,3 +271,35 @@ test('the two lead wardens have a covered seat with clearance at the inner thigh
     }
   }
 })
+
+test('road mantle facings stay on the cape spring through stride, turn and battle', () => {
+  for (const { name, role } of pilots.slice(0, 4)) {
+    const actor = createActor(role, name)
+    try {
+      const mantle = actor.root.getObjectByName('mantle')
+      const train = mantle.getObjectByName('train')
+      const facings = mantle.children.filter((mesh) => mesh.isMesh && mesh !== train)
+      assert.equal(facings.length, 1, name + ' batched facings')
+      const [facing] = facings
+      const { position } = facing.geometry.attributes
+      const triangles = (facing.geometry.index?.count ?? position.count) / 3
+      assert.ok(triangles < 1400, name + ' facing triangles')
+      let tip = 0
+      for (let i = 1; i < position.count; i++) {
+        if (position.getY(i) < position.getY(tip)) tip = i
+      }
+      const rest = new Vector3().fromBufferAttribute(position, tip)
+      actor.update(1 / 60, false)
+      actor.root.rotation.y += 0.85
+      actor.update(0.1, true)
+      assert.ok(facing.getVertexPosition(tip, new Vector3()).distanceTo(rest) > 0.003, name)
+      for (const action of ['strike', 'mark', 'guard', 'rest']) {
+        actor.play(action)
+        actor.update(0.12, false)
+        assert.deepEqual(facing.morphTargetInfluences, train.morphTargetInfluences, name + ' ' + action)
+      }
+    } finally {
+      actor.dispose()
+    }
+  }
+})

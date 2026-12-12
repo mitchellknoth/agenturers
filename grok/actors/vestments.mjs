@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { bareSleeve, bracer } from './armwear.mjs'
 import { cutaway, dressForm, fastenings, neckline } from './fastenings.mjs'
+import { cutRoadHem, dressRoadMantle } from './road-mantles.mjs'
 import { fitSash } from './sashes.mjs'
 import { patch, surface, weave } from './cloth.mjs'
 export { loadVestments } from './cloth.mjs'
@@ -204,8 +205,9 @@ function marshalLapel(w, chest, rings, fit, neck) {
 
 // Deep scallops and unequal tails keep the silhouette recognizable from
 // the travel camera. The top ring is pinned, the free hem uses the spring rig.
-function train(w, mantle, { artist, scout, accent }, tile) {
+function train(w, mantle, { artist, scout, accent, order }, tile) {
   const compact = tile < 4
+  const roadCut = compact && order >= 0
   const gold = fitting(tile)
   const side = tile % 2 ? 1 : -1
   const length = [0.546, 0.46, 0.404, 0.566, 0.97, 1.03, 0.94, 0.83, 1.21, 1.1, 0.77, 0.93, 1.15][
@@ -236,7 +238,7 @@ function train(w, mantle, { artist, scout, accent }, tile) {
     const pleat =
       (compact ? 0.009 : 0.015 + 0.017 * t) * Math.sin(u * 25.1 + 0.6 * t) * Math.sqrt(t)
     const x = across * flare + side * (compact ? 0.006 * wave : 0.045 * wave + 0.035 * t * t)
-    const y = 0.054 - fall * t - 0.03 * v * v
+    const y = 0.054 - fall * t - 0.03 * v * v - (roadCut ? cutRoadHem(tile, u, t) : 0)
     // Keep the crest clear of the moving shoulder blades, leaving the
     // collar seam, outer edges and the free hem at their original depth.
     const ease =
@@ -251,6 +253,7 @@ function train(w, mantle, { artist, scout, accent }, tile) {
     return [x, y, z, 1 - u, paintT, 1]
   }
   surface(mantle, 'train', weave('back', tile, accent), 36, 24, point)
+  if (roadCut) dressRoadMantle(w, mantle, tile, point)
   if (compact) return
   for (const start of [0.012, 0.974]) {
     w.flexShell(mantle, gold, 1, 24, (s, t) => {

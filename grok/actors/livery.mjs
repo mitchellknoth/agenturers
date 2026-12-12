@@ -1,3 +1,4 @@
+import { captainTurnback } from './road-mantles.mjs'
 import { tailor } from './vestments.mjs'
 import { Color, MathUtils } from 'three'
 const black = 0x191827
@@ -71,6 +72,7 @@ function longCoat(w, chest) {
       ]
     }
     foldedPanel(w, chest, panel, long ? 0x8f2d38 : 0x672432, 0x43232c, 0xd9bd90, 26)
+    captainTurnback(w, chest, panel, long)
     // Fold a pale facing under the front hem. All layers sample the
     // same pattern so the fold follows the cloth through a long stride.
     const facing = (u, t, seam = 0) => {
