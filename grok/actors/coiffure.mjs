@@ -1,176 +1,96 @@
-// Swept sections grow from an offset part. Ribbons follow the surface normal
-// around the skull so their width turns naturally from crown to cheek.
-import * as T from 'three'
-import { hairBrush } from './hair-brush.mjs'
-import { companyHair } from './company-hair.mjs'
 import { joint } from './forge.mjs'
+import { hairBrush } from './hair-brush.mjs'
+import { dressHair } from './company-hair.mjs'
+import { ornaments } from './hair-accents.mjs'
 
-const cuts = {
-  marshal: ['crop', 1],
-  ironwright: ['wave', -1],
-  watchtower: ['crop', -1],
-  aegis: ['swept', -1],
-  oathkeeper: ['braid', 1],
-  pathfinder: ['plait', 1],
-  runekeeper: ['plait', -1],
-  glasswing: ['cascade', 1],
-  astrolabe: ['swept', 1],
-  augur: ['bun', -1],
-  thorn: ['shag', -1],
-  goldveil: ['braid', -1],
-  herald: ['shag', 1],
+// Part position, sweep around the head, forehead length, temple length,
+// outward flick and number of primary sections. All dimensions are head-local.
+const styles = {
+  marshal: [-0.065, 1.22, 1.25, 0.54, 0.043, 19],
+  ironwright: [-0.085, 1.7, 1.12, 0.34, 0.039, 19],
+  pathfinder: [0.072, -1.36, 1.22, 0.58, 0.019, 18],
+  runekeeper: [-0.024, 0.51, 1.4, 0.47, 0.009, 21],
+  glasswing: [0.089, -1.57, 0.99, 0.68, 0.017, 16],
+  watchtower: [-0.056, 1.53, 1.16, 0.48, 0.042, 17],
+  aegis: [0.081, -1.84, 1.09, 0.37, 0.024, 16],
+  thorn: [-0.072, 1.07, 1.25, 0.63, 0.039, 14],
+  astrolabe: [0.029, -1.32, 1.29, 0.51, 0.032, 17],
+  oathkeeper: [-0.086, 1.54, 0.96, 0.53, 0.012, 15],
+  goldveil: [0.076, -1.33, 1.04, 0.61, 0.012, 16],
+  augur: [0.058, -1.07, 1.12, 0.51, 0.018, 15],
+  herald: [-0.093, 1.86, 1.08, 0.55, 0.034, 14],
 }
 const tau = Math.PI * 2
-const mix = (a, b, t) => new T.Color(a).lerp(new T.Color(b), t).getHex()
+const clamp = (x) => Math.max(0, Math.min(1, x))
+const smooth = (x) => {
+  const t = clamp(x)
+  return t * t * (3 - 2 * t)
+}
 
-export function coiffure(w, head, alias, base, light, length) {
-  const [cut, hand] = cuts[alias]
-  const loose = joint(head, 'tresses', 0, 0, -0.005)
-  const dark = mix(base, 0x100e21, 0.51)
-  const short = ['crop', 'wave', 'shag', 'swept'].includes(cut)
-  const part = hand * (cut === 'cascade' ? 0.016 : 0.064)
-  const curl = cut === 'wave' || cut === 'cascade' ? 0.043 : 0.016
-  const ribbon = hairBrush(w, light)
-  w.shell(
+export function coiffure(w, head, alias, base, shine, length) {
+  const [part, twist, brow, temple, flick, n] = styles[alias]
+  const loose = joint(head, 'tresses', 0, 0, -0.005),
+    brush = hairBrush(loose, base, shine)
+  const hand = Math.sign(twist)
+  // Keep the widths continuous around the head, then separate each section
+  // below the hairline. Narrowing in longitude gives a true pointed tip
+  // rather than cutting a sawtooth along the bottom of an ellipsoid.
+  function surface(u, t, sector = Math.floor(u * n)) {
+    const s = u * n - sector,
+      seed = Math.cos((tau * (sector + 0.4) * 5) / n)
+    const envelope = smooth((t - 0.65) / 0.35),
+      shrink = envelope ** 1.4
+    const center = 0.48 + 0.18 * seed
+    const tipBias = hand * (0.54 + 0.34 * Math.sin(sector * 2.1))
+    const axis = ((sector + s + (center - s) * shrink + tipBias * envelope) / n) * tau - Math.PI
+    const front = (1 + Math.cos(axis)) * 0.5,
+      side = 1 - Math.max(0, Math.cos(axis))
+    const flow = 0.088 * Math.sin(3 * axis + 0.4) + 0.055 * Math.sin(5 * axis - 0.7)
+    const longitude = axis + flow + twist * (1 - t) + hand * 0.23 * Math.sin(Math.PI * t)
+    // A raised opening over the part; other locks reach the brow and temples.
+    const opening = Math.exp(-(((axis + 0.71 * hand) / 0.52) ** 2))
+    const end = brow + 0.54 + temple * side + 0.33 * (1 - Math.cos(axis)) * 0.5 - 0.29 * front * opening
+    const lat = t * end + (0.22 * seed + 0.07 * Math.sin(sector * 1.37)) * envelope
+    const ridge = Math.sin(Math.PI * s) ** 2
+    const wave = Math.sin(lat)
+    const shell =
+      0.005 * ridge * Math.sin(Math.PI * t) + 0.002 * Math.cos(3 * axis) * Math.sin(Math.PI * t)
+    const flare = flick * (0.66 + 0.44 * seed) * envelope
+    const lean = hand * 0.012 * envelope * Math.sin(sector)
+    // Rotate the longitude grid around the ellipsoid to locate the whorl.
+    // Translating the crown sideways would expose the opposite temple.
+    const tilt = (part / 0.215) * (1 - t) ** 1.25
+    const x = wave * Math.sin(longitude),
+      y = Math.cos(lat)
+    return [
+      (0.217 + shell + flare) * (x * Math.cos(tilt) + y * Math.sin(tilt)) + lean,
+      0.108 + (0.263 + shell) * (y * Math.cos(tilt) - x * Math.sin(tilt)) + flare * 0.31,
+      -0.004 + (0.212 + shell + flare) * wave * Math.cos(longitude),
+    ]
+  }
+  // The narrow openings between lofted tips reveal the shadow of the
+  // roots. This fitted lining is wholly beneath the crown, including
+  // the off-centre whorl; it ends at the anatomical hairline.
+  brush.grid(
     head,
+    32,
+    11,
     (u, t) => {
-      const a = u * tau
-      const wind = Math.cos(a * 11 + t * 5 + 0.7 * Math.sin(3 * a))
-      return mix(dark, base, 0.26 + 0.43 * (1 - t) + 0.12 * wind)
-    },
-    40,
-    12,
-    (u, t) => {
-      const a = u * tau,
-        lat = 0.012 + t * (1.18 + 0.81 * (1 - Math.cos(a)))
+      const a = u * tau - Math.PI,
+        side = (1 - Math.cos(a)) * 0.5
+      const lat = t * (1.18 + 1.35 * side + 0.12 * Math.sin(a * 2 + 0.4))
       return [
-        0.214 * Math.sin(lat) * Math.sin(a),
-        0.108 + 0.258 * Math.cos(lat),
-        0.208 * Math.sin(lat) * Math.cos(a) - 0.008,
+        0.211 * Math.sin(lat) * Math.sin(a),
+        0.108 + 0.252 * Math.cos(lat),
+        -0.002 + 0.202 * Math.sin(lat) * Math.cos(a),
       ]
     },
-    true,
+    n,
+    0.72,
+    120,
   )
-  if (companyHair(w, head, loose, alias, ribbon, base, dark)) return
-  // Overlapping sections spiral away from the part; irregular lengths break the contour.
-  for (let i = 0; i < 22; i++) {
-    const a = 0.97 + ((tau - 1.94) * i) / 21,
-      sx = Math.sin(a),
-      sz = Math.cos(a)
-    const wave = Math.sin(2.36 * i),
-      fall = short ? 0.13 + 0.075 * wave : cut === 'bun' ? 0.12 : length * (0.6 + 0.22 * wave)
-    const flick = (short ? 0.05 : 0.027) * Math.sin(i * 1.79)
-    ribbon(
-      loose,
-      [
-        [part * 0.6, 0.35, -0.012],
-        [0.135 * Math.sin(a - 0.33 * hand), 0.31, 0.137 * Math.cos(a - 0.33 * hand)],
-        [0.195 * sx, 0.196, 0.175 * sz],
-        [0.199 * sx + curl * wave, 0.072, 0.179 * sz],
-        [(0.204 + flick) * sx + 0.024 * hand, -fall, 0.195 * sz - 0.018],
-      ],
-      0.041 + 0.007 * wave,
-      i % 3 ? base : dark,
-      i % 4 === 0,
-    )
-  }
-  // Design the fringe from crown to individual tips; the inner sections cross
-  // the brow while the outer sections open a window around each eye.
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 6; i++) {
-      const f = i / 5,
-        wide = side === -hand,
-        lift = cut === 'crop' ? 0.034 : 0
-      const tipX = side * (0.013 + 0.174 * f) + (wide ? -hand * 0.014 : hand * 0.028)
-      const tipY =
-        0.093 + 0.055 * Math.sin(Math.PI * f) - 0.063 * f + lift + 0.035 * Math.sin(i * 2.1 + hand)
-      const tipZ = 0.202 - 0.082 * f * f
-      ribbon(
-        head,
-        [
-          [part, 0.35, -0.05 + 0.023 * i],
-          [part * (0.72 - f * 0.32) + side * 0.062 * f, 0.353 - 0.022 * f, 0.043 + 0.027 * f],
-          [side * (0.019 + 0.122 * f) + part * 0.49, 0.302 - 0.021 * f, 0.145 - 0.021 * f],
-          [tipX + side * (wide ? 0.031 : 0.018), 0.211, 0.199 - 0.069 * f * f],
-          [tipX, tipY, tipZ],
-        ],
-        0.027 + (wide ? 0.017 : 0.009),
-        i % 3 === 0 ? dark : base,
-        i % 2 === 0,
-      )
-    }
-    // The temple layer doubles back over the ear; a second finer section
-    // peels away below it, leaving a break around the earring.
-    for (let j = 0; j < 3; j++) {
-      const f = j / 2,
-        tip = short ? -0.009 - 0.043 * f : -0.083 - length * 0.22 * f
-      ribbon(
-        loose,
-        [
-          [part * 0.48, 0.35, -0.056],
-          [side * (0.104 + 0.017 * f), 0.322, 0.093 - 0.026 * f],
-          [side * (0.172 + 0.019 * f), 0.236, 0.125 - 0.049 * f],
-          [side * (0.196 + 0.009 * f), 0.132, 0.102 - 0.065 * f],
-          [side * (0.187 + 0.036 * f), 0.066, 0.098 - 0.056 * f],
-          [side * (0.167 + 0.062 * f), tip, 0.132 - 0.07 * f],
-        ],
-        0.033 - 0.006 * f,
-        j === 1 ? dark : base,
-        j !== 1,
-      )
-    }
-    // Short cuts lift into uneven swept points rather than hanging in curtains.
-    if (short) {
-      for (let j = 0; j < 4; j++) {
-        const f = j / 3
-        ribbon(
-          head,
-          [
-            [part, 0.346, -0.052],
-            [side * (0.098 + 0.016 * f), 0.324, 0.052 - 0.13 * f],
-            [side * 0.175, 0.274 - 0.04 * f, 0.047 - 0.15 * f],
-            [side * (0.218 + 0.024 * Math.sin(j)), 0.246 - 0.065 * f, 0.017 - 0.15 * f],
-          ],
-          0.025,
-          base,
-          j === 1,
-        )
-      }
-    }
-    // Whisker-thin detached wisps and kick-outs catch the rim light.
-    for (let i = 0; i < 3; i++) {
-      const y = 0.21 - i * 0.037,
-        x = side * (0.17 + i * 0.005)
-      ribbon(
-        loose,
-        [
-          [x, y, 0.1],
-          [x * 1.15, y - 0.055, 0.106],
-          [x * 1.19 + side * curl, y - 0.14, 0.11 - i * 0.029],
-          [x * 1.16 + side * 0.018, y - 0.21 - i * 0.019, 0.127 - i * 0.025],
-        ],
-        0.008 + i * 0.002,
-        base,
-        true,
-      )
-    }
-  }
-  if (cut === 'bun') w.gem(head, base, [-0.077, 0.245, -0.15], [0.131, 0.12, 0.113], null, 'textile')
-  if (cut === 'braid' || cut === 'plait') {
-    for (const side of cut === 'braid' ? [-1, 1] : [hand]) {
-      for (let strand = 0; strand < 3; strand++) {
-        const path = []
-        for (let k = 0; k < 17; k++) {
-          const t = k / 16,
-            a = t * 11 + (strand * tau) / 3
-          path.push([
-            side * (0.165 + 0.04 * Math.sin(Math.PI * t) + 0.022 * Math.sin(a)),
-            0.066 - t * length * 0.86,
-            0.046 + 0.074 * t + 0.022 * Math.cos(a),
-          ])
-        }
-        ribbon(loose, path, 0.023, strand === 1 ? dark : base, true)
-      }
-    }
-  }
+  for (let k = 0; k < n; k++) brush.grid(head, 4, 16, (u, t) => surface((k + u) / n, t, k), 1, 1, k)
+  dressHair(brush, head, loose, alias, surface, hand, length)
+  ornaments(w, head, alias)
+  brush.finish()
 }
