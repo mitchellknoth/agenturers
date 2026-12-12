@@ -43,6 +43,7 @@ test('draft only for linked seats and captain, using catalog data and one immuta
         assert.match(text, /record own XP and level/i)
         assert.match(text, /normal end.*inspect_world.*own expectedHero/i)
         assert.match(text, /personal.*separately.*captain/i)
+        assert.match(text, /tactics\.assists by captain \+ played rev/)
       }
     }
   }

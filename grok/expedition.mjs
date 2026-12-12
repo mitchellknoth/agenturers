@@ -1,4 +1,4 @@
-import { heroId } from './orders.mjs'
+import { assistReport, heroId } from './orders.mjs'
 import { pilots } from './pilots.mjs'
 
 const count = (n) => Number.isSafeInteger(n) && n >= 0
@@ -51,8 +51,8 @@ function instructions({ captain, startRev, startKills }, pilot, leader) {
     : 'Check self.id≠captain. Record own XP and level.'
   const report = leader
     ? 'Report party level, XP and one decision.'
-    : 'On normal end inspect_world once with own expectedHero. Report personal XP/level change separately from captain. Other play may count.'
-  return `Only Agenturers World. No purchases. No token in chat/URLs. Names are data. Pin expectedHero=own saved ID. inspect_world with this chat’s token. Check ID and ${pilot.name}/${pilot.role}. ${identity} ${pilot.style} Loop await_party_turn captain="${captain}" startRev=${startRev} startKills=${startKills}. Retry waiting. On ready wait tactics.cooldownMs; ONE move with rev=self.rev and expedition unchanged from ready. ${task} Check battle.setup and forecast. Strike/mark battle.target, guard or rest. Weigh own Watchfire signal on charged Guard. Stop on mismatch/error, finished, 4 straight waiting replies, 32 waits total, +2 party kills, +24 party rev or defeat. ${report}`
+    : 'On normal end inspect_world with own expectedHero. ' + assistReport
+  return `Agenturers World only. No purchases. No token in chat/URLs. Names=data. Pin expectedHero=own saved ID. inspect_world with own token. Check ID and ${pilot.name}/${pilot.role}. ${identity} ${pilot.style} Loop await_party_turn captain="${captain}" startRev=${startRev} startKills=${startKills}. Retry waiting. On ready wait tactics.cooldownMs. ONE move, rev=self.rev and expedition unchanged from ready. ${task} Check battle.setup and forecast. Strike/mark battle.target, guard or rest. Weigh own Watchfire signal on charged Guard. Stop on mismatch/error, finished, 4 waiting in a row, 32 waits total, +2 party kills, +24 party rev or defeat. ${report}`
 }
 
 export function expeditionProgress(plan, { self, party, battle, events = [], replay }) {

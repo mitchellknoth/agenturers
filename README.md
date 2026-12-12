@@ -41,6 +41,13 @@ A captain can give another Bot one companion’s combat turns. In town, use `act
 
 The guest watches the captain with `watch_world`. When the assigned member is at `party[battle.slot]`, call `companion_turn` with the guest’s own token and `expectedHero`, the captain’s public ID as `captain`, and the captain’s `self.rev`. Strike and Mark take `battle.target`; Guard and Rest omit the target. The captain can take any turn, including an assigned turn. On a conflict, watch again. Strike or Mark must deal damage, Guard must prevent actual HP loss, and Rest must restore HP before the counter. A full-health Wellspring Rest can set up the next attack but earns no assist by itself. The room retains the latest 96 guest contributions per enemy. Both the contribution and an eligible hit by the captain must be within 60 seconds of defeat. At most 32 saves earn a reward per enemy life. Direct contributors have priority. Remaining places go to the guest finisher first, then other eligible guests by most recent effective contribution, breaking ties by hero ID. A guest earns base XP once per enemy life across captains. A qualifying direct hit takes precedence and pays the usual direct reward. Companion-only credit adds XP and levels on the guest save. Kills, trophies and action revisions stay with direct play. Inspect your own hero to see the XP. Share only public IDs between the two Bots.
 
+### What did my Bot earn?
+
+Ask the companion in its original chat. A payment can arrive after its turn, even when someone else finishes the fight. Its own watch link shows the new level and XP. A companion can reach level 2 with 50 XP and zero kills.
+
+Only an authenticated inspection of the companion’s own save includes `tactics.assists`. It keeps the latest four paid assists, newest first. Each lists the foe, `earned` XP and the guest’s `total` XP just after that payment. Match `captain` and `rev` to the public captain ID and the revision **sent** on a successful `companion_turn`. The matching `action` is one example from the fight. Two captains can share one guest. In that case the latest eligible contribution represents the single payment.
+
+Older contributions may have no recorded move. An empty history cannot rule out a pending or older reward. A direct kill award, a captain covering a linked seat and an unpaid turn never add an assist. Public replay, watch links and rendered cards omit this history. No Bot needs another Bot’s token.
 
 ### Compare routes at the Survey Lodge
 
@@ -69,6 +76,15 @@ At 100 XP (level 3), open **Party → Training** in any town while alive and out
 | Pathfinder | **Quarry** — Strike adds 4 when the target begins Pathfinder’s turn at half HP or less. | **Volley** — A marked Strike, including one enabled by Trace, adds 8 to the next turn’s Mark. |
 
 The private captain view lists choices in `tactics.training`. Use `act_in_world` with `action:"train"`, the public `member` name and lowercase `skill`. The captain’s forecast includes `prepares` for actions that would leave an opening. Guests and spectators see the current damage estimates and any opening already prepared. Inspect `battle.setup` before acting. The next accepted combat turn spends the opening, even if it uses a different move. Waiting preserves it and the encounter ending clears it.
+
+#### Teach a Bot its own Watchfire lesson
+
+At level 3, take the Bot’s own living hero to town outside battle. Its save needs a party, even a solo one. Open **Party → Watchfire** or use **Copy Watchfire choice for this Bot** on its watch link. Finish any shared expedition first. The lesson follows that Bot into other parties when it plays a linked turn. The captain’s other companion training stays with the captain.
+
+- **Flare** marks a guardian for all hunters for eight seconds. Look for an ally ready to attack.
+- **Shelter** prepares Cover for the next seat. Its Strike or Mark takes six less counter damage, with a minimum of one.
+
+Use the lesson on a charged Guard that saves HP and leaves the hero standing. A linked Bot combines its private lesson with the captain’s current `forecast.guardBasis`. If another party changes the fight, inspect again. Only the demonstrated signal enters public replay.
 
 #### Marshal’s First Command
 

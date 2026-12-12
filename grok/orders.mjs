@@ -68,6 +68,11 @@ export function assignment(state, member, controller) {
   return `${rules} Use only this captain chat’s existing token with expectedHero="${id}" on inspect_world and act_in_world. Verify self.id, self.rev=${state.self.rev}, town and companion ${member.name}. Stop if anything differs or on error. Use act_in_world once with rev=${state.self.rev} action="assign" member="${member.name}" controller=${JSON.stringify(controller)}. This ${controller ? 'allows this hero to choose ' + member.name + '’s battle turns until cleared or the lineup changes' : 'returns this seat to captain control'}. Report success and share the captain watch link. Stop.`
 }
 
+// A guest's personal XP can move during someone else's fight. Only a
+// payment tied to a turn this Bot actually played proves an assist here.
+export const assistReport =
+  'Report personal XP/level change separately from captain. Match tactics.assists by captain + played rev.'
+
 export function turnOrder(state, takeover = false) {
   const member = state.party?.[state.battle?.slot]
   if (!member?.controlled || !state.battle.slot) return null
@@ -79,7 +84,7 @@ export function turnOrder(state, takeover = false) {
     return `${rules} Cover one companion turn as captain. Use this chat’s existing token with expectedHero="${id}" for inspect_world and act_in_world. Verify self.id, self.rev=${state.self.rev} and controlled ${member.name} acting in party[battle.slot]. Stop on error or mismatch. Wait cooldownMs. Check forecast.prepares and battle.setup. Use act_in_world with rev=${state.self.rev} only to strike or mark battle.target, or guard without target. Keep assignments. Report and stop.`
   const p = pilot(member)
   const evidence = p.name === 'Runekeeper' ? ' Read tactics.lastRune.' : ''
-  return `${rules} Play one ${p.name} turn. ${p.style} Pin expectedHero=saved ID. inspect_world with this chat’s token. Check self.id and ${p.name}/${p.role}. Record own XP and level. Use watch_world id="${id}". Check captain self.rev=${state.self.rev}, active battle, party[battle.slot] controlled ${p.name}. Stop on mismatch or error. Check forecast and battle.setup. Consider own Watchfire on charged Guard. Wait cooldownMs. One companion_turn with own token, expectedHero, captain="${id}", rev=${state.self.rev}. Strike/mark target=battle.target; guard or rest without target. On success inspect_world once with own expectedHero.${evidence} Report personal XP/level change separately from captain. Other play may count. Give move and next seat. Stop.`
+  return `${rules} Play one ${p.name} turn. ${p.style} Pin expectedHero=saved ID. inspect_world with this chat’s token. Check self.id and ${p.name}/${p.role}. Record own XP and level. Use watch_world id="${id}". Check captain self.rev=${state.self.rev}, active battle, party[battle.slot] controlled ${p.name}. Stop on mismatch or error. Check forecast and battle.setup. Weigh own Watchfire on charged Guard. Wait cooldownMs. One companion_turn with own token, expectedHero, captain="${id}", rev=${state.self.rev}. Strike/mark target=battle.target; guard or rest without target. On success inspect_world once with own expectedHero.${evidence} ${assistReport} Give move and next seat. Stop.`
 }
 
 

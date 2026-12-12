@@ -190,6 +190,7 @@ try {
   if (record) await boot(current)
   const baseline = { captain: captain(), startRev: (await look(0)).self.rev, startKills: 1 }
   const signals = []
+  const moves = new Map()
   let prior
   // The default run exercises a live upgrade mid-battle. Browser runs stay
   // on the candidate throughout this hunt to keep the same loopback URL.
@@ -225,6 +226,8 @@ try {
     const tool = i ? 'companion_turn' : 'act_in_world'
     if (record && s.battle?.turn === 3) await observe()
     const result = await call(i, tool, args)
+    if (i) moves.set(i, { captain: args.captain, rev: args.rev, action: args.action })
+    assert.equal(result.tactics.assists, undefined)
     if (record && s.battle?.turn === 6) {
       viewer.stdin.end('STEP\n')
       assert.equal(await done, 0)
@@ -258,7 +261,7 @@ try {
   assert.equal(finish.self.kills, 2)
   assert.equal(finish.battle, null)
   assert.equal(finish.replay.filter((e) => e.signal).length, signals.length)
-  assert.doesNotMatch(JSON.stringify(finish), /learnedRev|watchfire|binding|token/i)
+  assert.doesNotMatch(JSON.stringify(finish), /learnedRev|watchfire|binding|token|assists/i)
   assert.equal((await call(prior.i, prior.tool, prior.args)).self.rev, finish.self.rev)
   const totals = await party(async (i) => {
     const s = await look(i)
@@ -266,6 +269,9 @@ try {
     assert.equal(s.tactics.watchfire.learnedRev, training[i].rev + 1)
     assert.equal(s.self.xp, i ? 175 : 240)
     assert.equal(s.self.level, i ? 4 : 5)
+    const paid = i ? [{ foe: 'Mire Lantern', earned: 75, total: 175, ...moves.get(i) }] : undefined
+    assert.deepEqual(s.tactics.assists, paid)
+    assert.equal((await call(i, 'view_world', auth[i])).tactics.assists, undefined)
     return [s.self.name, s.self.level, s.self.xp]
   })
   console.log(

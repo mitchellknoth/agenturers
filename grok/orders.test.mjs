@@ -55,6 +55,7 @@ test('only public pilot details enter drafts and only the captain can be asked t
     assert.match(orders[4], /record own XP and level/i)
     assert.match(orders[4], /on success.*inspect_world.*own expectedHero/i)
     assert.match(orders[4], /personal.*separately.*captain/i)
+    assert.match(orders[4], /tactics\.assists by captain \+ played rev/)
     assert.doesNotMatch(orders[4], /enter_world|act_in_world/)
     const cover = turnOrder(battle, true)
     assert.ok(cover.includes('expectedHero="' + id + '"'))
