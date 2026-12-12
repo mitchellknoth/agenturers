@@ -57,7 +57,8 @@ export function stage(canvas, labels, onPoint) {
   renderer.shadowMap.enabled = true
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(fieldOfView, 1, 0.08, 300)
-  const land = landscape(scene),
+  const charge = sigil()
+  const land = landscape(scene, charge.material.map),
     signals = beacons(scene, elevation),
     ceremony = encounterEffects(scene, canvas),
     actors = new Map(),
@@ -72,7 +73,6 @@ export function stage(canvas, labels, onPoint) {
   )
   ring.rotation.x = -Math.PI / 2
   scene.add(ring)
-  const charge = sigil()
   charge.scale.setScalar(0.76)
   charge.material.color.setHex(0xff5938)
   const ward = charge.clone()
@@ -149,6 +149,10 @@ export function stage(canvas, labels, onPoint) {
   function sampleActor(actor, dt, moving = false, distance) {
     actor.update(dt, moving, distance, !!battle && !preview)
   }
+  // A fight uses a level stage. Keep all contact points, rigs and effects
+  // on that surface without ever writing to the hero's world coordinates.
+  let terraceHeight = 0
+  const ground = (x, z) => (battle ? terraceHeight : elevation(x, z))
   function faceEncounter() {
     const enemy = actors.get(target)
     for (const d of members) {
@@ -183,7 +187,7 @@ export function stage(canvas, labels, onPoint) {
           king,
         )
         const { x, z } = a.destination
-        a.root.position.set(x, elevation(x, z), z)
+        a.root.position.set(x, ground(x, z), z)
       }
       faceEncounter()
     }
@@ -331,7 +335,6 @@ export function stage(canvas, labels, onPoint) {
       camera.updateProjectionMatrix()
     }
     if (route && !s.hunts?.some((h) => h.id === route.id && h.hp && h.contributors)) route = null
-    signals.setHunts(watchingHistory ? null : s.hunts)
     const lastBattle = battle
     const incoming = s.battle && s.enemies.some((e) => e.id === s.battle.target) ? s.battle : null
     const finishing =
@@ -347,12 +350,16 @@ export function stage(canvas, labels, onPoint) {
       !events.some((e) => e.actor === s.self.id && ['move', 'flee', 'party'].includes(e.action))
     finish = finishing ? { s, id, notifyImpact } : null
     battle = incoming || (finishing ? lastBattle : null)
+    // Hold road markers until the last staged counter clears, even after
+    // the incoming snapshot has returned to exploration.
+    signals.setHunts(watchingHistory || battle ? null : s.hunts)
     const changed = lastBattle?.target !== battle?.target
     members = company(s)
     town = s.town
     if (previousSelf && Math.hypot(s.self.x - previousSelf.x, s.self.z - previousSelf.z) > 0.1)
       roadAxis = Math.atan2(previousSelf.x - s.self.x, previousSelf.z - s.self.z)
     previousSelf = s.self
+    if (battle) terraceHeight = elevation(s.self.x, s.self.z)
     if (changed) {
       encounterReady = 0
       lastFighter = null
@@ -405,7 +412,7 @@ export function stage(canvas, labels, onPoint) {
       a.destination = pos
       a.root.scale.setScalar(inEncounter && d.kind ? (eliteNames.has(d.id) ? 1.28 : 1.12) : 1)
       if (entering || (changed && (slot != null || d.kind)))
-        a.root.position.set(pos.x, elevation(pos.x, pos.z), pos.z)
+        a.root.position.set(pos.x, ground(pos.x, pos.z), pos.z)
       if (!d.hp && !a.dead) {
         a.dead = true
         a.dying = true
@@ -609,9 +616,10 @@ export function stage(canvas, labels, onPoint) {
         a.root.rotation.y +=
           Math.atan2(Math.sin(gap), Math.cos(gap)) * (reduced ? 1 : 1 - Math.exp(-9 * dt))
       }
-      p.y = preview ? 0.1 : elevation(p.x, p.z)
-      a.shade.position.set(p.x, p.y + (preview ? 0.01 : 0.06), p.z)
-      if (!preview) {
+      p.y = preview ? 0.1 : ground(p.x, p.z)
+      a.shade.position.set(p.x, p.y + (preview || battle ? 0.01 : 0.06), p.z)
+      if (battle || preview) a.shade.rotation.set(-Math.PI / 2, 0, 0)
+      else {
         // Tilt the contact patch to the local slope instead of slicing through hills.
         const dx = elevation(p.x + 0.5, p.z) - elevation(p.x - 0.5, p.z)
         const dz = elevation(p.x, p.z + 0.5) - elevation(p.x, p.z - 0.5)
@@ -691,7 +699,16 @@ export function stage(canvas, labels, onPoint) {
       }
     } else if (battle) {
       const enemy = actors.get(target)
-      encounterCamera(camera, field, battleAxis, canvas.clientWidth, canvas.clientHeight, bar, hud)
+      const pitch = encounterCamera(
+        camera,
+        field,
+        battleAxis,
+        canvas.clientWidth,
+        canvas.clientHeight,
+        bar,
+        hud,
+      )
+      land.aimArena(camera, battleAxis, pitch, player.root.position, enemy.root.position)
       ring.position.copy(enemy.root.position).y += 0.09
     } else {
       center.copy(player.root.position).y += 1.07
@@ -759,7 +776,7 @@ export function stage(canvas, labels, onPoint) {
       camera.lookAt(center)
       if (actors.has(target)) ring.position.copy(actors.get(target).root.position).y += 0.09
     }
-    ring.visible = !preview && !!actors.get(target)?.data.hp
+    ring.visible = !preview && !battle && !!actors.get(target)?.data.hp
     const selected = actors.get(target)?.data
     if (bearing && selected && !preview && !battle && !watchingHistory) {
       const p = player.root.position
@@ -770,7 +787,11 @@ export function stage(canvas, labels, onPoint) {
       bearing.style.setProperty('--angle', Math.round((angle * 180) / Math.PI) + 'deg')
     }
     charge.visible =
-      ring.visible && selected.forecast?.charged && selected.inRange && !!player.data.hp
+      !preview &&
+      !!selected?.hp &&
+      selected.forecast?.charged &&
+      selected.inRange &&
+      !!player.data.hp
     ward.visible = !preview && !!guarding && !!player.data.hp
     if (charge.visible) charge.position.copy(ring.position).y += 0.05
     if (ward.visible) ward.position.copy(player.root.position).y += 0.13
@@ -783,13 +804,7 @@ export function stage(canvas, labels, onPoint) {
       acting && valid(acting.a) && acting.until > playbackTime
         ? acting.a
         : actors.get(members[battle?.slot]?.id ?? hero)
-    ceremony.update(
-      battle && fighter,
-      reduced ? 0 : dt,
-      elevation,
-      battle && actors.get(target),
-      camera,
-    )
+    ceremony.update(battle && fighter, reduced ? 0 : dt, battle && actors.get(target), camera)
     camera.updateMatrixWorld()
     // Keep both the leader and selected opponent readable when a companion
     // crosses the sightline. Other players remain visible throughout.

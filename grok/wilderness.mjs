@@ -1,12 +1,7 @@
-import { skyShader } from './dawn.mjs'
-
 // Terrain uses world coordinates so the frost, moss and clinker stay fixed as the
 // camera moves. Blend away from polished slate outside the courtyard and the keep.
-export function weatherFloor(material, arena, seal, sky) {
+export function weatherFloor(material) {
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.sky = { value: sky }
-    shader.uniforms.arena = arena
-    shader.uniforms.seal = { value: seal }
     shader.vertexShader =
       'varying vec2 terrainXZ;\n' +
       shader.vertexShader.replace(
@@ -16,9 +11,6 @@ export function weatherFloor(material, arena, seal, sky) {
     shader.fragmentShader =
       `
     varying vec2 terrainXZ;
-    uniform vec3 arena;
-    uniform sampler2D seal;
-    ${skyShader}
     float grain(vec2 p){
       vec3 a=fract(vec3(p.x,p.y,p.x)*vec3(.1031,.11369,.13787));
       a+=dot(a,a.yzx+19.19);
@@ -35,27 +27,6 @@ export function weatherFloor(material, arena, seal, sky) {
     }
     ` +
       shader.fragmentShader
-        // Continue the same distant painting down behind the arena. The
-        // terrain still supplies depth, normals and contact shadows at the feet.
-        .replace(
-          '#include <opaque_fragment>',
-          `
-          if(arena.z>.5){
-            vec3 ray=inverseTransformDirection(-vViewPosition,viewMatrix);
-            float horizon=smoothstep(8.,24.,length(q-arena.xy));
-            outgoingLight=mix(outgoingLight,vista(ray,1.)*.87,horizon);
-          }
-          #include <opaque_fragment>
-        `,
-        )
-        .replace(
-          '#include <fog_fragment>',
-          `
-          if(arena.z<.5){
-            #include <fog_fragment>
-          }
-        `,
-        )
         .replace(
           '#include <map_fragment>',
           `
@@ -93,10 +64,6 @@ export function weatherFloor(material, arena, seal, sky) {
       float road = 1.-smoothstep(.78,2.5,path+.6*patchy);
       earth=mix(earth,vec3(.76,.56,.30),road*(1.-ember)*(1.-frost));
       diffuseColor.rgb=mix(diffuseColor.rgb*1.58,earth*(.84+grit*.59)*(.64+patchy*.84),soil);
-      if(arena.z>.5){
-        float edge=smoothstep(6.,16.,length(q-arena.xy));
-        diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.25,.44,.61),vec3(.026,.083,.17),edge);
-      }
     `,
         )
         .replace(
@@ -112,11 +79,6 @@ export function weatherFloor(material, arena, seal, sky) {
       #include <emissivemap_fragment>
       float seam=abs(field(q*.73+patchy*.48)-.48);
       totalEmissiveRadiance+=ember*vec3(1.25,.124,.009)*(1.-smoothstep(.004,.027,seam))*smoothstep(.32,.57,patchy);
-      if(arena.z>.5){
-        vec2 uv=(q-arena.xy)/17.+.5;
-        float glyph=texture2D(seal,uv).a;
-        totalEmissiveRadiance+=glyph*vec3(.27,.86,1.0)+.16*vec3(.1,.64,1.)*smoothstep(3.,8.,length(q-arena.xy));
-      }
       totalEmissiveRadiance+=frost*vec3(.046,.091,.135)*smoothstep(.32,.71,patchy);
     `,
         )
