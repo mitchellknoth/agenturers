@@ -1,0 +1,26 @@
+# Character art in The Ashen Marches
+
+Start a local game and choose **Inspect** on the roster. Rotate with a drag or the arrow keys. **Home** restores the front view and **Escape** returns to the roster. The inspector uses the same actor as the road and encounter views. The party portraits are illustrations.
+
+[Compare the faces](../proof/pilot-expression/compare.jpg) · [Check the turn](../proof/pilot-expression/angle.jpg) · [Watch the blink](../proof/pilot-expression/blink.jpg) · [Check the lineup](../proof/pilot-expression/roster.jpg) · [Review a strike](../actors/proof/class-acting/strikes.mp4)
+
+## From brief to playable character
+
+1. **Write a brief for the original pilot.** Pick a job, a characteristic posture and one shape that reads from the back. Pathfinder has a high side ponytail. Runekeeper has two long straight falls. Make a silhouette with the handheld props stowed. Check it at the size of a companion on the road. [Riot's clarity guide](https://www.leagueoflegends.com/en-us/news/dev/clarity-in-league/) explains the role of a distinct outline and animation.
+2. **Block the shape in three dimensions.** Judge the front, a three-quarter turn and a profile at the same scale. In [portrait.mjs](../actors/portrait.mjs), the crown is a shared fitting surface for hair. The nose, jaw, lips and chin change the actual profile. Check the underside during a cast. Leave room between the jaw and raised collars. [Riot's character art lesson](https://www.riotgames.com/en/artedu/character-art) covers the handoff from concept to game art.
+3. **Fit the paint to the model.** The first 13 cells in each four-by-four sheet follow [the pilot list](../pilots.mjs), left to right, then down. Use sRGB, with the first row at the top. Record skin midtones and lash heights per face. Check the lids open, partially closed and shut. Keep the fringe separate. Attach the jacket to the chest, sleeves to the arms and cuffs to the forearms. Reserve surface detail for seams, folds and small fittings. Give a shape actual geometry when it changes the outline.
+4. **Light for the drawing.** [Kuro Games](https://www.unrealengine.com/developer-interviews/exploring-the-post-apocalyptic-charm-of-asg-open-worlds-in-wuthering-waves?lang=en) describes gradients, masks and deliberate face lighting. [miHoYo's GDC presentation](https://tajourney.games/wp-content/uploads/2023/02/2023021315023060.pdf#page=16) separates face lighting, character rendering and scene rendering. [Arc System Works](https://www.ggxrd.com/Motomura_Junya_GuiltyGearXrd.pdf#page=20) discusses control of normals and shade thresholds. Here, [face-paint.mjs](../actors/face-paint.mjs) computes a broad cheek shadow in head space and projects the front locks into a small mask per rig. Hair and cloth get separate highlight rules. In Inspect, only the panorama loses focus. These are WebGL adaptations of the principles.
+5. **Test the pose in motion.** Watch the neck, elbow, hip and fingers through idle, walking, wind-up, impact and recovery. Check the supporting foot against a ground feature. Watch the ponytail change direction and the train settle. In reduced motion, check the chosen pose, open eyes and visible result of each turn.
+6. **Judge the assembled scene.** Frame a full body, an outfit and a face. Then use the four-seat roster, close travel, wide travel, battle and replay. Record the viewport, build and motion mode. Check the narrowest landscape action row with a touch target at each edge. Use synthetic public aliases in shared captures.
+
+## Local review
+
+Use Node 24 with the locked dependencies. Run `npm start` in one terminal. In a second terminal, with Playwright and its Chromium installed, run
+
+```sh
+npm test
+for check in grok/actors/verify*.mjs; do node "$check" || exit 1; done
+STUDIO_PROOF="$(mktemp -d)" WORLD_URL=http://127.0.0.1:4173 python3 grok/inspection-proof.py
+```
+
+Use fresh local Worker storage for [the party journey](../party-proof.py) and [delayed spectator playback](../actors/verify-turns.py) so other players cannot change the sequence. Keep the generated world page under the [8 MiB build limit](../build.mjs). Check the **built HTML** size because the textures ship inline. Budget for texture memory separately. The geometry tests check closed faces, landmark placement, reuse and disposal. Review the rendered result to judge expression, visual hierarchy and clipping.
