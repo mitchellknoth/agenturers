@@ -8,6 +8,7 @@ import { technique, timing } from './actors/combat.mjs'
 import { animateSigil, buildSigil, isSigil } from './actors/sigils.mjs'
 import { carryProps } from './actors/hand-poses.mjs'
 import { secondaryMotion } from './actors/drape.mjs'
+import { express, portraitExpression } from './actors/expressions.mjs'
 import { buildEffects } from './actors/effects.mjs'
 
 const library = new Map()
@@ -455,10 +456,22 @@ export function createActor(kind, alias, id) {
         bone.tresses.rotation.x += (style === 'brand' ? 0.27 : 0.11) * pulse
       mantle.rotation.x += 0.14 * stride + 0.14 * wind + 0.05 * breath
       mantle.rotation.y = -0.26 * chest.rotation.y + 0.045 * sway - 0.23 * drape.clothSwing
+      const tension = attack
+        ? ease(elapsed, 0, profile.windup * 0.78) *
+          (1 - ease(elapsed, profile.windup + profile.travel, actionLength))
+        : guard
+      const smile = Math.max(rest, ease(level, 0, 0.22) * (1 - ease(level, 0.58, 1.18)))
+      const focus = Math.max(tension, ready * 0.38 * (1 - smile), stride * 0.24)
+      express(bone.facePaint, focus, recoil, smile)
       const blink = T.MathUtils.euclideanModulo(age, 4.3)
       // Reduced-motion and paused views can keep a single pose indefinitely.
-      bone.lashes.scale.y =
-        dt > 0 && blink < 0.16 ? Math.max(0.08, Math.abs(blink - 0.08) / 0.08) : 1
+      const close = Math.max(
+        1 - Math.abs(blink - 0.08) / 0.08,
+        ease(hurt, 0.038, 0.094) * (1 - ease(hurt, 0.125, 0.243)),
+        rest * 0.96,
+        0.18 * focus,
+      )
+      bone.lashes.scale.y = dt > 0 ? 1 - 0.92 * close : 1
       arms[1].rotation.y += 0.09 * sway + 0.2 * wind
     }
     if (motif && dt > 0 && death < 0) {
@@ -487,6 +500,7 @@ export function createActor(kind, alias, id) {
     if (sweep !== undefined) bone.looseHair.morphTargetInfluences[sweep] = 0
     // In a pair, the companion stands to the captain's right.
     const place = count === 1 ? undefined : count === 2 && seat === 1 ? 3 : seat
+    portraitExpression(bone.facePaint, pilot, age)
     root.scale.setScalar(rosterPose(bone, pilot, root.rotation.y, age, place))
     posedForRoster = true
   }
