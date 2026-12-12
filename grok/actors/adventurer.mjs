@@ -23,7 +23,7 @@ function section(w, bone, color, rings) {
 }
 
 function legs(w, body, side, style) {
-  const { gold, ink, slim } = style
+  const { artist, scout, order, gold, ink, slim } = style
   const hip = joint(body, 'hip' + side, side * (slim ? 0.086 : 0.095), 0.99, 0)
   const knee = joint(hip, 'knee' + side, 0, -0.45, 0.015)
   const ankle = joint(knee, 'ankle' + side, 0, -0.438, 0)
@@ -56,51 +56,157 @@ function legs(w, body, side, style) {
     [-0.442, 0.039, 0.041, 0],
   ])
   greave(knee, side, style)
-  section(w, ankle, dark, [
-    [0.069, 0.039, 0.042],
-    [0.012, 0.045, 0.055],
-    [-0.039, 0.049, 0.1, 0.046],
-    [-0.084, 0.052, 0.13, 0.071],
-    [-0.101, 0.054, 0.132, 0.071],
+  const armored = !artist && !scout
+  const smith = order === 1
+  const leather = armored ? 0x302b30 : scout ? 0x393934 : 0x34303c
+  const metal = scout ? 0x837f66 : 0x797374
+  // Transverse sections of a shoe last. The waist narrows behind the ball,
+  // and the toe slopes toward the little-toe side of each foot.
+  const last = [
+    // z, half breadth, upper height, bottom of sole, top of sole
+    [-0.064, 0, -0.084, -0.084, -0.084],
+    [-0.058, 0.031, -0.018, -0.111, -0.081],
+    [-0.043, 0.043, 0.031, -0.115, -0.077],
+    [-0.014, 0.043, 0.047, -0.115, -0.074],
+    [0.009, 0.037, 0.045, -0.114, -0.073],
+    [0.016, 0.035, 0.039, -0.091, -0.073],
+    [0.044, 0.036, 0.015, -0.087, -0.073],
+    [0.075, 0.044, -0.016, -0.101, -0.084],
+    [0.107, 0.052, -0.041, -0.115, -0.097],
+    [0.139, 0.051, -0.057, -0.115, -0.099],
+    [0.169, 0.039, -0.066, -0.110, -0.095],
+    [0.192, 0.019, -0.075, -0.101, -0.090],
+    [0.201, 0, -0.087, -0.087, -0.087],
+  ]
+  const width = smith ? 1.08 : armored ? 1.01 : scout ? 0.96 : 0.84
+  function shoePoint(u, v, sole) {
+    const row = v * (last.length - 1)
+    const index = Math.min(Math.floor(row), last.length - 2)
+    const [z, radius, top, bottom, welt] = last[index].map((value, i) =>
+      T.MathUtils.lerp(value, last[index + 1][i], row - index))
+    const sin = Math.sin(u * tau), cos = Math.cos(u * tau)
+    const tip = T.MathUtils.smoothstep(z, 0.08, 0.20)
+    const x = radius * width * Math.sign(sin) * Math.abs(sin) ** 0.75 - side * 0.008 * tip
+    const h = sole ? welt : top
+    const low = sole ? bottom + (armored ? 0 : 0.003 * Math.sin(Math.PI * v)) : welt - Math.min(0.003, radius)
+    // Flat heel and tread contact; a slim welt catches light at the edge.
+    const base = sole && bottom === -0.115 ? bottom : low
+    const rise = sole ? T.MathUtils.smoothstep(cos, -0.28, 0.25) : Math.max(0, cos) ** 0.71
+    return [x * (sole ? 1.035 : 1), base + rise * (h - base), z]
+  }
+  w.shell(ankle, (u, v) => {
+    if (v < 0.27) return 0x28272f
+    if (armored && v > 0.78) return 0x443c40
+    // Medial seam between the instep and outer vamp on the lighter boots.
+    const panel = Math.sin((u + 0.5) * tau) * side
+    return !armored && panel > 0.27 + 0.40 * v ? ink : leather
+  }, 16, last.length - 1, (u, v) => shoePoint(u + 0.5, v, false), true)
+  w.shell(ankle, (u, v) => {
+    if (scout && v >= 0.75 && Math.cos((u + 0.5) * tau) > -0.29) return 0x858354
+    return Math.abs(Math.cos(u * tau)) < 0.20 ? 0x696065 : 0x24242d
+  },
+    12, last.length - 1, (u, v) => shoePoint(u + 0.5, v, true), true)
+  section(w, ankle, leather, [
+    [0.069, 0.039, 0.042], [0.027, 0.041, 0.045],
+    [-0.006, 0.042, 0.047], [-0.048, 0.033, 0.044, 0.004],
   ])
-  section(w, ankle, ink, [
-    [-0.096, 0.055, 0.134, 0.071],
-    [-0.115, 0.055, 0.134, 0.071],
-  ])
-  w.rod(ankle, gold, [-0.042, -0.038, 0.098], [0.042, -0.038, 0.098], 0.006)
+  // Fit the details to the same last as the vamp, including over its
+  // curved instep. Nothing extends into the shin or below the outsole.
+  function inset(u, v) {
+    const p = shoePoint(u, v, false)
+    p[0] += 0.0014 * Math.sin(u * tau)
+    p[1] += 0.0015
+    return p
+  }
+  function binding(center, width, span, shade, skew = 0) {
+    w.shell(ankle, shade, 10, 1, (u, v) => inset((u - 0.5) * span,
+      center + skew * (u - 0.5) + (v - 0.5) * width), true)
+  }
+  if (smith) {
+    // Low crossed laces set between the quarters, with no dangling ends.
+    for (let i = 0; i < 4; i++) {
+      const center = 0.45 + i * 0.069
+      binding(center, 0.012, 0.26, 0x73685f, 0.067)
+      binding(center + 0.008, 0.012, 0.26, 0x554b48, -0.066)
+    }
+  } else if (scout) {
+    binding(0.52, 0.056, 0.52, 0x505044, 0.065 * side)
+    binding(0.67, 0.031, 0.43, 0x6d7050, -0.055 * side)
+  } else if (armored) {
+    binding(0.747, 0.018, 0.51, 0x605258, 0.02 * side)
+  } else {
+    // Two fine quarter seams meet at the pointed throat of the dress boot.
+    for (const edge of [-1, 1])
+      w.shell(ankle, 0x5a5361, 1, 12, (u, v) =>
+        inset(edge * (0.012 + 0.19 * (1 - v)) + (u - 0.5) * 0.008, 0.46 + 0.33 * v), true)
+  }
+  if (!artist) {
+    section(w, ankle, scout ? 0x49483d : 0x3d353b, [
+      [0.029, 0.044, 0.048], [0.008, 0.046, 0.050],
+    ])
+    // A single flat rectangular buckle on the outer quarter.
+    const x = side * 0.045
+    const corners = [[x,0.029,-0.017],[x,0.029,0.008],[x,0.010,0.008],[x,0.010,-0.017]]
+    corners.forEach((p, i) => w.rod(ankle, metal, p, corners[(i + 1) % 4], 0.0023))
+  }
 }
 
-function glove(w, hand, side, { skin, slim, gold }) {
-  const leather = 0x352e3d
-  section(w, hand, leather, [
-    [-0.17, 0.031, 0.036],
-    [-0.236, 0.029, 0.027],
-    [-0.251, 0.031, 0.026],
-    [-0.276, 0.038, 0.023],
-    [-0.3, 0.037, 0.018, 0.005],
-    [-0.312, 0.032, 0.014, 0.007],
+function glove(w, hand, side, { skin, artist, scout, order }) {
+  const openFingers = artist || scout || order === 1
+  const ungloved = order === 3 && side === 1
+  const leather = artist ? 0x34303c : scout ? 0x383631 : 0x302c32
+  const palm = ungloved ? skin : leather
+  const nail = new T.Color(skin).lerp(new T.Color(0xbb898b), 0.24).getHex()
+  section(w, hand, palm, [
+    [-0.17, 0.030, 0.034], [-0.23, 0.026, 0.023], [-0.248, 0.028, 0.022],
+    [-0.264, 0.034, 0.021, 0.001], [-0.283, 0.039, 0.019, 0.004],
+    [-0.300, 0.037, 0.015, 0.005], [-0.306, 0.029, 0.011, 0.007], [-0.310, 0.012, 0.007, 0.008],
+    [-0.310, 0, 0, 0.008],
   ])
-  section(w, hand, gold, [
-    [-0.235, 0.032, 0.028],
-    [-0.241, 0.032, 0.028],
-  ])
-  // Stagger the knuckles and curl the outer fingers into the palm.
-  for (let j = 0; j < 4; j++) {
-    const x = side * (j - 1.5) * 0.017
-    const length = [0.072, 0.078, 0.066, 0.048][j]
-    const curl = (slim ? 0.013 : 0.026) + j * 0.006
-    const knuckle = [x, -0.298 + 0.001 * j, 0.005]
-    const mid = [x * 1.19, -0.298 - length * 0.53, 0.005 + 0.35 * curl]
-    const tip = [x * 1.25, -0.298 - length * 0.89, 0.005 + curl]
-    const last = [x * 1.21, tip[1] - 0.006 + 0.002 * j, tip[2] + 0.011]
-    const tone = slim ? skin : leather
-    w.rod(hand, tone, knuckle, mid, 0.0096, 0.0083, 'textile')
-    w.rod(hand, tone, mid, tip, 0.0086, 0.0068, 'textile')
-    w.rod(hand, tone, tip, last, 0.007, 0.004, 'textile')
+  if (!ungloved) {
+    section(w, hand, 0x49434b, [
+      [-0.229, 0.028, 0.025], [-0.24, 0.029, 0.024],
+    ])
   }
-  const joint = [-side * 0.043, -0.29, 0.03]
-  w.rod(hand, leather, [-side * 0.021, -0.265, 0.009], joint, 0.016, 0.012, 'textile')
-  w.rod(hand, slim ? skin : leather, joint, [-side * 0.035, -0.312, 0.052], 0.012, 0.007, 'textile')
+  // A continuous tapered section bends around the finger pads. The frame
+  // follows the tangent so the distal section can turn back toward the palm.
+  function digit(path, radii, thumb = false) {
+    const curve = new T.CatmullRomCurve3(path.map(p => new T.Vector3(...p)))
+    const samples = [0, 0.18, 0.37, 0.39, 0.56, 0.75, 0.905, 0.978, 1]
+    const frames = radii.map((r, i) => {
+      const t = samples[i]
+      const along = curve.getTangent(t)
+      const across = new T.Vector3(1, 0, 0).addScaledVector(along, -along.x).normalize()
+      return { center: curve.getPoint(t), across, pad: along.clone().cross(across), r }
+    })
+    function pigment(u, v) {
+      if (!ungloved && (!openFingers || v < 3 / 8)) return leather
+      return v >= 0.75 && v < 1 && Math.sin(tau * u) > 0.78 ? nail : skin
+    }
+    w.shell(hand, pigment, 8, frames.length - 1, (u, v) => {
+        const f = frames[Math.round(v * (frames.length - 1))]
+        return f.center.clone().addScaledVector(f.across, f.r * Math.cos(tau * u))
+          .addScaledVector(f.pad, -f.r * (thumb ? 0.88 : 0.78) * Math.sin(tau * u)).toArray()
+      }, true)
+  }
+  for (let j = 0; j < 4; j++) {
+    const x = side * (j - 1.5) * 0.0185
+    const y = -0.287 - 0.010 * Math.sin((j + 0.45) * 0.87)
+    const length = [0.072, 0.080, 0.071, 0.057][j]
+    const bend = (artist ? 0.017 : scout ? 0.024 : 0.031) + j * 0.006
+    const r = 0.0102 - j * 0.00065
+    digit([
+      [x, y, 0.003], [x * 1.09, y - length * 0.32, 0.007],
+      [x * 1.20, y - length * 0.66, 0.006 + bend * 0.40],
+      [x * 1.24, y - length * 0.86, 0.007 + bend * 0.78],
+      [x * 1.18, y - length * 1.02 + 0.001 * j, 0.008 + bend],
+    ], [r, r, r * 0.98, r * 0.87, r * 0.93, r * 0.74, r * 0.69, r * 0.49, 0])
+  }
+  digit([
+    [-side * 0.020, -0.258, 0.003], [-side * 0.034, -0.272, 0.011],
+    [-side * 0.043, -0.289, 0.020], [-side * 0.046, -0.304, 0.029],
+    [-side * 0.043, -0.317, 0.036],
+  ], [0.015, 0.014, 0.013, 0.0115, 0.012, 0.010, 0.009, 0.007, 0], true)
 }
 
 const cuts = [
