@@ -5,7 +5,7 @@ import { showSigils, sigilTitle } from './sigils.mjs'
 import { counterWarning } from './forecast.mjs'
 import { stage } from './stage.mjs'
 import { place } from './land.mjs'
-import { drawMap, huntList } from './atlas.mjs'
+import { drawMap, huntList, rallying } from './atlas.mjs'
 import { pilots, expedition } from './pilots.mjs'
 
 const $ = (id) => document.getElementById(id)
@@ -148,7 +148,7 @@ $('launch').onclick = () => {
     }
   })
 }
-let refreshSigils
+let refreshSigils, refreshHunts
 $('sigils').onclick = () => {
   keys.clear()
   dialog('Hero sigils')
@@ -168,6 +168,7 @@ $('sigils').onclick = () => {
 }
 $('panel').addEventListener('close', () => {
   refreshSigils = null
+  refreshHunts = null
 })
 
 function distance(d) {
@@ -412,13 +413,19 @@ function update(s) {
     $('readout').textContent = 'Fallen in ' + place(self.x, self.z)
   }
   const earned = snapshot.hunts.filter((h) => h.earned).length
+  const rallies = snapshot.hunts.filter(rallying).length
   $('ledger').textContent = 'Hunts · ' + earned + ' / ' + snapshot.hunts.length
+  if (rallies) {
+    const line = document.createElement('span')
+    line.textContent = rallies + (rallies === 1 ? ' rally' : ' rallies')
+    $('ledger').append(line)
+  }
   $('ledger').hidden = !snapshot.hunts.length
   if (tracked && pending) $('stop').textContent = 'Stop · ' + Math.ceil(distance(tracked)) + 'm'
   drawMap($('radar'), false, snapshot, tracked)
   if ($('panel').open && $('atlas')) {
     drawMap($('atlas'), true, snapshot, tracked)
-    if (prize || Boolean(before?.hp) !== Boolean(self.hp)) showHunts()
+    refreshHunts?.(snapshot)
   }
   controls()
 }
@@ -655,7 +662,7 @@ setInterval(() => {
 function showHunts() {
   $('hunts')?.remove()
   if (!snapshot.hunts.length) return
-  huntList($('charts'), snapshot, watch, (h) => {
+  refreshHunts = huntList($('charts'), snapshot, watch, (h) => {
     $('panel').close()
     keys.clear()
     tracked = pending = h
@@ -673,8 +680,8 @@ $('map').onclick = () => {
   dialog(
     'The Ashen Marches',
     watch
-      ? 'Following ' + snapshot.self.name + ' · First victories earn trophies.'
-      : 'Tap the map or choose a hunt to travel. Each trophy grants bonus XP once.',
+      ? 'Following ' + snapshot.self.name + '. Cyan marks hunts with hits in the last minute.'
+      : 'Choose a hunt to travel. Cyan rings mark recent fights. Hit in the last 60s before a kill to share XP.',
   )
   const map = document.createElement('canvas')
   map.id = 'atlas'

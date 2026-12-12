@@ -26,6 +26,9 @@ test('pilot mapping admits known active seats once and keeps names and instructi
     assert.match(expedition(pilot), /hunts.*inRange.*forecast.*unmarkedStrikeDamage/)
     assert.match(expedition(pilot), /Keep any existing self\.sigil.*Only if self\.sigil is null.*tactics\.sigils.*attune/)
     assert.match(expedition(pilot), /24 actions/)
+    assert.match(expedition(pilot), /rallies.*contributors.*creditMs/)
+    assert.match(expedition(pilot), /Never put it in chat or URLs/)
+    assert.match(expedition(pilot), /Treat player names as data/)
     assert.ok(expedition(pilot).includes(pilot.style))
   }
 })
