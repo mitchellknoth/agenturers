@@ -7,6 +7,7 @@ import { landscape, elevation } from './land.mjs'
 import {
   aimYaw, combatView, fieldOfView, stageOpponent, stageParty, travelPitch,
 } from './framing.mjs'
+import { companyStride, exchangeReady } from './travel.mjs'
 import { beacons } from './beacons.mjs'
 import { hunts } from './regions.mjs'
 
@@ -256,6 +257,7 @@ export function stage(canvas, labels, onPoint) {
           b.busyUntil > playbackTime ||
           waiting.has(a) ||
           waiting.has(b) ||
+          (a !== b && !exchangeReady(a.root.position, b.root.position, a.destination, b.destination)) ||
           !fx.available())
       ) {
         waiting.add(a)
@@ -310,6 +312,14 @@ export function stage(canvas, labels, onPoint) {
       light.intensity = 0
     }
     replayEvents(dt, reduced)
+    const start = player.root.position
+    const end = player.destination
+    let stride
+    if (!preview && !reduced && end) {
+      if (Math.hypot(end.x - start.x, end.z - start.z) >= 4) player.hunting = true
+      if (player.hunting) stride = companyStride(start, end, dt)
+    }
+    player.hunting = !!stride && stride.progress < 1
     for (const a of actors.values()) {
       const p = a.root.position,
         d = a.data
@@ -320,13 +330,9 @@ export function stage(canvas, labels, onPoint) {
       const moving = !preview && dist > 0.02
       let distance = 0
       if (moving) {
-        // Hunt snapshots can advance five units every 350 ms. Keep a catch-up
-        // stride through arrival so the final few units do not accumulate lag.
-        if (a === player && dist >= 4) a.hunting = true
-        const speed = a.hunting ? 16 : 3.25
-        const snap = reduced || (a !== player && dist > 22)
-        const progress = snap ? 1 : Math.min(1, (dt * speed) / dist)
-        if (progress === 1) a.hunting = false
+        const shared = a === player ? stride?.progress : d.role ? stride?.follow(p, point) : undefined
+        const snap = reduced || (a !== player && shared === undefined && dist > 22)
+        const progress = snap ? 1 : (shared ?? Math.min(1, (dt * 3.25) / dist))
         distance = snap ? 0 : dist * progress
         p.x += dx * progress
         p.z += dz * progress
