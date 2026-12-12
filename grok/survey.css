@@ -8,5 +8,7 @@
   dialog:has(.survey-lodge) #copy > p { font-size: 1rem; margin: .5rem 0; }
   .survey-lodge section { margin-top: .35rem; padding-top: .25rem; }
   .survey-lodge section p { font-size: 1rem; }
-  .survey-lodge [role=status]:empty { display: none; }
 }
+
+.survey-lodge label[hidden] { display: none; }
+.survey-lodge [role=status]:empty { display: none; }

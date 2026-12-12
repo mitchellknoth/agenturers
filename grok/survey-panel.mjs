@@ -34,7 +34,8 @@ export async function surveyPanel(root, opened, { current, inspect, move }) {
   const routes = document.createElement('div')
   const status = document.createElement('p')
   status.setAttribute('role', 'status')
-  root.append(label, routes, status)
+  status.tabIndex = -1
+  root.append(status, label, routes)
   let busy = false
   function draw() {
     routes.replaceChildren()
@@ -66,10 +67,24 @@ export async function surveyPanel(root, opened, { current, inspect, move }) {
             return
           }
           const latest = fresh.tactics.survey.find(s => s.id === survey.id)
-          if (JSON.stringify(latest) !== JSON.stringify(survey) || !fresh.tactics.legalActions.includes('move')) {
+          const changed = ['direct', 'detour'].filter(k => JSON.stringify(latest[k]) !== JSON.stringify(survey[k]))
+          if (changed.length || !fresh.tactics.legalActions.includes('move')) {
             state = fresh
-            status.textContent = 'Conditions changed or the party is recovering. Review the routes and choose again.'
-            draw()
+            const reason = changed.length === 2 ? 'Both routes changed.'
+              : changed.length ? 'The ' + changed[0] + ' route changed.' : 'The party is recovering.'
+            status.textContent = reason + ' No move spent.'
+            label.hidden = true
+            const review = document.createElement('button')
+            review.textContent = 'Review routes to ' + fresh.hunts.find(h => h.id === survey.id).region
+            review.onclick = () => {
+              label.hidden = false
+              status.textContent = ''
+              draw()
+              select.focus()
+            }
+            routes.replaceChildren(review)
+            status.focus()
+            status.scrollIntoView({ block: 'center', behavior: 'instant' })
             return
           }
           move(opened.self.id, opened.self.rev, latest[key].next)
