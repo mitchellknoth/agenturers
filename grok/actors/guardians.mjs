@@ -3,17 +3,12 @@
 import * as T from 'three'
 import { hunts } from '../regions.mjs'
 import { crownCrystal, iceShard } from './golems.mjs'
-import { joint } from './forge.mjs'
+import { joint, spike, tile } from './forge.mjs'
+import { kiln } from './kiln-regent.mjs'
 
 const tau = 2 * Math.PI
 const horizontal = [Math.PI / 2, 0, 0]
 const sides = [-1, 1]
-function tile(f, parent, color, pos, size, tilt) {
-  f.add(parent, new T.BoxGeometry(), color, pos, size, tilt)
-}
-function spike(f, parent, color, x, y, z, size, tilt = 0, glow = false) {
-  f.add(parent, new T.OctahedronGeometry(), color, [x, y, z], size, [0, 0, tilt], glow)
-}
 function bell(f, parent, radius, y, metal) {
   const profile = [
     [0.16, 1],
@@ -277,26 +272,6 @@ function sexton(f) {
   }
   bell(f, right, 0.2, -0.17, steel)
 }
-function kiln(f) {
-  const { chest, head, left, iron, steel, trim, rune } = f
-  for (const s of sides) {
-    for (let j = 0; j < 2; j++) {
-      const x = s * (0.26 + 0.18 * j),
-        z = -0.25 + j * 0.06,
-        h = 1.47 - j * 0.29
-      f.rod(chest, iron, [x, 0.47, z], [x, h, z], 0.14, 0.105, false, 8)
-      for (const y of [0.75, h - 0.08, h]) f.ring(chest, trim, [x, y, z], 0.118, 0.02, horizontal)
-      spike(f, chest, rune, x, h + 0.035, z, [0.077, 0.11, 0.077], s * 0.25, true)
-    }
-  }
-  f.rod(left, steel, [0, -0.36, 0.1], [0, 0.71, 0.1], 0.044)
-  tile(f, left, iron, [0, 0.67, 0.1], [0.61, 0.31, 0.31])
-  for (const x of [-0.22, 0.22]) tile(f, left, trim, [x, 0.67, 0.1], [0.047, 0.33, 0.325])
-  const fire = joint(chest, 'guardianMotif', 0, 0.35, 0.31)
-  f.gem(fire, rune, [0, 0, 0], [0.195, 0.22, 0.065], null, true)
-  for (let i = -2; i <= 2; i++) f.rod(chest, iron, [i * 0.068, 0.15, 0.39], [i * 0.068, 0.55, 0.39], 0.013)
-  for (const s of sides) spike(f, head, trim, s * 0.15, 0.21, 0, [0.077, 0.25, 0.076], -s * 0.42)
-}
 function colossus(f) {
   // Two rooted prongs frame the suspended ice. The gap below the
   // spinning crystal remains open at the bottom of its bob.
@@ -423,11 +398,13 @@ const designs = {
     },
   },
   'e-43': {
+    effigy: true,
     dress: kiln,
     surface: { metalness: 0.45, roughness: 0.56 },
-    palette: [0x342826, 0x785345, 0xad653a, 0x54232d, 0xff982c],
+    palette: [0x251e2a, 0x584150, 0xdb9850, 0xa53327, 0xff9628],
     animate: (m, t) => {
-      m.scale.y = 0.9 + 0.17 * Math.sin(4.7 * t) + 0.07 * Math.sin(7 * t)
+      m.scale.y = 0.97 + 0.092 * Math.sin(5.5 * t) + 0.041 * Math.sin(11.3 * t)
+      m.rotation.z = 0.014 * Math.sin(3.1 * t)
     },
   },
   'e-44': {

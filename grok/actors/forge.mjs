@@ -13,6 +13,14 @@ export function joint(parent, name, x = 0, y = 0, z = 0) {
   return group
 }
 
+export function tile(f, parent, color, pos, size, tilt) {
+  f.add(parent, new T.BoxGeometry(), color, pos, size, tilt)
+}
+
+export function spike(f, parent, color, x, y, z, size, tilt = 0, glow = false) {
+  f.add(parent, new T.OctahedronGeometry(), color, [x, y, z], size, [0, 0, tilt], glow)
+}
+
 export function forge({ metalness = 0.43, roughness = 0.34, illustrated = false } = {}) {
   const parts = new Map()
   const materials = {
