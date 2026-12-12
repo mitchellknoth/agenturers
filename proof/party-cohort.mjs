@@ -134,7 +134,17 @@ async function run({ leader, guest, route }, round) {
   const earned = wins.reduce((sum, e) => sum + 25 * e.foe.level, 0)
   assert.equal(end.self.xp - start.self.xp, earned)
   assert.equal(awards.reduce((sum,a) => sum + a.earned, 0), personal.self.xp)
-  for (const award of awards.filter(a => a.rev >= startRev)) {
+  const current = awards.slice(0, 2)
+  const publicGuest = await leader.watch(guest.id)
+  assert.equal(publicGuest.self.id, guest.id)
+  assert.equal(publicGuest.self.xp, personal.self.xp)
+  assert.equal(publicGuest.tactics.assists, undefined)
+  assert.equal(publicGuest.tactics.controllers, undefined)
+  assert.deepEqual(current.map(a => a.total), [personal.self.xp, personal.self.xp - current[0].earned])
+  assert.equal(new Set(current.map(a => a.rev)).size, 2)
+  assert.deepEqual(current.map(a => a.foe), wins.map(t => t.foe.name).reverse())
+  for (const award of current) {
+    assert.ok(Number.isSafeInteger(award.rev) && award.rev >= startRev && award.rev < end.self.rev)
     assert.equal(award.captain, captain)
     assert.ok(linked.includes(award.rev))
     const turn = turns.find(e => e.before.rev === award.rev)
@@ -142,7 +152,7 @@ async function run({ leader, guest, route }, round) {
     assert.equal(turn.action, award.action)
     assert.equal(award.earned, 25 * turn.foe.level)
   }
-  console.log({ round, route, moves: own.length + linked.length, linked: linked.length,
+  console.log({ round, route, paid: current.map(({ foe, action, earned }) => ({ foe, action, earned })), moves: own.length + linked.length, linked: linked.length,
     kills: end.self.kills, xp: end.self.xp, guestXp: personal.self.xp, nearby: end.players.length })
   return { leader: end.self, guest: personal.self, awards }
 }
