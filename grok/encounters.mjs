@@ -8,6 +8,7 @@ export const lessons = {
   Glasswing: ['trace', 'wellspring'],
   Ironwright: ['cover', 'challenge'],
   Pathfinder: ['quarry', 'volley'],
+  Marshal: ['vanguard', 'regroup'],
 }
 
 export const partySchema = z
@@ -28,6 +29,7 @@ export function publicParty(hero, row) {
   // A custom leader can block the canonical companion without being that pilot.
   const training = {}
   for (const name of Object.keys(lessons)) {
+    if (name === 'Marshal' && hero.name !== name) continue
     if (hero.name.toLowerCase() !== name.toLowerCase() ||
         (hero.name === name && hero.role === companions.get(name).role))
       training[name] = row[name.toLowerCase()] ?? null

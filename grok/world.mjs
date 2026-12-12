@@ -56,7 +56,7 @@ export const actShape = {
   drill: z.strictObject({
     hero: id, rev, level: z.number().int().positive(), hp: z.number().int().positive(),
     sigil: z.enum(sigils).nullable()
-  }).optional().describe('For confirmed Crownfall training only, copy the basis from the private rehearsal.'),
+  }).optional().describe('For confirmed Crownfall or First Command training, copy the basis from the private rehearsal.'),
   rev,
   sigil: z.enum(sigils).optional(),
   x: coord.optional(),
@@ -74,7 +74,8 @@ export const actSchema = z.strictObject(actShape).refine((a) => {
     (a.sigil !== undefined) === (a.action === 'attune') &&
     (a.member !== undefined) === (a.action === 'assign' || a.action === 'train') &&
     (a.action !== 'train' || lessons[a.member]?.includes(a.skill)) &&
-    (!a.drill || (a.action === 'train' && a.member === 'Ironwright' && a.rev === a.drill.rev)) &&
+    (!a.drill || (a.action === 'train' && ['Ironwright', 'Marshal'].includes(a.member) && a.rev === a.drill.rev)) &&
+    (a.action !== 'train' || a.member !== 'Marshal' || !!a.drill) &&
     (a.controller !== undefined) === (a.action === 'assign') &&
     (a.skill !== undefined) === (a.action === 'train') &&
     (a.x !== undefined) === move &&
@@ -147,6 +148,10 @@ function forecast(hero, enemy, phase, activeRole, setup, skill) {
   const incoming = enemy.level * (charged ? 8 : 4)
   const guarded = charged ? Math.ceil(incoming / 4) : Math.max(1, incoming - 6)
   const ward = hero.sigil === 'stone' ? 3 : 0
+  const vanguard = skill === 'vanguard' && enemy.hp === enemy.maxHp
+  const attack = hero.guard || vanguard ? guarded : incoming
+  const normalRest = hero.guard ? guarded : incoming
+  const rest = skill === 'regroup' && charged ? Math.min(normalRest, 4 * enemy.level) : normalRest
   const prediction = {
     strikeDamage: Math.min(enemy.hp, marked ? strikeBase + markedStrike : strikeWithoutMark),
     markDamage: Math.min(enemy.hp, markWithoutMark + (marked ? 4 : 0)),
@@ -159,11 +164,11 @@ function forecast(hero, enemy, phase, activeRole, setup, skill) {
     ...(activeRole && {
       restCounterDamage: Math.min(
         hero.hp + restHp(hero),
-        Math.max(1, (hero.guard ? guarded : incoming) - ward)
+        Math.max(1, rest - ward)
       )
     }),
-    ...(setup === 'cover' && {
-      attackCounterDamage: Math.min(hero.hp, Math.max(1, (hero.guard ? guarded : incoming) - ward - 6))
+    ...((setup === 'cover' || vanguard) && {
+      attackCounterDamage: Math.min(hero.hp, Math.max(1, attack - ward - (setup === 'cover' ? 6 : 0)))
     }),
     charged,
     moveName: counters[enemy.kind][charged ? 1 : 0]
@@ -178,6 +183,76 @@ function forecast(hero, enemy, phase, activeRole, setup, skill) {
   if (skill === 'wellspring' && hero.hp + restHp(hero) > prediction.restCounterDamage)
     prediction.prepares = { rest: skill }
   return prediction
+}
+
+function counterCost(f, action, guarding) {
+  if (action === 'rest') return f.restCounterDamage
+  if (action === 'guard') return f.guardedDamage
+  return f.attackCounterDamage ?? (guarding ? f.guardedDamage : f.incomingDamage)
+}
+
+function trainingBasis(hero) {
+  return { hero: hero.id, rev: hero.rev, hp: hero.hp, level: hero.level, sigil: hero.sigil }
+}
+
+function firstCommand(hero, mode) {
+  if (
+    !mode?.town ||
+    mode.battle ||
+    !hero.hp ||
+    !hero.sigil ||
+    hero.level < 3 ||
+    hero.xp < 100 ||
+    !Object.hasOwn(mode.training, 'Marshal') ||
+    (!mode.training.Marshal && mode.town !== 'Cinderwatch')
+  )
+    return
+  const seats = mode.party.map(({ name, role }) => ({ name, role }))
+  const chargedTurns = []
+  for (let turn = 1; turn <= 12; turn += seats.length) if (turn % 3 === 0) chargedTurns.push(turn)
+
+  function practice(lesson, opening, firstAction) {
+    const captain = { ...hero, hp: opening ? hero.maxHp : 13, guard: 0 }
+    const foe = { kind: 'wraith', level: 3, maxHp: 120, hp: opening ? 120 : 33, markedMs: 0 }
+    const results = []
+    let phase = opening ? 0 : 2,
+      setup = null
+    for (let turn = 0; turn < (opening ? 2 : 3); turn++) {
+      const slot = turn % seats.length
+      const actor = seats[slot]
+      const action = turn === 0 ? firstAction : 'strike'
+      const f = forecast(
+        captain,
+        foe,
+        phase,
+        actor.role,
+        setup,
+        slot === 0 ? lesson : mode.training[actor.name]
+      )
+      if (action === 'rest') captain.hp += restHp(captain)
+      if (action === 'strike') foe.hp -= f.strikeDamage
+      if (foe.hp) captain.hp -= counterCost(f, action, false)
+      results.push([captain.hp, foe.hp])
+      if (!foe.hp || !captain.hp) break
+      setup = f.prepares?.[action]
+      phase = (phase + 1) % 3
+    }
+    return results
+  }
+  return {
+    basis: trainingBasis(hero),
+    seats,
+    chargedTurns,
+    opening: {
+      vanguard: practice('vanguard', true, 'strike'),
+      regroup: practice('regroup', true, 'strike')
+    },
+    rescue: {
+      vanguard: practice('vanguard', false, 'rest'),
+      guard: practice(null, false, 'guard'),
+      regroup: practice('regroup', false, 'rest')
+    }
+  }
 }
 
 // Timing, opponent and opening phase belong to this rehearsal, independent of the live hunt.
@@ -242,7 +317,7 @@ function crownfallDrill(hero, mode) {
     seat,
     ...rows,
     recommend: { protect: recommend(10), press: recommend(Infinity) },
-    basis: { hero: hero.id, rev: hero.rev, hp: hero.hp, level: hero.level, sigil: hero.sigil }
+    basis: trainingBasis(hero)
   }
 }
 
@@ -490,7 +565,7 @@ export class WorldRoom {
     const mode = publicParty(
       hero,
       this.first(
-        'SELECT p.companions,p.turn,p.glasswing,p.ironwright,p.pathfinder,p.setup,e.id AS target FROM parties p LEFT JOIN enemies e ON e.id=p.target AND e.life=p.life WHERE p.player=?',
+        'SELECT p.companions,p.turn,p.glasswing,p.ironwright,p.pathfinder,p.marshal,p.setup,e.id AS target FROM parties p LEFT JOIN enemies e ON e.id=p.target AND e.life=p.life WHERE p.player=?',
         hero.id
       )
     )
@@ -575,12 +650,14 @@ export class WorldRoom {
       (a) => !['strike', 'mark', 'engage'].includes(a) || canAttack
     )
     const drill = owner && inspect && crownfallDrill(self, mode)
+    const command = owner && inspect && firstCommand(self, mode)
     const tactics = {
       reach,
       restHp: restHp(self),
       sigils: choices,
       ...(owner && training && { training }),
       ...(drill && { drill }),
+      ...(command && { firstCommand: command }),
       ...(owner && mode && { controllers: mode.controllers }),
       guarding: Boolean(guard),
       cooldownMs,
@@ -730,9 +807,9 @@ export class WorldRoom {
       }
       this.event(p.id, p.id, 'assign', 0, p.x, p.z)
     } else if (a.action === 'train') {
-      if (a.drill) {
-        const current = crownfallDrill(p, mode)?.basis
-        if (!current || Object.keys(current).some(key => current[key] !== a.drill[key]))
+      if (a.drill || a.member === 'Marshal') {
+        const current = (a.member === 'Marshal' ? firstCommand(p, mode) : crownfallDrill(p, mode))?.basis
+        if (!a.drill || !current || Object.keys(current).some(key => current[key] !== a.drill[key]))
           throw new WorldError(409, 'Rehearsal changed. Inspect again before choosing a lesson.')
       }
       if (!Object.hasOwn(mode?.training ?? {}, a.member) || !lessons[a.member].includes(a.skill) || mode.training[a.member] === a.skill)
@@ -847,6 +924,10 @@ export class WorldRoom {
     const heal = a.action === 'rest' ? restHp(p) : 0
     const raisingGuard = a.action === 'guard' && !p.guard
     const next = forecast(p, e, row.phase, activeRole, setup, skill)
+    const damage = counterCost(next, a.action, p.guard)
+    const command = skill === 'vanguard' || skill === 'regroup'
+    const savedByCommand = command &&
+      damage < counterCost(forecast(p, e, row.phase, activeRole, setup), a.action, p.guard)
     p.hp += heal
     if (a.action === 'guard') p.guard = 1
     const hit = defensive ? 0 : mark ? next.markDamage : next.strikeDamage
@@ -886,13 +967,13 @@ export class WorldRoom {
     const record = { foe, damage: hit, counter: 0, ...(prepared && { setup: prepared }) }
     if (setup && !defensive) {
       const base = forecast(p, e, row.phase, activeRole, null, skill)
-      if (hit > (mark ? base.markDamage : base.strikeDamage)) record.applied = setup
+      if (hit > (mark ? base.markDamage : base.strikeDamage) ||
+          (hp && damage < counterCost(base, a.action, p.guard))) record.applied = setup
     }
-    const ordinary = p.guard ? next.guardedDamage : next.incomingDamage
-    const damage = defensive
-      ? (a.action === 'rest' ? next.restCounterDamage : next.guardedDamage)
-      : next.attackCounterDamage ?? ordinary
-    if (!defensive && hp && damage < ordinary) record.applied = 'cover'
+    if (hp && savedByCommand) {
+      if (record.applied) record.passive = skill
+      else record.applied = skill
+    }
     const quarryApplied = skill === 'quarry' && a.action === 'strike' &&
       hit > forecast(p, e, row.phase, activeRole, setup).strikeDamage
     if (quarryApplied) {
@@ -909,7 +990,7 @@ export class WorldRoom {
       p.guard = 0
       p.hp -= damage
       this.event(e.id, p.id, 'strike', damage, p.x, p.z)
-      if (defensive) return { response: { foe, damage }, ...(prepared && { setup: prepared }), ...(a.action === 'rest' && { heal }) }
+      if (defensive) return { response: { foe, damage }, ...(record.applied && { applied: record.applied }), ...(prepared && { setup: prepared }), ...(a.action === 'rest' && { heal }) }
       record.counter = damage
       return record
     }
