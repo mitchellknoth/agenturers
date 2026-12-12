@@ -1,0 +1,14 @@
+.survey-lodge label, .survey-lodge select { display: block; width: 100%; box-sizing: border-box; }
+.survey-lodge select { margin-top: .35rem; padding: .65rem; background: #202a28; color: #f7ead4; border: 1px solid #998664; font: inherit; }
+.survey-lodge section { margin-top: .75rem; border-top: 1px solid #776a55; padding-top: .5rem; }
+.survey-lodge h3, .survey-lodge section p { margin: .35rem 0; }
+@media (max-width: 480px) {
+  dialog:has(.survey-lodge) { padding: 1rem; }
+  dialog:has(.survey-lodge) h2 { margin-bottom: .5rem; }
+  dialog:has(.survey-lodge) #copy > p { font-size: 1rem; margin: .5rem 0; }
+  .survey-lodge section { margin-top: .35rem; padding-top: .25rem; }
+  .survey-lodge section p { font-size: 1rem; }
+}
+
+.survey-lodge label[hidden] { display: none; }
+.survey-lodge [role=status]:empty { display: none; }

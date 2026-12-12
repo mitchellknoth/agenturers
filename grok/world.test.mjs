@@ -995,3 +995,46 @@ test('a synthetic Marshal chat learns First Command from its pinned private insp
   const train = watch.replay.find(x => x.action === 'train')
   assert.ok(!JSON.stringify(train).includes('regroup'))
 })
+
+test('Survey Lodge SDK inspection compares eight hunts and spends one pinned move', async t => {
+  const worker = await testWorld(t)
+  const sdk = new Client({ name: 'local-survey', version: '1' })
+  await sdk.connect(new StreamableHTTPClientTransport(new URL('/mcp', worker.origin)))
+  t.after(() => sdk.close())
+  const call = (name, args) => sdk.callTool({ name, arguments: args })
+  const ok = async (name, args) => {
+    const r = await call(name, args)
+    assert.ok(!r.isError, r.content[0].text)
+    return r.structuredContent
+  }
+  let s = await ok('enter_world', { name: 'Marshal', role: 'warden' })
+  const auth = { token: s.token, expectedHero: s.self.id }
+  const act = async (action, extra) => {
+    await waitForCooldown(s)
+    s = await ok('act_in_world', { ...auth, rev: s.self.rev, action, ...extra })
+  }
+  assert.equal((await ok('inspect_world', auth)).tactics.survey, undefined)
+  for (let i = 0; i < 5; i++) await act('move', { x: -40, z: -32 })
+  assert.equal((await ok('inspect_world', auth)).tactics.survey, undefined)
+  await act('party', { party: ['Glasswing'] })
+  const read = await ok('inspect_world', auth)
+  assert.equal(read.tactics.survey.length, 8)
+  assert.equal(read.tactics.survey.find(h => h.id === 'e-40').direct.moves, 3)
+  assert.equal(read.tactics.survey.find(h => h.id === 'e-44').direct.moves, 4)
+  assert.equal((await ok('watch_world', { id: read.self.id })).tactics.survey, undefined)
+  assert.equal((await ok('view_world', auth)).tactics.survey, undefined)
+  const { next } = read.tactics.survey[0].detour
+  await act('party', { party: [] })
+  assert.ok((await call('act_in_world', { ...auth, action: 'move', ...next, rev: read.self.rev })).isError)
+  const wrong = await ok('enter_world', { name: 'Marshal', role: 'warden' })
+  const bad = await fetch(worker.origin + '/world/act', { method: 'POST', headers: {
+    'content-type': 'application/json', authorization: 'Bearer ' + wrong.token, 'x-expected-hero': s.self.id
+  }, body: JSON.stringify({ action: 'move', rev: 0, ...next }) })
+  assert.equal(bad.status, 409)
+  assert.equal((await ok('inspect_world', { token: wrong.token })).self.rev, 0)
+  const fresh = await ok('inspect_world', auth)
+  await act('move', fresh.tactics.survey[0].detour.next)
+  assert.equal(s.self.rev, fresh.self.rev + 1)
+  assert.ok(Math.hypot(s.self.x + 40, s.self.z + 32) <= 12.000001)
+  assert.equal((await ok('inspect_world', auth)).tactics.survey, undefined)
+})

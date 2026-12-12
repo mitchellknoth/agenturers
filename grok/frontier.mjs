@@ -18,6 +18,7 @@ import { commandPanel } from './first-command-panel.mjs'
 import { canPrepareCommand } from './first-command.mjs'
 import { drillPanel } from './drill-panel.mjs'
 import { trainingPanel } from './training.mjs'
+import { atLodge, surveyPanel } from './survey-panel.mjs'
 import { towns, townAt } from './settlements.mjs'
 import './inspection.css'
 import './encounter-hud.css'
@@ -713,6 +714,7 @@ function update(s) {
     if (remaining > 0) recoveryTimer = setTimeout(controls, remaining + 40)
   }
   const before = snapshot?.self
+  const previousTown = snapshot?.town
   const priorTraining = snapshot?.tactics?.training
   const previousHunts = snapshot?.hunts
   const { self, players, enemies: foes, events } = s
@@ -753,6 +755,7 @@ function update(s) {
     $('company').textContent = 'Form party'
   }
   $('zone').textContent = s.town || place(self.x, self.z)
+  if (!watch && atLodge(s) && previousTown !== s.town) notice('Survey Lodge · Open the map to compare hunt routes.')
   $('turn').hidden = !fighting
   if (fighting) {
     const actor = s.party[s.battle.slot]
@@ -940,8 +943,9 @@ function controls() {
     if (type === 'rest') b.lastChild.textContent = snapshot?.self.hp ? 'Rest' : 'Revive'
   }
 }
-async function request(path, body = {}) {
+async function request(path, body = {}, expectedHero) {
   const headers = { 'content-type': 'application/json' }
+  if (expectedHero) headers['x-expected-hero'] = expectedHero
   if (token && path !== 'watch') headers.authorization = 'Bearer ' + token
   const result = await fetch('/world/' + path, {
     method: 'POST',
@@ -1043,7 +1047,7 @@ function poll() {
     parentCard ? 3000 : 2200,
   )
 }
-async function act(action, params = {}) {
+async function act(action, params = {}, expectedHero) {
   const forming = action === 'party' && !snapshot?.party && canEdit()
   if (watch || locked || !snapshot || (!forming && !snapshot.actions.includes(action))) return
   if (performance.now() < ready) {
@@ -1054,7 +1058,7 @@ async function act(action, params = {}) {
   locked = true
   controls()
   try {
-    const s = await request('act', { action, rev: snapshot.self.rev, ...params })
+    const s = await request('act', { action, rev: snapshot.self.rev, ...params }, expectedHero)
     if (g !== generation) return
     update(s)
     if (params.drill && expeditionPlan(snapshot))
@@ -1221,6 +1225,26 @@ $('map').onclick = () => {
       ? 'Following ' + snapshot.self.name + '. Cyan marks hunts with hits in the last minute.'
       : 'Choose a hunt to travel. Cyan rings mark recent fights. Hit in the last 60s before a kill to share XP.',
   )
+  if (!watch && !expedition && atLodge(snapshot)) option('Survey Lodge', () => {
+    cancelTravel()
+    keys.clear()
+    dialog('Survey Lodge', 'Compare uninterrupted moves to a hunt’s home. Foes roam and respawn. Each choice spends only the next move.')
+    const root = document.createElement('div')
+    $('copy').append(root)
+    surveyPanel(root, snapshot, {
+      current: () => watch || expedition ? null : snapshot,
+      inspect: id => request('look', {}, id),
+      move: (id, rev, next) => {
+        if (locked || performance.now() < ready || watch || expedition || snapshot.self.id !== id || snapshot.self.rev !== rev) {
+          root.textContent = 'Party unavailable. Reopen the lodge for a fresh survey.'
+          return
+        }
+        $('panel').close()
+        cancelTravel()
+        act('move', { ...next, rev }, id)
+      }
+    })
+  })
   if (!watch && snapshot.self.hp) {
     const routes = document.createElement('div')
     routes.id = 'routes'
