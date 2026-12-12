@@ -7,6 +7,18 @@ export function counterWarning(enemy, hp, guarding) {
   if (sureMark && sureStrike)
     return { tone: 'finish', text: 'Strike or Mark finishes · No counter' }
   const loss = f.attackCounterDamage ?? (guarding ? f.guardedDamage : f.incomingDamage)
+  if (f.markCounterDamage != null) {
+    function cost(name, hit, guaranteed, risk) {
+      if (guaranteed) return name + ' finishes'
+      const expiry = hit >= enemy.hp ? ' finishes before expiry, else' : ''
+      return name + expiry + (risk >= hp ? ' lethal' : ' −' + risk)
+    }
+    return { tone: 'charged', text: [
+      cost('Strike', f.strikeDamage, sureStrike, loss),
+      cost('Mark', f.markDamage, sureMark, f.markCounterDamage),
+      'Guard −' + f.guardedDamage,
+    ].join(' · ') }
+  }
   const lethal = loss >= hp
   const tone = lethal ? 'charged' : guarding ? 'guarded' : f.charged ? 'charged' : ''
   const suffix = lethal ? ' · Lethal' : guarding ? ' · Guarded' : ''

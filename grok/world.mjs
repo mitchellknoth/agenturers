@@ -1,3 +1,4 @@
+import { runeTrainingOpen } from './rune-rules.mjs'
 import { regentId, hallAction, inHall, hallView, bellTurn, forfeitBell, settleBell } from './hunt-hall.mjs'
 import { lodgeSurvey } from './survey.mjs'
 import { PartyWaits } from './world-waits.mjs'
@@ -149,7 +150,8 @@ function forecast(hero, enemy, phase, activeRole, setup, skill) {
   const quarry = skill === 'quarry' && enemy.hp * 2 <= enemy.maxHp ? 4 : 0
   const strikeBase = strike + quarry + spring + (setup === 'challenge' ? 6 : 0)
   const strikeWithoutMark = strikeBase + (setup === 'trace' ? markedStrike : 0)
-  const markWithoutMark = mark + spring + (setup === 'volley' ? 8 : 0)
+  const dawn = skill === 'dawn' && enemy.hp === enemy.maxHp ? 6 : 0
+  const markWithoutMark = mark + dawn + spring + (setup === 'volley' ? 8 : 0)
   const incoming = enemy.level * (charged ? 8 : 4)
   const guarded = charged ? Math.ceil(incoming / 4) : Math.max(1, incoming - 6)
   const ward = hero.sigil === 'stone' ? 3 : 0
@@ -162,7 +164,10 @@ function forecast(hero, enemy, phase, activeRole, setup, skill) {
   // Equal costs and guaranteed finishes must not identify an unused private lesson.
   const discounted = vanguard && attackCost < ordinaryCost &&
     Math.min(strikeWithoutMark, markWithoutMark) < enemy.hp
+  const ordinaryMark = hero.guard ? Math.max(1, 4 * enemy.level - 6) : 4 * enemy.level
+  const duskCost = Math.min(attackCost, Math.max(1, ordinaryMark - ward - (setup === 'cover' ? 6 : 0)))
   const prediction = {
+    ...(skill === 'dusk' && charged && duskCost < attackCost && markWithoutMark < enemy.hp && { markCounterDamage: duskCost }),
     strikeDamage: Math.min(enemy.hp, marked ? strikeBase + markedStrike : strikeWithoutMark),
     markDamage: Math.min(enemy.hp, markWithoutMark + (marked ? 4 : 0)),
     ...(marked && {
@@ -194,6 +199,7 @@ function forecast(hero, enemy, phase, activeRole, setup, skill) {
 }
 
 function counterCost(f, action, guarding) {
+  if (action === 'mark' && f.markCounterDamage !== undefined) return f.markCounterDamage
   if (action === 'rest') return f.restCounterDamage
   if (action === 'guard') return f.guardedDamage
   return f.attackCounterDamage ?? (guarding ? f.guardedDamage : f.incomingDamage)
@@ -362,6 +368,7 @@ export class WorldRoom {
       CREATE TABLE IF NOT EXISTS hits(enemy TEXT,player TEXT,time INTEGER,PRIMARY KEY(enemy,player));
       CREATE TABLE IF NOT EXISTS companion_credit(enemy TEXT,life INTEGER,captain TEXT,guest TEXT,time INTEGER,PRIMARY KEY(enemy,life,captain,guest));
       CREATE TABLE IF NOT EXISTS hero_replay(player TEXT NOT NULL,rev INTEGER NOT NULL,entry TEXT NOT NULL,PRIMARY KEY(player,rev));
+      CREATE TABLE IF NOT EXISTS rune_memory(player TEXT PRIMARY KEY,partyFact TEXT,personalFact TEXT);
       CREATE TABLE IF NOT EXISTS receipts(player TEXT,rev INTEGER,body TEXT,PRIMARY KEY(player,rev));
       CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,actor TEXT,target TEXT,action TEXT,amount INTEGER,x REAL,z REAL);
       CREATE INDEX IF NOT EXISTS hero_history ON events(${eventHero},id DESC);
@@ -377,6 +384,7 @@ export class WorldRoom {
       const column = alias.toLowerCase()
       if (!partyColumns.includes(column)) this.sql.exec('ALTER TABLE parties ADD COLUMN ' + column + ' TEXT')
     }
+    if (!partyColumns.includes('runeRev')) this.sql.exec('ALTER TABLE parties ADD COLUMN runeRev INTEGER NOT NULL DEFAULT 0')
     if (!partyColumns.includes('openingSlot')) this.sql.exec('ALTER TABLE parties ADD COLUMN openingSlot INTEGER NOT NULL DEFAULT 0')
     if (!this.rows('PRAGMA table_info(events)').some(column => column.name === 'companion'))
       this.sql.exec('ALTER TABLE events ADD COLUMN companion TEXT')
@@ -445,6 +453,7 @@ export class WorldRoom {
     if (!p.hp) return 'captain_down'
     if (p.kills - startKills >= 2) return 'kill_limit'
     if (p.rev - startRev >= 24) return 'revision_limit'
+    if (this.first('SELECT runeRev FROM parties WHERE player=?', p.id)?.runeRev > startRev) return 'rune_changed'
     // At most 23 accepted actions since the baseline, all within replay retention.
     const stop = this.first(
       `SELECT json_extract(entry,'$.action') AS action FROM hero_replay
@@ -538,7 +547,7 @@ export class WorldRoom {
         if (!p) throw new WorldError(401, 'Invalid bearer.')
         // A public ID can narrow the bearer to a watched save, never grant access.
         const expected = req.headers.get('x-expected-hero')
-        if ((hallAction(body.action) || body.opener) && !expected) throw new WorldError(400, 'Pin the captain with expectedHero.')
+        if ((hallAction(body.action) || body.opener || (body.action === 'train' && body.member === 'Runekeeper')) && !expected) throw new WorldError(400, 'Pin the captain with expectedHero.')
         if (body.expedition && !expected) throw new WorldError(400, 'An expedition requires expectedHero.')
         if (expected && expected !== p.id)
           throw new WorldError(409, 'This token belongs to a different hero. Stop this quest.')
@@ -578,7 +587,7 @@ export class WorldRoom {
     const mode = publicParty(
       hero,
       this.first(
-        'SELECT p.companions,p.openingSlot,p.turn,p.glasswing,p.ironwright,p.pathfinder,p.marshal,p.setup,e.id AS target FROM parties p LEFT JOIN enemies e ON e.id=p.target AND e.life=p.life WHERE p.player=?',
+        'SELECT p.companions,p.openingSlot,p.turn,p.glasswing,p.ironwright,p.pathfinder,p.runekeeper,p.marshal,p.setup,e.id AS target FROM parties p LEFT JOIN enemies e ON e.id=p.target AND e.life=p.life WHERE p.player=?',
         hero.id
       )
     )
@@ -604,7 +613,9 @@ export class WorldRoom {
     const { guard, ready, ...self } = hero
     const mode = this.partyState(self)
     const training = mode?.training
-    const partyView = mode && { party: mode.party, town: mode.town, battle: mode.battle }
+    const memory = this.first('SELECT partyFact,personalFact FROM rune_memory WHERE player=?', id)
+    const partyView = mode && { party: mode.party, town: mode.town, battle: mode.battle,
+      ...(memory?.partyFact && { lastPartyRune: JSON.parse(memory.partyFact) }) }
     const actor = mode?.battle && mode.party[mode.battle.slot]
     const reach = roles[self.role].reach
     const distance = (e) => Math.hypot(self.x - e.x, self.z - e.z)
@@ -681,6 +692,7 @@ export class WorldRoom {
       reach,
       restHp: restHp(self),
       sigils: choices,
+      ...(owner && inspect && memory?.personalFact && { lastRune: JSON.parse(memory.personalFact) }),
       ...(owner && training && { training }),
       ...(drill && { drill }),
       ...(command && { firstCommand: command }),
@@ -846,6 +858,10 @@ export class WorldRoom {
       }
       this.event(p.id, p.id, 'assign', 0, p.x, p.z)
     } else if (a.action === 'train') {
+      if (a.member === 'Runekeeper') {
+        if (!runeTrainingOpen || p.level < 5) throw new WorldError(409, 'Rune lessons require open training and level 5.')
+        this.sql.exec('UPDATE parties SET runeRev=? WHERE player=?', p.rev + 1, p.id)
+      }
       if (a.drill || a.member === 'Marshal') {
         const current = (a.member === 'Marshal' ? firstCommand(p, mode) : crownfallDrill(p, mode))?.basis
         if (!a.drill || !current || Object.keys(current).some(key => current[key] !== a.drill[key]))
@@ -1013,6 +1029,18 @@ export class WorldRoom {
     }
     const prepared = next.prepares?.[a.action]
     const record = { foe, damage: hit, counter: 0, ...(prepared && { setup: prepared }) }
+    if (mark && (skill === 'dawn' || skill === 'dusk')) {
+      const without = forecast(p, e, row.phase, activeRole, setup)
+      const amount = skill === 'dawn' ? hit - without.markDamage
+        : hp ? counterCost(without, 'mark', p.guard) - damage : 0
+      if (amount > 0) {
+        record.rune = { skill, amount }
+        this.sql.exec('INSERT INTO rune_memory(player,partyFact) VALUES(?,?) ON CONFLICT(player) DO UPDATE SET partyFact=excluded.partyFact',
+          p.id, JSON.stringify({ ...record.rune, foe: name }))
+        this.sql.exec('INSERT INTO rune_memory(player,personalFact) VALUES(?,?) ON CONFLICT(player) DO UPDATE SET personalFact=excluded.personalFact',
+          guest ?? p.id, JSON.stringify(record.rune))
+      }
+    }
     if (setup && !defensive) {
       const base = forecast(p, e, row.phase, activeRole, null, skill)
       if (hit > (mark ? base.markDamage : base.strikeDamage) ||
