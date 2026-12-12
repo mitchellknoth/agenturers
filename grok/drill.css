@@ -1,0 +1,38 @@
+.drill { text-align: left; }
+.drill > p { margin: 9px 0; }
+.drill .practice { color: var(--gold); text-align: center; }
+.drill-pair { display: flex; justify-content: center; gap: 14px; align-items: center; margin: 12px 0; }
+.drill-pair > div { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 7px; min-width: 0; }
+.drill-pair strong { overflow-wrap: anywhere; }
+.drill-pair .face { --size: 48px; grid-row: span 2; }
+.drill-pair span:not(.face), .drill small { font-size: .87em; color: #bcd9e7; }
+.drill fieldset { border: 0; padding: 0; margin: 10px 0 3px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.drill legend, .drill caption { font: 15px Cinzel; color: #ffe1a6; margin-bottom: 3px; text-align: left; }
+#panel .drill button { font: 15px Cinzel; min-height: 40px; margin: 0; width: 100%; padding: 6px 4px; }
+#panel .drill [aria-pressed=true] { color: var(--gold); border-color: currentColor; background: #443929; }
+.drill table { width: 100%; border-collapse: collapse; text-align: left; margin: 6px 0; }
+.drill td,.drill th { border-bottom: 1px solid #dfecff44; padding: 4px; }
+.drill small { display: block; font-weight: normal; }
+.drill label { display: flex; align-items: center; gap: 6px; padding: 5px 0; }
+.drill input { width: 1.2em; height: 1.2em; }
+#panel .drill [data-close] { margin-top: 5px; }
+@media(max-width:600px) {
+  .drill { font-size: 15px; }
+  .drill-pair .face { --size: 36px; }
+  .drill-pair { gap: 6px; }
+  #panel .drill button { font-size: 13px; }
+}
+
+#panel:has(.drill) { width: min(94%, 700px); max-height: 96dvh; padding: 14px 20px; }
+#panel:has(.drill) h2 { margin-bottom: 6px; }
+#panel .drill p { line-height: 1.18; margin: 5px 0; }
+#panel .drill-pair { margin: 7px 0; }
+#panel .drill small { display: block; margin: 0; letter-spacing: normal; text-transform: none; font: inherit; font-size: .86em; }
+#panel .drill small::before, #panel .drill small::after { content: none; }
+#panel .drill .drill-start { color: #c9e8f0; }
+@media(max-width:600px) {
+  #panel:has(.drill) { padding: 16px 12px; }
+  #panel .drill { line-height: 1.16; }
+  .drill .drill-start { font-size: 14px; }
+  .drill td,.drill th { padding: 3px; }
+}
