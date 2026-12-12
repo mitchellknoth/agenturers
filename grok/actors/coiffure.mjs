@@ -1,3 +1,4 @@
+import { hairlineEdge, hasBrowCut } from './brow-locks.mjs'
 import { silkSweeps, templeFalls } from './silk-sweeps.mjs'
 import { joint } from './forge.mjs'
 import { hairBrush } from './hair-brush.mjs'
@@ -83,15 +84,17 @@ export function coiffure(w, head, alias, base, shine, length) {
   // The narrow openings between lofted tips reveal the shadow of the
   // roots. This fitted lining is wholly beneath the crown, including
   // the off-centre whorl; it ends at the anatomical hairline.
+  const cutBrow = hasBrowCut(alias)
   brush.grid(
     head,
-    32,
-    11,
+    cutBrow ? 60 : 32,
+    cutBrow ? 7 : 11,
     (u, t) => {
-      const a = u * tau - Math.PI,
+      const axis = u * tau - Math.PI
+      const a = cutBrow ? axis - 0.31 * Math.sin(axis) : axis,
         side = (1 - Math.cos(a)) * 0.5
       const ear = alias === 'pathfinder' ? 0.42 * Math.exp(-((Math.abs(a) - 1.65) ** 2) / 0.19) : 0
-      const lat = t * (1.18 + 1.35 * side + 0.12 * Math.sin(a * 2 + 0.4) - ear)
+      const lat = t * (1.18 + 1.35 * side + 0.12 * Math.sin(a * 2 + 0.4) - ear + hairlineEdge(alias, a))
       return [
         0.211 * Math.sin(lat) * Math.sin(a),
         0.108 + 0.252 * Math.cos(lat),
