@@ -573,11 +573,26 @@ test('independent workerd SDK sessions wait for committed party turns and revoca
     assert.ok((await wait(guest, g, extra)).isError)
   const field = (await wait(lead, l)).structuredContent
   assert.equal(field.status, 'ready')
+  assert.deepEqual(field.expedition, { startRev: 1, startKills: 0, battleTarget: null })
+  const enter = { ...auth(l), rev: 1, action: 'engage', target: 'e-0', expedition: field.expedition }
+  assert.ok((await lead('act_in_world', { ...enter, expectedHero: undefined })).isError)
+  const browser = await fetch(worker.origin + '/world/act', {
+    method: 'POST', headers: { authorization: 'Bearer ' + l.token, 'content-type': 'application/json' },
+    body: JSON.stringify({ rev: 1, action: 'engage', target: 'e-0', expedition: field.expedition })
+  })
+  assert.equal(browser.status, 400)
   assert.ok(!('controllers' in field.tactics || 'token' in field))
   assert.deepEqual((await wait(guest, g, { waitMs: 5 })).structuredContent, { status: 'waiting' })
 
+  for (const [action, extra] of [
+    ['party', { party: ['Glasswing'] }], ['assign', { member: 'Glasswing', controller: null }],
+    ['train', { member: 'Glasswing', skill: 'trace' }], ['strike', { target: 'e-0' }]
+  ]) {
+    const r = await lead('act_in_world', { ...auth(l), rev: 1, action, ...extra, expedition: field.expedition })
+    assert.match(r.content[0].text, /unavailable in this expedition/)
+  }
   const waiting = wait(guest, g)
-  await act(1, 'engage', { target: 'e-0' })
+  await act(1, 'engage', { target: 'e-0', expedition: field.expedition })
   assert.match((await wait(guest, g, { waitMs: 1 })).content[0].text, /429/)
   await act(2, 'guard')
   const ready = (await waiting).structuredContent
@@ -586,9 +601,15 @@ test('independent workerd SDK sessions wait for committed party turns and revoca
   assert.equal(ready.self.rev, 3)
   assert.ok(ready.tactics.cooldownMs > 0)
   assert.ok(!('controllers' in ready.tactics || 'training' in ready.tactics))
+  assert.deepEqual(ready.expedition, { ...field.expedition, battleTarget: 'e-0' })
   const captainWait = wait(lead, l)
   await delay(350)
-  const turn = await guest('companion_turn', { ...auth(g), captain: l.self.id, rev: 3, action: 'guard' })
+  assert.ok((await lead('act_in_world', { ...auth(l), rev: 3, action: 'rest', expedition: ready.expedition })).isError)
+  const guestArgs = { ...auth(g), captain: l.self.id, rev: 3, action: 'guard', expedition: ready.expedition }
+  const turn = await guest('companion_turn', guestArgs)
+  assert.ok(!(await guest('companion_turn', guestArgs)).isError)
+  for (const expedition of [undefined, field.expedition, { ...ready.expedition, startRev: 2 }])
+    assert.ok((await guest('companion_turn', { ...guestArgs, expedition })).isError)
   assert.ok(!turn.isError)
   const captainTurn = (await captainWait).structuredContent
   assert.equal(captainTurn.status, 'ready')
@@ -606,6 +627,10 @@ test('independent workerd SDK sessions wait for committed party turns and revoca
   await act(8, 'strike', { target: 'e-0' })
   const ally = await connect('ally-chat')
   const a = (await ally('enter_world', { name: 'Ally', role: 'warden' })).structuredContent
+  const staleGrant = await guest('companion_turn', {
+    ...auth(g), captain: l.self.id, rev: 9, action: 'rest', expedition: ready.expedition
+  })
+  assert.match(staleGrant.content[0].text, /403/)
   const afterKill = wait(lead, l, { startRev: 7 })
   await delay(50)
   assert.match((await wait(lead, l, { startRev: 7, waitMs: 1 })).content[0].text, /429/)

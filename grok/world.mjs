@@ -261,6 +261,7 @@ export class WorldRoom {
     return this.rows(sql, ...args)[0]
   }
   finishReason(p, startRev, startKills) {
+    if (startRev > p.rev || startKills > p.kills) throw new WorldError(409, 'Baseline is in the future.')
     if (!p.hp) return 'captain_down'
     if (p.kills - startKills >= 2) return 'kill_limit'
     if (p.rev - startRev >= 24) return 'revision_limit'
@@ -286,13 +287,14 @@ export class WorldRoom {
         if (!grant || grant.granted >= startRev) throw new WorldError(403, 'Assignment unavailable for this baseline.')
       }
       const p = this.first('SELECT ' + fields + ' FROM players WHERE id=?', captain)
-      if (startRev > p.rev || startKills > p.kills) throw new WorldError(409, 'Baseline is in the future.')
       const mode = this.partyState(p)
       const seat = mode?.battle && mode.party[mode.battle.slot]
       const controller = seat?.controlled && mode.controllers[seat.name]
       const reason = this.finishReason(p, startRev, startKills)
       if (reason || (guest ? controller === caller : !controller)) {
-        const status = reason ? { status: 'finished', reason } : { status: 'ready' }
+        const status = reason ? { status: 'finished', reason } : {
+          status: 'ready', expedition: { startRev, startKills, battleTarget: mode?.battle?.target ?? null }
+        }
         return { result: { ...status, ...this.snapshot(captain, Date.now()) } }
       }
       return { target: mode?.battle?.target }
@@ -356,6 +358,7 @@ export class WorldRoom {
         if (!p) throw new WorldError(401, 'Invalid bearer.')
         // A public ID can narrow the bearer to a watched save, never grant access.
         const expected = req.headers.get('x-expected-hero')
+        if (body.expedition && !expected) throw new WorldError(400, 'An expedition requires expectedHero.')
         if (expected && expected !== p.id)
           throw new WorldError(409, 'This token belongs to a different hero. Stop this quest.')
         if (op === 'companion') {
@@ -577,7 +580,11 @@ export class WorldRoom {
     )
   }
   act(p, a, now, changed, grant) {
-    const key = JSON.stringify(receiptFields(a, grant))
+    const fields = receiptFields(a, grant)
+    const window = a.expedition
+    const key = JSON.stringify(window
+      ? ['expedition', window.startRev, window.startKills, window.battleTarget, fields]
+      : fields)
     if (p.rev !== a.rev) {
       if (
         this.first('SELECT body FROM receipts WHERE player=? AND rev=?', p.id, a.rev)?.body === key
@@ -585,12 +592,24 @@ export class WorldRoom {
         return
       throw new WorldError(409, 'Revision conflict. Inspect current state.')
     }
+    const mode = this.partyState(p)
+    const battle = mode?.battle
+    if (window) {
+      if (grant && grant.granted >= window.startRev)
+        throw new WorldError(403, 'Assignment unavailable for this baseline.')
+      const reason = this.finishReason(p, window.startRev, window.startKills)
+      if (reason) throw new WorldError(409, 'Expedition finished: ' + reason)
+      if ((battle?.target ?? null) !== window.battleTarget)
+        throw new WorldError(409, 'Expedition battle changed.')
+      if (!grant && battle && mode.party[battle.slot].controlled)
+        throw new WorldError(409, 'Wait for the assigned companion.')
+      const allowed = battle ? ['strike', 'mark', 'guard', 'rest', 'flee'] : ['move', 'engage', 'attune', 'rest']
+      if (!allowed.includes(a.action)) throw new WorldError(409, 'Action unavailable in this expedition.')
+    }
     if (p.ready > now) throw new WorldError(429, 'Action cooling down.')
     if (!p.hp && a.action !== 'rest') throw new WorldError(409, 'Rest to respawn.')
     changed.add(p.id)
     const before = replayState(p)
-    const mode = this.partyState(p)
-    const battle = mode?.battle
     if (grant && (!battle || !battle.slot || mode.party[battle.slot].name !== grant.member))
       throw new WorldError(409, 'Wait for the assigned battle slot.')
     if (mode && !partyActions(p, mode, sigilChoices(p)).includes(a.action))
