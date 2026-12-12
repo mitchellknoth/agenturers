@@ -243,3 +243,9 @@ test('a replay distinguishes training, preparing a skill and spending it after a
   assert.match(mark.outgoing, /Wellspring.*4 damage/)
   assert.match(strike.summary, /Trace.*6 damage/)
 })
+
+test('assignments replay as town activity without a combat pose', () => {
+  const shot = encounter(self, { action: 'assign', before, after: { ...before, rev: 5 } })
+  assert.equal(shot.summary, 'Bot assignment updated in town')
+  assert.deepEqual(shot.events, [])
+})

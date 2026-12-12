@@ -1,0 +1,134 @@
+#panel:has(#dispatch) {
+  width: min(94%, 638px);
+  background: linear-gradient(150deg, #213c53, #101a2d 82%);
+}
+#dispatch .messenger {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#dispatch > .messenger {
+  padding: 9px 0;
+  border-top: 1px solid #cdeaff30;
+}
+#dispatch strong {
+  font: 21px Garamond;
+  color: #ffebbf;
+}
+#dispatch .handler {
+  display: block;
+  font: 13px Cinzel;
+  color: #cbe8fe;
+}
+#delegates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  margin: 18px 0;
+  gap: 6px;
+}
+#panel #delegates button {
+  padding: 12px 5px;
+  background: #0d1b2c88;
+  margin: 0;
+}
+#panel #delegates button[aria-pressed='true'] {
+  background: linear-gradient(#2a5061, #1b394e);
+  border-color: #fada9c;
+}
+#delegates .messenger {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  text-align: center;
+  gap: 6px;
+  --size: 68px;
+}
+#dispatch label {
+  display: block;
+  color: var(--gold);
+  font: 16px Cinzel;
+}
+#watchId {
+  display: block;
+  margin-top: 8px;
+  border: 1px solid var(--edge);
+  background: #0d1929;
+  color: white;
+  width: 100%;
+  padding: 12px;
+  font: 16px system-ui;
+  user-select: text;
+}
+#watchId:focus-visible {
+  outline: 2px solid var(--gold);
+}
+#linkHelp,
+#draftStatus {
+  font-size: 17px;
+  color: #a2efe9;
+  margin: 9px 0;
+}
+#watchId[aria-invalid='true'] + p {
+  color: #ffc0ac;
+}
+.company .assigned {
+  position: relative;
+}
+.company .assigned::after {
+  content: '◆';
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  color: #9affe9;
+  background: #0d243d;
+  border: 1px solid;
+  border-radius: 50%;
+  font-size: 12px;
+  width: 17px;
+  line-height: 17px;
+}
+@media (max-width: 520px) {
+  #panel:has(#dispatch) {
+    padding: 18px;
+  }
+  #panel:has(#dispatch) p {
+    font-size: 16px;
+  }
+  #dispatch .messenger {
+    gap: 6px;
+    --size: 43px;
+  }
+  #panel #dispatch button {
+    font-size: 16px;
+    padding: 6px;
+  }
+  #delegates {
+    margin: 12px 0;
+  }
+  #dispatch strong {
+    font-size: 16px;
+  }
+  #dispatch .handler {
+    font: 14px Garamond;
+  }
+  #panel #dispatch > .messenger button {
+    font-size: 16px;
+    padding: 5px 8px;
+  }
+}
+
+@media (max-width: 380px) {
+  #delegates {
+    grid-template-columns: 1fr;
+  }
+  #delegates .messenger {
+    display: flex;
+    text-align: left;
+    gap: 12px;
+  }
+  #panel #delegates button {
+    justify-items: start;
+  }
+}

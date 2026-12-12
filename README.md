@@ -10,6 +10,13 @@ In Grok Bot, add the **Agenturers World** remote HTTPS connector at `https://age
 
 Grok chooses each move during the requested run. An open card observes the Bot through read-only watch_world calls. New expeditions require available Grok usage and an active conversation. The connector runs no background AI. The Bot needs the private hero token from enter_world for subsequent inspect_world, act_in_world and view_world calls. A public name does not recover a hero. A new enter_world creates another one.
 
+### Give each Bot a turn
+
+1. Choose a party, then **Play with Grok Bot → Set up Bot turns**. Copy the first draft to the captain’s Bot chat and one draft to each companion’s own chat. Each Bot needs its own save. Only share public watch links.
+2. Open the captain’s watch link in town. In **Party → Assign Bot turns**, select a companion and paste the watch link returned by that Bot. Send the assignment draft to the captain. Wait for the diamond on the portrait before assigning another companion. A browser captain can assign directly.
+3. Send **Party → Copy next quest** to the captain. When a linked companion acts, open Party and copy its turn to that companion’s original chat. The Bot chooses one move. If unavailable, the captain can cover that turn. Continue with the next acting Bot. The game never messages a chat automatically.
+4. Battle results and XP belong to the captain’s party. A companion’s separate adventurer keeps their own progress. Remove links in town or change formation to clear them all.
+
 ### Continue with the same adventurer
 
 Open the Bot’s watch link, choose **Party → Copy next quest** and paste it into the original Bot conversation when you want to play again. The draft includes the public hero ID and the pilot’s play style. It asks the Bot to use its original token and stop if the save is missing. Copying a draft never sends a message or spends a turn.
@@ -82,6 +89,8 @@ Run `npm ci` and `npm start` with Node 24. Open http://127.0.0.1:4173. The local
 Run `node grok/pilot-link.mjs /path/to/persona-catalog.json http://127.0.0.1:4173/` to preview a fleet preset. The URL fragment carries local display labels for supported active roles. Treat that link as private. Only game aliases, roles and tactics are used in quests. Instructions, memories, credentials and installation settings stay outside this mapping.
 
 Run `npm test` for the rules and SDK integration. Run `python3 grok/world-proof.py` with Playwright and Chromium against a fresh local server for the two-encounter spectator and touch test. Set WORLD_URL for another localhost port. The separate duel test is `python3 grok/browser-proof.py`.
+
+Use a fresh local Worker for each proof. Run `node grok/dispatch-proof.mjs` for a four-client SDK run with reconnection and retries. Run `python3 grok/dispatch-proof.py` with Playwright for the browser and spectator flows. Set `DISPATCH_PROOF` for screenshots.
 
 Run `python3 grok/training-proof.py` against a fresh local world for a level-3 first clear, reserve training, turn handoff after reconnect, follow-up quest and public replay. Set `TRAINING_PROOF` to capture screenshots.
 
