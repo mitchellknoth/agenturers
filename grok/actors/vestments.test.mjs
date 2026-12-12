@@ -150,7 +150,7 @@ test('both sash tails share the skirt draw and move below the knee with the fabr
   try {
     const skirt = actor.root.getObjectByName('panels')
     const { position, uv } = skirt.geometry.attributes
-    const tails = [new Set(), new Set()]
+    const tails = [0, 0]
     const rest = new Vector3(),
       posed = new Vector3()
     actor.update(0.08, true, 0.28)
@@ -160,10 +160,43 @@ test('both sash tails share the skirt draw and move below the knee with the fabr
       if (position.getY(i) > -0.5) continue
       rest.fromBufferAttribute(position, i)
       skirt.getVertexPosition(i, posed)
-      if (rest.distanceTo(posed) > 0.03) tails[uv.getX(i) < 0.38 ? 0 : 1].add(i)
+      if (rest.distanceTo(posed) > 0.03) tails[uv.getX(i) < 0.38 ? 0 : 1]++
     }
-    assert.ok(tails.every((indices) => indices.size > 3))
+    assert.ok(tails.every((count) => count > 3))
   } finally {
     actor.dispose()
+  }
+})
+
+test('both short capes clear the jacket over the shoulder blades through the idle swing', () => {
+  for (const [name, yaw] of [
+    ['Marshal', 0.0924],
+    ['Ironwright', -0.1386],
+  ]) {
+    const actor = createActor('warden', name)
+    try {
+      const back = actor.root.getObjectByName('chest')
+      const mantle = back.getObjectByName('mantle')
+      // Sample the limits of the breathing pitch, both idle and in the roster.
+      for (const pitch of [-0.06, 0, 0.045, 0.1, 0.155]) {
+        for (const angle of [0, yaw]) {
+          mantle.rotation.set(pitch, angle, 0)
+          actor.root.updateMatrixWorld(true)
+          for (const x of [-0.02, 0.02]) {
+            const origin = back.localToWorld(new Vector3(x, 0.445, -0.6))
+            const ray = new Raycaster(
+              origin,
+              new Vector3(0, 0, 1).transformDirection(back.matrixWorld),
+            )
+            const firstSurface = (mesh) =>
+              ray.intersectObject(back.getObjectByName(mesh))[0].distance
+            const gap = firstSurface('jacket') - firstSurface('train')
+            assert.ok(gap > 0.001, name + ' rear clearance ' + gap)
+          }
+        }
+      }
+    } finally {
+      actor.dispose()
+    }
   }
 })

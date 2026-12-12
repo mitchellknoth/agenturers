@@ -227,8 +227,15 @@ function train(w, mantle, { artist, scout, accent }, tile) {
       (compact ? 0.009 : 0.015 + 0.017 * t) * Math.sin(u * 25.1 + 0.6 * t) * Math.sqrt(t)
     const x = across * flare + side * (compact ? 0.006 * wave : 0.045 * wave + 0.035 * t * t)
     const y = 0.054 - fall * t - 0.03 * v * v
+    // Keep the crest clear of the moving shoulder blades, leaving the
+    // collar seam, outer edges and the free hem at their original depth.
+    const ease =
+      0.016 *
+      smoothstep(t, 0, 0.13) *
+      (1 - smoothstep(t, 0.34, 0.68)) *
+      (1 - smoothstep(v, 0.27, 0.8))
     const z = compact
-      ? -0.024 - 0.057 * Math.sin(t * 2.48) - 0.03 * t + 0.05 * v * v + pleat
+      ? -0.024 - ease - 0.057 * Math.sin(t * 2.48) - 0.03 * t + 0.05 * v * v + pleat
       : -0.041 - 0.169 * wave - 0.026 * t - 0.045 * Math.sin(t * 5.1) + 0.025 * v * v + pleat
     const paintT = compact ? t : t < 0.53 ? t * 1.51 : 0.8 + (t - 0.53) * 0.42
     return [x, y, z, 1 - u, paintT, 1]
@@ -341,7 +348,10 @@ export function sleeve(w, arm, hand, side, style) {
       const xyz = cut(u, v)
       const a = tau * (u - 0.5)
       const angle = Math.sin(a - 0.41 * side)
-      const paint = smoothstep(Math.cos(a - 0.41 * side), -0.52, 0.07)
+      const front = smoothstep(Math.cos(a - 0.41 * side), -0.52, 0.07)
+      // Fold the cloth print around the rolled sleeves, keeping the back
+      // slightly darker so the seam stays legible from the travel camera.
+      const paint = rolled || windbreaker ? 0.74 + 0.26 * front : front
       const t = (0.053 - xyz[1]) * (windbreaker || rolled ? 2.34 : 1.76)
       const start = tile === 0 ? 0.42 : tile === 1 ? 0.28 : wide ? 0.29 : 0
       return [...xyz, 0.5 + side * (0.33 + 0.132 * side * angle), start + t * (1 - start), paint]
