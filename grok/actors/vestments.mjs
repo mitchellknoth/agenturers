@@ -463,6 +463,8 @@ export function sleeve(w, arm, hand, side, style) {
     const bare = rolled && v < 0.76 ? 1 : 0
     return [...forearm(u, v), x, t, 0.85 + 0.15 * smoothstep(co, -0.38, 0.1), bare]
   })
+  // Stitch both piping colors into one textile batch. This leaves the
+  // extra wrist joint within the original two trim and glove draws.
   for (const [v, dist, c] of [
     [rolled || windbreaker ? 0.778 : 0.052, 0.052, ink],
     [rolled || windbreaker ? 0.79 : 0.094, 0.011, gold],
@@ -475,7 +477,7 @@ export function sleeve(w, arm, hand, side, style) {
       24,
       1,
       (u, t) => forearm(u, v + t * dist, c === gold ? 0.0024 : 0.001),
-      c === ink,
+      true,
     )
   }
 }

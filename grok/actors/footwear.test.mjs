@@ -37,6 +37,7 @@ test('four separate fingers extend below the glove with the equipment grip stowe
   for (const { role, name } of pilots) {
     const actor = createActor(role, name)
     try {
+      actor.poseForRoster()
       for (const side of [-1, 1]) {
         const hand = localBone(actor, 'hand' + side)
         // Equipment shares the grip joint and must not count as finger geometry.

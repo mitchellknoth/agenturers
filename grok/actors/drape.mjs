@@ -36,6 +36,8 @@ export function bakeDrape(bone, merged, sources) {
     new BufferAttribute(side, 3, true),
     new BufferAttribute(trail, 3, true),
   ]
+  merged.morphAttributes.position[0].name = 'drapeSide'
+  merged.morphAttributes.position[1].name = 'drapeTrail'
 }
 
 // Closed-form damped spring with a fixed target over one sample. Angular
@@ -69,7 +71,8 @@ export function secondaryMotion(rig) {
     fabric = [],
     scarf = []
   rig.traverse((mesh) => {
-    if (mesh.morphTargetInfluences)
+    // Gloves and other pose shapes have their own animation drivers.
+    if (mesh.morphTargetDictionary?.drapeSide === 0 && mesh.morphTargetDictionary.drapeTrail === 1)
       (mesh.parent.name === 'tresses' ? hair : mesh.parent.name === 'mantle' ? scarf : fabric).push(
         mesh.morphTargetInfluences,
       )

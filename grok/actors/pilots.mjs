@@ -151,7 +151,8 @@ function augur({ rod, left, cloth }) {
 }
 
 function pathfinder({ rod, gem, left, trim, rune }) {
-  rod(left, trim, [0, -0.1, 0.085], [-0.18, 0.35, 0.13], 0.045, 0.081)
+  rod(left, trim, [0.013, -0.133, 0.082], [-0.056, 0.04, 0.099], 0.036, 0.037)
+  rod(left, trim, [-0.056, 0.04, 0.099], [-0.18, 0.35, 0.13], 0.043, 0.081)
   gem(left, rune, [-0.18, 0.35, 0.13], [0.065, 0.028, 0.062], null, true)
 }
 

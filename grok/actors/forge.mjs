@@ -1,5 +1,6 @@
 // Bake ornaments into their rigid bone. Every copy of a kind reuses these buffers.
 import * as T from 'three'
+import { bakeHand } from './hand-poses.mjs'
 import { bakeDrape } from './drape.mjs'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -62,7 +63,10 @@ export function forge({ metalness = 0.43, roughness = 0.34, illustrated = false 
       : new T.Quaternion().setFromEuler(new T.Euler(...(orientation || [0, 0, 0])))
     matrix.compose(new T.Vector3(...pos), quat, new T.Vector3(...size))
     geometry.applyMatrix4(matrix)
-    const surface = geometry.index ? geometry.toNonIndexed() : geometry
+    // Wrist batches contain only parametric shells. Preserve their shared
+    // vertices so the second glove pose has one sample per grid point.
+    const indexed = parent.name.startsWith('wrist')
+    const surface = geometry.index && !indexed ? geometry.toNonIndexed() : geometry
     surface.deleteAttribute('uv')
     if (!surface.hasAttribute('normal')) surface.computeVertexNormals()
     if (!surface.hasAttribute('color')) {
@@ -114,7 +118,8 @@ export function forge({ metalness = 0.43, roughness = 0.34, illustrated = false 
     add(p, geo, c, [0, 0, 0], [1, 1, 1], null, lit)
   }
   // A sampled shell carries continuous normals across the rigid bone's baked batch.
-  function shell(parent, color, columns, rows, point, textile = false) {
+  function shell(parent, color, columns, rows, point, textile = false, fold) {
+    const folded = fold && []
     const vertices = [],
       indices = [],
       colors = []
@@ -122,6 +127,7 @@ export function forge({ metalness = 0.43, roughness = 0.34, illustrated = false 
     for (let j = 0; j <= rows; j++) {
       for (let i = 0; i <= columns; i++) {
         vertices.push(...point(i / columns, j / rows))
+        if (fold) folded.push(...fold(i / columns, j / rows))
         if (typeof color === 'function') {
           rgb.setHex(color(i / columns, j / rows))
           colors.push(rgb.r, rgb.g, rgb.b)
@@ -137,7 +143,15 @@ export function forge({ metalness = 0.43, roughness = 0.34, illustrated = false 
     geometry.setIndex(indices)
     if (colors.length) geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
     geometry.computeVertexNormals()
-    return add(parent, geometry, color, [0, 0, 0], [1, 1, 1], null, textile ? 'textile' : false)
+    const surface = add(parent, geometry, color, [0, 0, 0], [1, 1, 1], null, textile ? 'textile' : false)
+    if (fold) {
+      const closed = new T.BufferGeometry()
+      closed.setAttribute('position', new T.Float32BufferAttribute(folded, 3))
+      closed.setIndex(indices)
+      closed.computeVertexNormals()
+      surface.userData.fold = closed
+    }
+    return surface
   }
   function flexShell(...args) {
     shell(...args).userData.flexible = true
@@ -168,6 +182,7 @@ export function forge({ metalness = 0.43, roughness = 0.34, illustrated = false 
         if (!geometries.length) continue
         const merged = mergeGeometries(geometries)
         if (illustrated) bakeDrape(bone.name, merged, geometries)
+        if (illustrated && bone.name.startsWith('wrist')) bakeHand(merged, geometries)
         bone.add(new T.Mesh(merged, materials[surface]))
       }
   }

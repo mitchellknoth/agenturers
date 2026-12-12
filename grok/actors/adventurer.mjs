@@ -3,12 +3,13 @@ import { bakeFringe } from './face-paint.mjs'
 import { forge, joint } from './forge.mjs'
 import { greave, sleeve, waist, trousers } from './vestments.mjs'
 import { livery } from './livery.mjs'
+import { curl, palmShape, setHandProp } from './hand-poses.mjs'
 import { portrait } from './portrait.mjs'
 
 const tau = Math.PI * 2
 const dark = 0x222130
 // Each ring is [height, half width, half depth, sagittal offset].
-function section(w, bone, color, rings) {
+function section(w, bone, color, rings, fold) {
   w.shell(
     bone,
     color,
@@ -19,6 +20,7 @@ function section(w, bone, color, rings) {
       return [x * Math.sin(u * tau), y, z * Math.cos(u * tau) + d]
     },
     true,
+    fold,
   )
 }
 
@@ -153,7 +155,7 @@ function legs(w, body, side, style) {
   }
 }
 
-function glove(w, hand, side, { skin, artist, scout, order }) {
+function glove(w, hand, side, { skin, artist, scout, order }, held) {
   const openFingers = artist || scout || order === 1
   const ungloved = order === 3 && side === 1
   const leather = artist ? 0x34303c : scout ? 0x383631 : 0x302c32
@@ -163,12 +165,13 @@ function glove(w, hand, side, { skin, artist, scout, order }) {
   const wristDepth = y => order === 1 ? 0.15 * Math.max(0, -0.236 - y) : 0
   const nail = new T.Color(skin).lerp(new T.Color(0xbb898b), 0.24).getHex()
   const palmRings = [
-    [-0.17, 0.030, 0.034], [-0.23, 0.026, 0.023], [-0.248, 0.028, 0.022],
+    [-0.202, 0.029, 0.029], [-0.23, 0.026, 0.023], [-0.248, 0.028, 0.022],
     [-0.264, 0.034, 0.021, 0.001], [-0.283, 0.039, 0.019, 0.004],
     [-0.300, 0.037, 0.015, 0.005], [-0.306, 0.029, 0.011, 0.007], [-0.310, 0.012, 0.007, 0.008],
     [-0.310, 0, 0, 0.008],
   ]
-  section(w, hand, palm, palmRings.map(([y, x, z, depth = 0]) => [y, x, z, depth + wristDepth(y)]))
+  section(w, hand, palm, palmRings.map(([y, x, z, depth = 0]) => [y, x, z, depth + wristDepth(y)]),
+    held ? palmShape(side) : undefined)
   if (!ungloved) {
     section(w, hand, 0x49434b, [
       [-0.229, 0.028, 0.025], [-0.24, 0.029, 0.024],
@@ -176,24 +179,31 @@ function glove(w, hand, side, { skin, artist, scout, order }) {
   }
   // A continuous tapered section bends around the finger pads. The frame
   // follows the tangent so the distal section can turn back toward the palm.
-  function digit(path, radii, thumb = false) {
-    const curve = new T.CatmullRomCurve3(path.map(([x, y, z]) => new T.Vector3(x, y, z + wristDepth(y))))
+  function contour(path, radii, thumb, folded) {
+    const curve = new T.CatmullRomCurve3(path.map(([x, y, z]) =>
+      new T.Vector3(x, y, z + (folded ? 0 : wristDepth(y)))))
     const samples = [0, 0.18, 0.37, 0.39, 0.56, 0.75, 0.905, 0.978, 1]
     const frames = radii.map((r, i) => {
       const t = samples[i]
       const along = curve.getTangent(t)
-      const across = new T.Vector3(1, 0, 0).addScaledVector(along, -along.x).normalize()
+      const across = folded ? new T.Vector3(0, 1, 0) : new T.Vector3(1, 0, 0)
+      across.addScaledVector(along, -across.dot(along)).normalize()
       return { center: curve.getPoint(t), across, pad: along.clone().cross(across), r }
     })
+    return (u, v) => {
+      const f = frames[Math.round(v * (frames.length - 1))]
+      return f.center.clone().addScaledVector(f.across, f.r * Math.cos(tau * u))
+        .addScaledVector(f.pad, -f.r * (thumb ? 0.88 : 0.78) * Math.sin(tau * u)).toArray()
+    }
+  }
+  function digit(index, path, radii) {
     function pigment(u, v) {
       if (!ungloved && (!openFingers || v < 3 / 8)) return leather
       return v >= 0.75 && v < 1 && Math.sin(tau * u) > 0.78 ? nail : skin
     }
-    w.shell(hand, pigment, 8, frames.length - 1, (u, v) => {
-        const f = frames[Math.round(v * (frames.length - 1))]
-        return f.center.clone().addScaledVector(f.across, f.r * Math.cos(tau * u))
-          .addScaledVector(f.pad, -f.r * (thumb ? 0.88 : 0.78) * Math.sin(tau * u)).toArray()
-      }, true)
+    const open = contour(path, radii, index === 4, false)
+    const closed = held ? contour(curl(side, index), radii, index === 4, true) : undefined
+    w.shell(hand, pigment, 8, radii.length - 1, open, true, closed)
   }
   for (let j = 0; j < 4; j++) {
     const x = side * (j - 1.5) * 0.0185
@@ -201,18 +211,18 @@ function glove(w, hand, side, { skin, artist, scout, order }) {
     const length = [0.072, 0.080, 0.071, 0.057][j]
     const bend = (artist ? 0.017 : scout ? 0.024 : 0.031) + j * 0.006
     const r = (warden ? 0.0111 : 0.0102) - j * 0.00065
-    digit([
+    digit(j, [
       [x, y, 0.003], [x * 1.09, y - length * 0.32, 0.007],
       [x * 1.20, y - length * 0.66, 0.006 + bend * 0.40],
       [x * 1.24, y - length * 0.86, 0.007 + bend * 0.78],
       [x * (warden ? 1.11 : 1.18), y - length * (warden ? 0.95 : 1.02) + 0.001 * j, 0.008 + bend * (warden ? 1.26 : 1)],
     ], [r, r, r * 0.98, r * 0.87, r * 0.93, r * 0.74, r * 0.69, r * 0.49, 0])
   }
-  digit([
+  digit(4, [
     [-side * 0.020, -0.258, 0.003], [-side * 0.034, -0.272, 0.011],
     [-side * 0.043, -0.289, 0.020], [-side * 0.046, -0.304, 0.029],
     [-side * 0.043, -0.317, 0.036],
-  ], [0.015, 0.014, 0.013, 0.0115, 0.012, 0.010, 0.009, 0.007, 0], true)
+  ], [0.015, 0.014, 0.013, 0.0115, 0.012, 0.010, 0.009, 0.007, 0])
 }
 
 const cuts = [
@@ -305,9 +315,13 @@ export function buildAdventurer(kind, design, alias, palette, equip) {
     const arm = joint(chest, 'arm' + side, side * (slim ? 0.172 : 0.193), slim ? 0.48 : 0.506, 0)
     const hand = joint(arm, 'hand' + side, 0, -0.309, 0.008)
     sleeve(w, arm, hand, side, style)
-    glove(w, hand, side, style)
-    const grip = joint(hand, 'grip' + side, 0, -0.31, 0.036)
+    // Author everything in the same forearm space and pivot at the cuff.
+    const wrist = joint(hand, 'wrist' + side)
+    wrist.pivot = new T.Vector3(0, -0.224, 0)
+    const grip = joint(wrist, 'grip' + side, 0, -0.31, 0.036)
     grip.scale.setScalar(0.76)
+    const held = setHandProp(w, grip, kind, key, side, ink, gold)
+    glove(w, wrist, side, style, held)
     hands.push(grip)
     equip(w, grip, kind, side, design, palette)
   }
