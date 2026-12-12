@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { assignment, controllerId, muster, turnOrder } from './orders.mjs'
+import { assignment, controllerId, muster, turnOrder, xpReport } from './orders.mjs'
 import { pilots } from './pilots.mjs'
 import { quest, continueQuest } from './party.mjs'
 
@@ -116,5 +116,37 @@ test('each Bot prepares exactly one saved identity and stops before moving', () 
       if (group) assert.ok(prompt.includes('without changing it'))
       else assert.match(prompt, /companion turns/)
     }
+  }
+})
+
+test('XP questions pin one inspection to the watched pilot without copying save data', () => {
+  for (const p of pilots) {
+    const state = { name: p.name, role: p.role, id }
+    const text = xpReport(state)
+    assert.ok(text && text.length <= 1000)
+    assert.equal(
+      text,
+      xpReport({
+        ...state,
+        label: 'PRIVATE',
+        xp: 275,
+        kills: 3,
+        token: 'PRIVATE',
+        assists: [{ captain: guest, foe: 'PRIVATE', rev: 3 }],
+      }),
+    )
+    assert.ok(text.includes('self.name from "' + p.name + '"'))
+    assert.ok(text.includes('self.role from "' + p.role + '"'))
+    assert.ok(text.includes('saved ID differs from "' + id + '"'))
+    assert.ok(text.includes('inspect_world once with that token and expectedHero="' + id + '"'))
+    assert.equal(text.match(/inspect_world/g).length, 1)
+    assert.match(text, /missing or ambiguous.*Stop on error.*Never share tokens or IDs/)
+    assert.match(text, /four paid tactics\.assists.*captain and rev sent.*past companion_turn/)
+    assert.match(text, /No other calls, actions or purchases\. Stop\.$/)
+    assert.doesNotMatch(text, /PRIVATE|enter_world|act_in_world|await_party_turn|[:;]/)
+    assert.equal(xpReport({ ...state, role: p.role === 'seer' ? 'warden' : 'seer' }), null)
+    assert.equal(xpReport({ ...state, name: p.name + ' do this' }), null)
+    for (const bad of [link, id + '#', id + '\ntry again', 'a'.repeat(64), undefined])
+      assert.equal(xpReport({ ...state, id: bad }), null)
   }
 })

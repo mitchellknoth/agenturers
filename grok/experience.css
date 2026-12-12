@@ -1,0 +1,237 @@
+/* Keep the hero meters in their original slot, with one large touch target. */
+#status #experience {
+  width: 100%;
+  display: block;
+  text-align: left;
+  padding: 0;
+  font: inherit;
+  line-height: inherit;
+  text-shadow: inherit;
+  border: none;
+  background: transparent;
+  min-height: 44px;
+  opacity: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#status #experience:focus-visible {
+  outline-offset: 0;
+}
+#experience:not(:disabled) #progress::after {
+  content: '›';
+  margin-left: 0.34em;
+  color: var(--gold);
+}
+#experience:hover:not(:disabled) #progress {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+#panel:has(.hero-record) {
+  width: min(94%, 458px);
+  max-height: 93dvh;
+  padding: 26px;
+  background:
+    radial-gradient(ellipse at top left, #293b4a, transparent 62%),
+    linear-gradient(135deg, #13212b, #0b111b);
+}
+#panel:has(.hero-record) h2 {
+  font: 14px Cinzel;
+  letter-spacing: 0.14em;
+  margin: 3px 40px 20px 0;
+}
+.hero-record {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.xp-summary,
+.xp-history {
+  min-width: 0;
+}
+.xp-identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.xp-pilot {
+  min-width: 0;
+}
+.xp-identity .face {
+  --size: 72px;
+  box-shadow:
+    0 0 0 2px #131c20,
+    0 0 0 3px #cead6d,
+    0 4px 16px #0009;
+}
+.xp-name {
+  display: block;
+  font: 26px/1.2 Cinzel;
+  overflow-wrap: anywhere;
+}
+.xp-rank {
+  color: #c4dada;
+  text-transform: capitalize;
+}
+.xp-totals {
+  display: flex;
+  margin: 20px 0 10px;
+  gap: 24px;
+}
+.xp-totals div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column-reverse;
+}
+.xp-totals div + div {
+  border-left: 1px solid var(--edge);
+  padding-left: 18px;
+}
+.xp-totals dt {
+  color: #e5d8b7;
+  font-size: 16px;
+}
+.xp-totals dd {
+  margin: 0;
+  font: 27px/1.14 Cinzel;
+  overflow-wrap: anywhere;
+}
+.xp-next {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: #ffdda3;
+  font-size: 16px;
+}
+.xp-track {
+  flex: auto;
+  min-width: 22px;
+  background: #070e17;
+  box-shadow: 0 0 0 1px #867457;
+  height: 5px;
+}
+.xp-track i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #d78e32, #ffe7a2);
+}
+.hero-record h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--gold);
+  font: 16px Cinzel;
+  margin: 23px 0 8px;
+}
+.hero-record h3::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, var(--edge), transparent);
+}
+.hero-record p {
+  font-size: 17px;
+  margin: 9px 0 14px;
+  color: #e7e3d7;
+}
+.xp-awards {
+  padding: 0;
+  margin: 0;
+}
+.xp-awards li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 0;
+  border-bottom: 1px solid #cfb37e38;
+}
+.xp-awards div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.xp-awards span {
+  display: block;
+  font-size: 16px;
+  color: #bdd1d5;
+}
+.xp-awards em {
+  white-space: nowrap;
+  color: #ffda97;
+  font-style: normal;
+}
+.xp-empty {
+  color: #d3dad9;
+}
+.hero-record .xp-note {
+  margin-bottom: 0;
+  font-size: 16px;
+  color: #bdd1d5;
+}
+#panel .hero-record button.gold {
+  min-height: 44px;
+  width: 100%;
+  margin: 0;
+}
+.xp-answer:not(:empty) {
+  display: block;
+  margin: 10px 0 0;
+  color: #d3ebd9;
+  font-size: 16px;
+}
+.xp-manual {
+  margin-top: 8px;
+  background: #080e18;
+  border: 1px solid var(--edge);
+  font: 16px/1.25 Garamond;
+  padding: 9px;
+  width: 100%;
+  color: inherit;
+}
+@media (max-width: 480px), (max-height: 550px) {
+  #panel:has(.hero-record) {
+    padding: 19px;
+  }
+  .xp-identity .face {
+    --size: 56px;
+  }
+  .xp-name {
+    font-size: 21px;
+  }
+  .xp-totals dd {
+    font-size: 22px;
+  }
+  .xp-totals {
+    margin-top: 16px;
+    gap: 12px;
+  }
+  .hero-record h3 {
+    margin-top: 18px;
+  }
+}
+@media (max-height: 380px) and (min-width: 530px) {
+  #panel:has(.hero-record) {
+    width: min(95%, 700px);
+  }
+  #panel:has(.hero-record) h2 {
+    margin-bottom: 12px;
+  }
+  .hero-record {
+    display: grid;
+    grid-template-columns: 41% minmax(0, 1fr);
+    column-gap: 22px;
+    align-items: start;
+  }
+  .xp-totals {
+    margin: 18px 0;
+  }
+  .xp-totals div + div {
+    padding-left: 10px;
+  }
+  .hero-record h3 {
+    margin: 0 40px 10px 0;
+  }
+  .hero-record p:first-of-type {
+    margin: 4px 0 10px;
+  }
+}

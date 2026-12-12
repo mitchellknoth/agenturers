@@ -67,6 +67,34 @@ with sync_playwright() as pw:
     captain_page.get_by_role("button", name="Shared expedition").click()
     expect(captain_page.locator("#expeditionProgress")).to_contain_text("Captain +0 XP")
 
+    # Both readers should notice a paid assist at revision zero. Only the
+    # original save has a private history. Opening and copying must be read only.
+    owner = browser.new_page(
+        viewport={"width": 1280, "height": 800}, reduced_motion="reduce",
+        storage_state={"cookies": [], "origins": [{
+            "origin": origin, "localStorage": [{"name": "frontier:Glasswing", "value": guest["token"]}]
+        }]},
+    )
+    writes = []
+    owner.on("pageerror", lambda e: errors.append(str(e)))
+    owner.on("request", lambda r: writes.append(r)
+             if r.method != "GET" and not r.url.endswith("/world/look") else None)
+    owner.goto(origin)
+    for _ in range(4):
+        owner.locator("#next").click()
+    expect(owner.locator("#name")).to_contain_text("Glasswing")
+    owner.locator("#join").click()
+    for page in [owner, guest_page]:
+        expect(page.locator("#experience")).to_be_visible(timeout=15000)
+        page.locator("#experience").focus()
+        expect(page.locator("#experience")).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(page.locator(".xp-rank")).to_contain_text("Level 1")
+        expect(page.locator(".xp-totals dd").first).to_have_text("0")
+    expect(owner.locator(".xp-empty")).to_be_visible()
+    expect(guest_page.locator(".xp-awards")).to_have_count(0)
+    capture(owner, "owner-before")
+
     for _ in range(3):
         act("move", x=0, z=-45)
     act("engage", target="e-39")
@@ -85,6 +113,51 @@ with sync_playwright() as pw:
     expect(captain_page.locator("#readout")).to_have_text("Victory · +100 XP · Level 3")
     expect(guest_page.locator("#readout")).to_have_text("XP gained · +50 XP · Level 2", timeout=15000)
     expect(guest_page.locator("#progress")).to_contain_text("0 slain")
+    for page in [owner, guest_page]:
+        expect(page.locator(".xp-totals dd").first).to_have_text("50", timeout=15000)
+        expect(page.locator(".xp-totals dd").last).to_have_text("0")
+        expect(page.locator(".xp-next")).to_have_text("50 XP to level 3")
+        expect(page.locator(".xp-rank")).to_contain_text("Level 2")
+        assert page.locator("#panel").evaluate("e => e.scrollWidth <= e.clientWidth")
+    row = owner.locator(".xp-awards li")
+    expect(row).to_have_count(1)
+    expect(row).to_contain_text("Ivory Castellan")
+    expect(row).to_contain_text("Strike")
+    expect(row).to_contain_text("+50 XP")
+    expect(guest_page.locator("#copy")).not_to_contain_text("Ivory Castellan")
+    expect(guest_page.locator(".xp-awards")).to_have_count(0)
+    capture(owner, "xp-owner")
+    capture(guest_page, "xp-watch")
+    for page in [owner, guest_page]:
+        page.set_viewport_size(dict(width=568, height=320))
+        assert page.locator("#panel").evaluate("""e =>
+            e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight""")
+    capture(owner, "xp-owner-wide")
+    capture(guest_page, "xp-watch-wide")
+    owner.set_viewport_size(dict(width=1280, height=800))
+
+    guest_page.evaluate("""Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{
+        if(window.deny) throw Error('Unavailable')
+        window.draft=text
+    }}})""")
+    button = guest_page.get_by_role("button", name="Copy XP question")
+    button.press("Enter")
+    expect(guest_page.locator(".xp-answer")).to_contain_text("Copied for Glasswing")
+    draft = guest_page.evaluate("window.draft")
+    assert len(draft) <= 1000 and "inspect_world once" in draft
+    assert 'expectedHero="' + guest["self"]["id"] + '"' in draft
+    assert all(s not in draft for s in [leader["token"], guest["token"], leader["self"]["id"], "Ivory Castellan"])
+    guest_page.set_viewport_size(dict(width=320, height=568))
+    guest_page.evaluate("window.deny=true")
+    button.click()
+    manual = guest_page.locator(".xp-manual")
+    expect(manual).to_have_value(draft)
+    expect(manual).to_be_focused()
+    capture(guest_page, "xp-manual")
+    guest_page.keyboard.press("Escape")
+    expect(guest_page.locator("#experience")).to_be_focused()
+    expect(guest_page.locator(".hero-record")).to_have_count(0)
+    guest_page.set_viewport_size(dict(width=390, height=844))
     capture(guest_page, "guest-mobile")
     private = tool("inspect_world", **guest_auth)
     assert last_guest_rev is not None
@@ -97,6 +170,33 @@ with sync_playwright() as pw:
         assert "assists" not in public["tactics"]
     own = private["self"]
     assert {k: own[k] for k in ("xp", "level", "rev", "kills")} == dict(xp=50, level=2, rev=0, kills=0)
+    # A short action reply omits assist history. Hold the following inspection
+    # to distinguish a pending check from an empty ledger.
+    assert not writes
+    if owner.locator("#panel").is_visible():
+        owner.keyboard.press("Escape")
+    expect(owner.locator(".hero-record")).to_have_count(0)
+    held = []
+    owner.route("**/world/look", lambda route: held.append(route))
+    owner.locator("#sigils").click()
+    owner.locator("#seals [data-sigil=bloom]").click()
+    with owner.expect_response("**/world/act") as event:
+        owner.locator("#attune").click()
+    state = event.value.json()
+    assert state["self"]["sigil"] == "bloom" and "assists" not in state["tactics"]
+    expect(owner.locator("#sigilName")).to_have_text("Bloom")
+    owner.locator("#experience").click()
+    expect(owner.locator(".xp-empty")).to_have_text("Checking your save…")
+    expect(owner.locator(".xp-totals dd").first).to_have_text("50")
+    capture(owner, "xp-pending")
+    owner.unroute("**/world/look")
+    for route in held:
+        route.continue_()
+    expect(owner.locator(".xp-awards li")).to_contain_text("Ivory Castellan", timeout=15000)
+    assert len(writes) == 1 and writes[0].url.endswith("/world/act")
+    owner.keyboard.press("Escape")
+    expect(owner.locator(".hero-record")).to_have_count(0)
+    expect(owner.locator("#copy")).not_to_contain_text("Ivory Castellan")
     assert not errors, errors
     print("Guest: XP gained · +50 XP · Level 2, rev 0, kills 0. Captain: Victory · +100 XP · Level 3.")
     browser.close()

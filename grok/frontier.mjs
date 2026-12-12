@@ -29,6 +29,7 @@ import { atLodge, surveyPanel } from './survey-panel.mjs'
 import { towns, townAt } from './settlements.mjs'
 import './inspection.css'
 import './encounter-hud.css'
+import { showExperience } from './experience.mjs'
 
 const $ = (id) => document.getElementById(id)
 const parentCard = parent !== window
@@ -617,6 +618,15 @@ async function copyQuest(prompt, recipient) {
     if (active()) dialog('Quest', prompt)
   }
 }
+let refreshExperience
+$('experience').onclick = () => {
+  if (!snapshot || historyView.active) return
+  keys.clear()
+  if (!watch) cancelTravel()
+  dialog('Hero record')
+  refreshExperience = showExperience($('copy'), snapshot.self, Boolean(watch || parentCard))
+  refreshExperience(snapshot)
+}
 let refreshSigils, refreshHunts, refreshTraining, refreshAssignment
 $('sigils').onclick = () => {
   keys.clear()
@@ -660,6 +670,8 @@ function clearPanel() {
   refreshTraining = null
   refreshDrill = null
   refreshExpedition = null
+  if (refreshExperience) $('copy').querySelector('.hero-record')?.remove()
+  refreshExperience = null
   refreshSigils = null
   refreshHunts = null
 }
@@ -941,6 +953,7 @@ function paintHero(self) {
   $('health').textContent = self.hp + ' / ' + self.maxHp + ' HP'
   $('life').max = self.maxHp
   $('life').value = self.hp
+  $('experience').setAttribute('aria-label', 'Hero record · ' + self.hp + ' HP · ' + self.xp + ' XP · ' + self.kills + ' slain')
   $('xp').value = self.xp % 50
   $('progress').textContent = (self.xp % 50) + ' / 50 XP · ' + self.kills + ' slain'
   $('zone').textContent = place(self.x, self.z)
@@ -1061,6 +1074,7 @@ function update(s) {
     battle: s.battle,
     lastPartyRune: s.lastPartyRune,
     sigilRecord: s.sigilRecord,
+    assistsPending: s.assistsPending,
   }
   const fresh = before ? events.filter((e) => Number(e.id) > lastEvent) : []
   lastEvent = Math.max(lastEvent, ...events.map((e) => Number(e.id)))
@@ -1289,6 +1303,7 @@ function controls() {
       for (const button of pointDraft.buttons) button.disabled = busy || Boolean(pointDraft.checking)
     }
     refreshDrill?.(snapshot, busy, Boolean(expedition))
+    refreshExperience?.(snapshot)
     refreshSigils?.(snapshot, busy, Boolean(expedition))
     refreshTraining?.(snapshot, busy)
   }
@@ -1421,7 +1436,8 @@ async function act(action, params = {}, expectedHero) {
   try {
     const s = await request('act', { action, rev: snapshot.self.rev, ...params }, expectedHero)
     if (g !== generation) return
-    update({ ...s, sigilRecord: afterAction(snapshot, s) })
+    // Only a full owner inspection carries the private assist history.
+    update({ ...s, assistsPending: true, sigilRecord: afterAction(snapshot, s) })
     if (params.watchfire) notice('Watchfire · ' + skillName(params.watchfire) + ' learned')
     if (params.drill && expeditionPlan(snapshot))
       notice('Lesson saved. Party → Shared expedition has fresh drafts. Send companions first.')

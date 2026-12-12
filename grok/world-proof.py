@@ -52,6 +52,11 @@ with sync_playwright() as pw:
     frame = mount_card(card, host, api.get("/").text(), state)
     expect(frame.locator('#hero')).to_have_text("Pathfinder", timeout=20000)
     expect(frame.locator('#action')).to_be_hidden()
+    frame.locator('#experience').click()
+    expect(frame.locator('.xp-rank')).to_contain_text('Level 1')
+    expect(frame.locator('.xp-awards')).to_have_count(0)
+    expect(frame.locator('.xp-history')).to_contain_text('Assist history is private')
+    frame.locator('#close').click()
     def act(action, **args):
         global state
         time.sleep(.38)
@@ -88,6 +93,7 @@ with sync_playwright() as pw:
     assert token not in str(recording) and len(recording['replay']) == 6
     card.evaluate("([id, data])=>post({id,result:{structuredContent:data}})", [history["id"], recording])
     expect(frame.locator('#count')).to_have_text('1 / 6')
+    expect(frame.locator('#experience')).to_be_disabled()
     expect(frame.locator('#play')).to_have_text('Play')
     expect(frame.locator('#level')).to_have_text('1')
     frame.locator('#seek').press('End')
@@ -105,6 +111,7 @@ with sync_playwright() as pw:
     card.evaluate("([id, data])=>post({id,result:{structuredContent:data}})", [req["id"], public])
     expect(frame.locator('#count')).to_have_text('5 / 6')
     frame.locator('#live').click()
+    expect(frame.locator('#experience')).to_be_enabled()
     expect(frame.locator('#near')).to_contain_text('-22, 3')
     expect(frame.locator('#sigilName')).to_have_text('Stone')
     expect(frame.locator('#action')).to_be_hidden()

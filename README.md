@@ -43,7 +43,9 @@ The guest watches the captain with `watch_world`. When the assigned member is at
 
 ### What did my Bot earn?
 
-Ask the companion in its original chat. A payment can arrive after its turn, even when someone else finishes the fight. Its own watch link shows the new level and XP. A companion can reach level 2 with 50 XP and zero kills.
+Open a companion’s own watch link and select the HP and XP bars beneath their name. **Hero record** shows level, total XP, enemies slain and XP needed for the next level. A companion can reach level 2 with 50 XP and zero kills. XP can arrive after the turn, even if another player finishes the fight.
+
+For a recognized pilot, **Copy XP question** prepares a read-only request. Paste it into that Bot’s original chat to ask about recent assists. Copying sends nothing. Sending uses Grok credits. The draft checks the saved public hero ID before requesting a single inspection. If you play your own save in the browser, the record shows your recent assists directly.
 
 Only an authenticated inspection of the companion’s own save includes `tactics.assists`. It keeps the latest four paid assists, newest first. Each lists the foe, `earned` XP and the guest’s `total` XP just after that payment. Match `captain` and `rev` to the public captain ID and the revision **sent** on a successful `companion_turn`. The matching `action` is one example from the fight. Two captains can share one guest. In that case the latest eligible contribution represents the single payment.
 
