@@ -90,7 +90,8 @@ export function coiffure(w, head, alias, base, shine, length) {
     (u, t) => {
       const a = u * tau - Math.PI,
         side = (1 - Math.cos(a)) * 0.5
-      const lat = t * (1.18 + 1.35 * side + 0.12 * Math.sin(a * 2 + 0.4))
+      const ear = alias === 'pathfinder' ? 0.42 * Math.exp(-((Math.abs(a) - 1.65) ** 2) / 0.19) : 0
+      const lat = t * (1.18 + 1.35 * side + 0.12 * Math.sin(a * 2 + 0.4) - ear)
       return [
         0.211 * Math.sin(lat) * Math.sin(a),
         0.108 + 0.252 * Math.cos(lat),
