@@ -149,6 +149,9 @@ export function stage(canvas, labels, onPoint) {
   function sampleActor(actor, dt, moving = false, distance) {
     actor.update(dt, moving, distance, !!battle && !preview)
   }
+  // A fight uses a level stage. Keep all contact points, rigs and effects
+  // on that surface without ever writing to the hero's world coordinates.
+  const ground = (x, z) => (battle ? elevation(previousSelf.x, previousSelf.z) : elevation(x, z))
   function faceEncounter() {
     const enemy = actors.get(target)
     for (const d of members) {
@@ -183,7 +186,7 @@ export function stage(canvas, labels, onPoint) {
           king,
         )
         const { x, z } = a.destination
-        a.root.position.set(x, elevation(x, z), z)
+        a.root.position.set(x, ground(x, z), z)
       }
       faceEncounter()
     }
@@ -405,7 +408,7 @@ export function stage(canvas, labels, onPoint) {
       a.destination = pos
       a.root.scale.setScalar(inEncounter && d.kind ? (eliteNames.has(d.id) ? 1.28 : 1.12) : 1)
       if (entering || (changed && (slot != null || d.kind)))
-        a.root.position.set(pos.x, elevation(pos.x, pos.z), pos.z)
+        a.root.position.set(pos.x, ground(pos.x, pos.z), pos.z)
       if (!d.hp && !a.dead) {
         a.dead = true
         a.dying = true
@@ -609,12 +612,12 @@ export function stage(canvas, labels, onPoint) {
         a.root.rotation.y +=
           Math.atan2(Math.sin(gap), Math.cos(gap)) * (reduced ? 1 : 1 - Math.exp(-9 * dt))
       }
-      p.y = preview ? 0.1 : elevation(p.x, p.z)
+      p.y = preview ? 0.1 : ground(p.x, p.z)
       a.shade.position.set(p.x, p.y + (preview ? 0.01 : 0.06), p.z)
       if (!preview) {
         // Tilt the contact patch to the local slope instead of slicing through hills.
-        const dx = elevation(p.x + 0.5, p.z) - elevation(p.x - 0.5, p.z)
-        const dz = elevation(p.x, p.z + 0.5) - elevation(p.x, p.z - 0.5)
+        const dx = ground(p.x + 0.5, p.z) - ground(p.x - 0.5, p.z)
+        const dz = ground(p.x, p.z + 0.5) - ground(p.x, p.z - 0.5)
         a.shade.rotation.set(-Math.PI / 2 - Math.atan(dz), -Math.atan(dx), 0)
       }
       if (a.dying && !fx.pending(a) && !replay.some((v) => v.a === a || v.b === a)) {
@@ -691,7 +694,16 @@ export function stage(canvas, labels, onPoint) {
       }
     } else if (battle) {
       const enemy = actors.get(target)
-      encounterCamera(camera, field, battleAxis, canvas.clientWidth, canvas.clientHeight, bar, hud)
+      const pitch = encounterCamera(
+        camera,
+        field,
+        battleAxis,
+        canvas.clientWidth,
+        canvas.clientHeight,
+        bar,
+        hud,
+      )
+      land.aimArena(camera, battleAxis, pitch, player.root.position, enemy.root.position)
       ring.position.copy(enemy.root.position).y += 0.09
     } else {
       center.copy(player.root.position).y += 1.07
@@ -786,7 +798,7 @@ export function stage(canvas, labels, onPoint) {
     ceremony.update(
       battle && fighter,
       reduced ? 0 : dt,
-      elevation,
+      ground,
       battle && actors.get(target),
       camera,
     )

@@ -172,6 +172,7 @@ export function encounterCamera(
     .addScaledVector(right, view.pan)
   camera.position.copy(center).addScaledVector(forward, -view.distance)
   camera.lookAt(center)
+  return pitch
 }
 
 export function encounterEffects(scene, canvas) {
@@ -219,7 +220,7 @@ export function encounterEffects(scene, canvas) {
         float soft=pow(max(0.,1.-r),2.);
         float shafts=pow(.5+.5*cos(a*13.+sin(a*5.)*.9),10.)*.20;
         float halo=exp(-abs(r-.48)*135.)*.14*(.55+.45*cos(a*6.));
-        gl_FragColor=vec4(vec3(1.,.71,.38),soft*(.59+shafts)+halo);
+        gl_FragColor=vec4(vec3(1.,.71,.38),soft*(.22+shafts*.42)+halo*.33);
         #include <colorspace_fragment>
       }`,
     }),
