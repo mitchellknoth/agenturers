@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { coiffure } from './coiffure.mjs'
 import { joint } from './forge.mjs'
+import { sculptExpressions } from './expressions.mjs'
 import { faceMaterial } from './face-paint.mjs'
 
 const tau = Math.PI * 2
@@ -165,10 +166,9 @@ export function portrait(w, head, kind, alias, iris) {
   const [hair, shine, skin, sweep, length] = looks[alias]
   const fit = proportions[alias]
   const { breadth, top, bottom } = fit
-  const face = new T.Mesh(
-    sculpt(fit, alias === 'goldveil'),
-    faceMaterial(alias, skin, [top, bottom]),
-  )
+  const geometry = sculpt(fit, alias === 'goldveil')
+  sculptExpressions(geometry, alias)
+  const face = new T.Mesh(geometry, faceMaterial(alias, skin, [top, bottom]))
   face.name = 'facePaint'
   head.add(face)
   joint(head, 'lashes', 0, 0.062, 0)
