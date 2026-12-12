@@ -141,8 +141,20 @@ export function partyView(
     low = Math.min(low, y - 0.08 - bottom * (depth - r))
     // Solve left and right planes separately. Only the right edge has a
     // column of party portraits, so the pan must move as distance changes.
-    left = Math.min(left, x - r + side * (depth - r))
-    rightmost = Math.max(rightmost, x + r - farSide * (depth - r))
+    if (hud && a.reach) {
+      // A tall, winged guardian needs horizontal room as it turns. Fit a
+      // cylinder to the two side planes without making its head any taller.
+      const reach = a.reach * scale
+      const near = depth - h * Math.sin(pitch)
+      left = Math.min(left, x + side * near - reach * Math.hypot(1, side * Math.cos(pitch)))
+      rightmost = Math.max(
+        rightmost,
+        x - farSide * near + reach * Math.hypot(1, farSide * Math.cos(pitch)),
+      )
+    } else {
+      left = Math.min(left, x - r + side * (depth - r))
+      rightmost = Math.max(rightmost, x + r - farSide * (depth - r))
+    }
   }
   const distance = Math.max(
     minDistance,
