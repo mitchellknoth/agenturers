@@ -210,6 +210,9 @@ function glove(w, hand, side, { skin, artist, scout, order }, held) {
       return p.toArray()
     }
   }
+  // Keep the leather edge, knuckles and fingertip stations. The shafts
+  // between these interpolate cleanly in both grip shapes.
+  const stations = [0, 2, 3, 4, 6, 8, 9, 10, 11, 12]
   function digit(index, path, radii) {
     function pigment(u, v) {
       const back = Math.sin(tau * u)
@@ -221,7 +224,9 @@ function glove(w, hand, side, { skin, artist, scout, order }, held) {
     }
     const open = contour(path, radii, index === 4, false)
     const closed = held ? contour(curl(side, index), radii, index === 4, true) : undefined
-    w.shell(hand, pigment, 10, radii.length - 1, open, true, closed)
+    const sampled = (surface) => (u, v) =>
+      surface(u, stations[Math.round(v * (stations.length - 1))] / (radii.length - 1))
+    w.shell(hand, sampled(pigment), 10, stations.length - 1, sampled(open), true, closed && sampled(closed))
     function inset(color, cols, rows, pattern) {
       const project = (shape) => (u, v) => shape(...pattern(u, v))
       w.shell(hand, color, cols, rows, project(open), true, closed && project(closed))
@@ -229,14 +234,14 @@ function glove(w, hand, side, { skin, artist, scout, order }, held) {
     if (openFingers) {
       // Lay the nail along the last phalanx. The crescent at each end
       // tapers into the pad in both the open and wrapped shapes.
-      inset(nail, 4, 6, (u, v) => [
+      inset(nail, 2, 4, (u, v) => [
         0.25 + (u - 0.5) * 0.31 * Math.sin(Math.PI * v) ** 0.55,
         0.66 + 0.23 * v,
         0.00065,
       ])
     }
     if ((order === 10 || ungloved) && index === 2) {
-      inset(metal, 10, 2, (u, v) => [u, 0.4 + 0.041 * v, 0.0009 + 0.0006 * Math.sin(Math.PI * v)])
+      inset(metal, 8, 2, (u, v) => [u, 0.4 + 0.041 * v, 0.0009 + 0.0006 * Math.sin(Math.PI * v)])
     }
   }
   for (let j = 0; j < 4; j++) {

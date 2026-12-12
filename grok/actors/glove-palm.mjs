@@ -47,7 +47,7 @@ export function glovePalm(
     const sample = (fold) => (u, v) => surface(fold, ...patch(u, v))
     w.shell(hand, color, cols, rows, sample(false), true, closed ? sample(true) : undefined)
   }
-  piece(bare ? skin : leather, 24, 12, (u, v) => [u, v, 0])
+  piece(bare ? skin : leather, 16, 8, (u, v) => [u, v, 0])
   const turn = order === 0 ? 0.055 : order === 2 ? -0.045 : 0.018
   function cuff(u) {
     const dorsal = (1 - Math.cos(tau * u)) / 2
@@ -56,17 +56,17 @@ export function glovePalm(
       : 0.148 + 0.098 * dorsal + turn * side * Math.sin(tau * u)
   }
   // A shaped leather turnover covers the top of the bare wrist too.
-  piece(bare ? 0x554455 : leather, 24, 4, (u, v) => [u, 0.072 + (cuff(u) - 0.072) * v, 0.0017])
-  piece(bare ? 0x76637d : 0x73665f, 24, 1, (u, v) => [u, cuff(u) - 0.011 + v * 0.014, 0.0021])
+  piece(bare ? 0x554455 : leather, 16, 2, (u, v) => [u, 0.072 + (cuff(u) - 0.072) * v, 0.0017])
+  piece(bare ? 0x76637d : 0x73665f, 16, 1, (u, v) => [u, cuff(u) - 0.011 + v * 0.014, 0.0021])
   // The thumb valley and the crease beneath the knuckles are visible in
   // the captain’s offered palm. They curl with the grip on the leather.
-  piece(bare ? 0xb67e74 : 0x50454a, 3, 8, (u, v) => [
+  piece(bare ? 0xb67e74 : 0x50454a, 1, 6, (u, v) => [
     1 - side * (0.1 + 0.07 * Math.sin(Math.PI * v)) + (u - 0.5) * 0.013 * Math.sin(Math.PI * v),
     0.3 + 0.32 * v,
     0.0009,
   ])
   if (order === 0) {
-    piece(0x625554, 8, 2, (u, v) => [
+    piece(0x625554, 6, 1, (u, v) => [
       0.88 + 0.25 * u,
       0.55 + 0.048 * Math.sin(Math.PI * u) + v * 0.012,
       0.0012,
@@ -99,12 +99,12 @@ export function glovePalm(
       0.47 + side * (0.065 - 0.08 * v) + (u - 0.5) * 0.205 * Math.sin(Math.PI * v) ** 0.68,
       0.27 + 0.266 * v,
     ]
-    piece(0x746557, 8, 8, (u, v) => [...window(u, v), 0.0018])
-    piece(skin, 8, 8, (u, v) => [...window(0.06 + 0.88 * u, 0.042 + 0.915 * v), 0.0021])
+    piece(0x746557, 4, 6, (u, v) => [...window(u, v), 0.0018])
+    piece(skin, 4, 6, (u, v) => [...window(0.06 + 0.88 * u, 0.042 + 0.915 * v), 0.0021])
   } else {
     // The short raised seams fan towards three knuckles on the back.
     for (const offset of [-0.077, 0, 0.077]) {
-      piece(order === 0 ? 0x665456 : 0x696361, 3, 6, (u, v) => [
+      piece(order === 0 ? 0x665456 : 0x696361, 1, 5, (u, v) => [
         0.5 +
           offset * (0.57 + 0.49 * v) -
           side * 0.035 * v +
