@@ -10,6 +10,11 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { startNativeWorker } from '../proof/native-worker.mjs'
 
+async function waitForCooldown({ tactics: { cooldownMs } }) {
+  assert.ok(Number.isSafeInteger(cooldownMs) && cooldownMs >= 0)
+  if (cooldownMs > 0) await delay(cooldownMs + 5)
+}
+
 async function testWorld(t) {
   const dir = await mkdtemp(join(tmpdir(), 'frontier-test-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
@@ -196,7 +201,7 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   const look = async (token) =>
     (await sdk.callTool({ name: 'inspect_world', arguments: { token } })).structuredContent
   async function act(token, state, action, params = {}) {
-    await delay(state.tactics.cooldownMs + 5)
+    await waitForCooldown(state)
     const result = await sdk.callTool({
       name: 'act_in_world',
       arguments: { token, rev: state.self.rev, action, ...params }
@@ -787,6 +792,7 @@ test('private drill via SDK and browser uses one guarded training receipt across
       assert.equal(db.prepare('SELECT count(*) AS n FROM ' + table).get().n, 1)
     db.prepare('UPDATE players SET xp=150,level=4 WHERE id=?').run(captain.self.id)
   })
+  await waitForCooldown(await inspect())
   assert.equal((await post('act', old, captain.token)).status, 409)
   assert.ok((await call('act_in_world', { ...auth, ...old })).isError)
   const request = { ...old, drill: (await inspect()).tactics.drill.basis }
@@ -797,13 +803,14 @@ test('private drill via SDK and browser uses one guarded training receipt across
     )
   }
   // A cleared then reissued grant has the same visible owner but invalidates the old preparation.
-  await play('act_in_world', { ...auth, ...assign, controller: null, rev: 1 })
-  await delay(320)
+  const cleared = await play('act_in_world', { ...auth, ...assign, controller: null, rev: 1 })
+  await waitForCooldown(cleared)
   await play('act_in_world', { ...auth, ...assign, rev: 2 })
   assert.equal((await post('act', request, captain.token)).status, 409)
-  const fresh = (await inspect()).tactics.drill
+  const refreshed = await inspect()
+  const fresh = refreshed.tactics.drill
   const body = { ...old, rev: 3, drill: fresh.basis }
-  await delay(320)
+  await waitForCooldown(refreshed)
   const accepted = await play('act_in_world', { ...auth, ...body, brief: true })
   redact(accepted)
   assert.equal(accepted.self.rev, 4)
@@ -826,10 +833,11 @@ test('private drill via SDK and browser uses one guarded training receipt across
   redact(watched)
   assert.equal(watched.replay.filter(e => e.action === 'train').length, 1)
   assert.ok(!JSON.stringify(watched.replay).includes('cover'))
-  await play('act_in_world', { ...auth, action: 'engage', rev: 4, target: 'e-0' })
-  await delay(320)
-  await play('act_in_world', { ...auth, action: 'guard', rev: 5 })
-  await delay(320)
+  await waitForCooldown(watched)
+  const engaged = await play('act_in_world', { ...auth, action: 'engage', rev: 4, target: 'e-0' })
+  await waitForCooldown(engaged)
+  const guarded = await play('act_in_world', { ...auth, action: 'guard', rev: 5 })
+  await waitForCooldown(guarded)
   const delegated = await play('companion_turn', {
     token: guest.token,
     expectedHero: guest.self.id,
@@ -902,7 +910,9 @@ test('a synthetic Marshal chat learns First Command from its pinned private insp
     )
     db.prepare('UPDATE players SET xp=75,level=2 WHERE id=?').run(guest.self.id)
   })
-  assert.equal((await inspect()).tactics.firstCommand, undefined)
+  const beforeAttune = await inspect()
+  assert.equal(beforeAttune.tactics.firstCommand, undefined)
+  await waitForCooldown(beforeAttune)
   await play('act_in_world', { ...auth, action: 'attune', sigil: 'ember', rev: 1 })
   const first = await inspect()
   assert.deepEqual(first.tactics.firstCommand.rescue.regroup, [
@@ -911,7 +921,12 @@ test('a synthetic Marshal chat learns First Command from its pinned private insp
     [1, 0]
   ])
   const body = { ...auth, action: 'train', rev: 2, member: 'Marshal', skill: 'regroup' }
-  assert.ok((await call('act_in_world', body)).isError)
+  const rejectTrain = async (args, reason) => {
+    const rejected = await call('act_in_world', args)
+    assert.equal(rejected.isError, true)
+    assert.match(rejected.content[0].text, reason)
+  }
+  await rejectTrain(body, /400 Invalid act parameters/)
   const ready = await play('await_party_turn', {
     ...auth,
     captain: captain.self.id,
@@ -920,21 +935,16 @@ test('a synthetic Marshal chat learns First Command from its pinned private insp
     waitMs: 1
   })
   hide(ready)
-  assert.ok(
-    (
-      await call('act_in_world', {
-        ...body,
-        drill: first.tactics.firstCommand.basis,
-        expedition: ready.expedition
-      })
-    ).isError
-  )
+  await rejectTrain({ ...body, drill: first.tactics.firstCommand.basis, expedition: ready.expedition },
+    /409 Action unavailable in this expedition/)
   hide(await play('view_world', auth))
   hide(await play('watch_world', { id: captain.self.id, replay: true }))
   // Outside XP can change the level without spending the pending captain revision.
   await fixture(db => db.prepare('UPDATE players SET xp=150,level=4 WHERE id=?').run(captain.self.id))
-  assert.ok((await call('act_in_world', { ...body, drill: first.tactics.firstCommand.basis })).isError)
-  const args = { ...body, drill: (await inspect()).tactics.firstCommand.basis }
+  const refreshed = await inspect()
+  await waitForCooldown(refreshed)
+  await rejectTrain({ ...body, drill: first.tactics.firstCommand.basis }, /409 Rehearsal changed/)
+  const args = { ...body, drill: refreshed.tactics.firstCommand.basis }
   const learned = await play('act_in_world', args)
   assert.equal(learned.self.rev, 3)
   assert.equal(learned.tactics.firstCommand, undefined)
@@ -954,18 +964,20 @@ test('a synthetic Marshal chat learns First Command from its pinned private insp
   assert.equal((await play('inspect_world', { token: ally.token })).tactics.training.Marshal, undefined)
   const target = { target: hunt.id }
   const enemy = s => s.enemies.find(e => e.id === hunt.id)
+  await waitForCooldown(learnedLook)
   const enter = await play('act_in_world', { ...auth, action: 'engage', rev: 3, ...target })
   assert.equal(enemy(enter).forecast.charged, false)
-  await play('act_in_world', { token: ally.token, action: 'engage', rev: 0, ...target })
-  await delay(320)
+  const allyEngaged = await play('act_in_world', { token: ally.token, action: 'engage', rev: 0, ...target })
+  await waitForCooldown(allyEngaged)
   await play('act_in_world', { token: ally.token, action: 'guard', rev: 1 })
   const charged = await inspect()
   assert.equal(enemy(charged).forecast.charged, true)
   assert.equal(enemy(charged).forecast.restCounterDamage, 12)
+  await waitForCooldown(charged)
   const guarded = await play('act_in_world', { ...auth, rev: 4, action: 'rest' })
   assert.equal(guarded.self.hp, 13)
   assert.equal(enemy(guarded).forecast.charged, false)
-  await delay(320)
+  await waitForCooldown(guarded)
   const handoff = await play('companion_turn', {
     expectedHero: guest.self.id,
     token: guest.token,
