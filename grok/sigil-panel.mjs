@@ -1,3 +1,4 @@
+import { copyText } from './clipboard.mjs'
 import { observedTurns, reviewedChoice, reviewBasis } from './sigil-history.mjs'
 import { sigilOrder } from './orders.mjs'
 
@@ -27,6 +28,7 @@ function reviewControl(root, inspect) {
   status.tabIndex = -1
   status.setAttribute('role', 'status')
   const manual = part('textarea')
+  manual.id = 'manualSigil'
   manual.hidden = manual.readOnly = true
   manual.rows = 4
   manual.setAttribute('aria-label', 'Copy sigil review manually')
@@ -65,8 +67,9 @@ function reviewControl(root, inspect) {
       return
     }
     const draft = sigilOrder(data)
+    status.textContent = 'Copying draft…'
     try {
-      await navigator.clipboard.writeText(draft)
+      if (!(await copyText(draft, () => active() && !stale))) return
       if (active() && !stale) {
         status.textContent = 'Copied for the original chat. Send once.'
         status.focus()

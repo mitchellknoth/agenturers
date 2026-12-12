@@ -177,6 +177,80 @@ with sync_playwright() as pw:
     capture(race, "passive")
     race.close()
 
+    # A later passive poll can return before the click's read. An unchanged
+    # save is still a valid offer. Releasing the older read must not repaint it.
+    overlap = watch(390, 844)
+    delayed = []
+    observation = public
+
+    def delay_read(route):
+        if route.request.post_data_json.get("replay"):
+            delayed.append(route)
+        else:
+            route.fulfill(json=observation)
+
+    def clicked(request):
+        return request.url.endswith("/world/watch") and request.post_data_json.get("replay")
+
+    field = overlap.locator(".sigilReview [role=status]")
+    overlap.route("**/world/watch", delay_read)
+    with overlap.expect_request(clicked):
+        overlap.locator("#copySigil").tap()
+    with overlap.expect_response(
+        lambda r: r.url.endswith("/world/watch") and not clicked(r.request)
+    ) as later:
+        pass
+    later.value.finished()
+    assert len(delayed) == 1
+    delayed.pop().fulfill(json=public)
+    expect(field).to_contain_text("Copied")
+    assert overlap.evaluate("copied") == [draft]
+
+    # Force the same revision to receive ally credit between two copies.
+    # The operating system may complete the first write long after dismissal.
+    overlap.unroute("**/world/watch", delay_read)
+    overlap.route("**/world/watch", lambda r: r.fulfill(json=observation))
+    overlap.locator("#close").click()
+    show(overlap)
+    overlap.evaluate("""() => {
+      copied.length = 0
+      const write = navigator.clipboard.writeText
+      navigator.clipboard.writeText = text => new Promise(resolve => {
+        navigator.clipboard.writeText = write
+        window.finishCopy = () => resolve(write(text))
+      })
+    }""")
+    overlap.locator("#copySigil").tap()
+    overlap.wait_for_function("typeof window.finishCopy === 'function'")
+    overlap.keyboard.press("Escape")
+    observation = gained
+    with overlap.expect_response("**/world/watch") as refreshed:
+        pass
+    refreshed.value.finished()
+    expect(overlap.locator("#progress")).to_contain_text(f"{gained['self']['xp'] % 50} / 50 XP")
+    show(overlap)
+    with overlap.expect_response(lambda r: clicked(r.request)) as checked:
+        overlap.locator("#copySigil").tap()
+    checked.value.finished()
+    expect(field).to_have_text("Copying draft…")
+    assert not overlap.evaluate("copied")
+    overlap.evaluate("finishCopy()")
+    expect(field).to_contain_text("Copied")
+    newer = draft.replace("XP " + str(public["self"]["xp"]), "XP " + str(gained["self"]["xp"]))
+    assert draft != newer and overlap.evaluate("copied") == [draft, newer]
+    overlap.keyboard.press("Escape")
+    show(overlap)
+    overlap.evaluate("window.deny = true")
+    overlap.locator("#copySigil").tap()
+    cleared = overlap.locator(".sigilReview textarea")
+    expect(cleared).to_have_value(newer)
+    overlap.keyboard.press("Escape")
+    expect(cleared).to_have_value("")
+    expect(cleared).to_be_hidden()
+    assert not writes
+    overlap.close()
+    print("Unchanged polling, ordered clipboard writes after reopening and clean dismissal passed")
+
     # Hold the click's fresh read. A second tab attunes before it reaches the Worker.
     rival = watch(390, 844)
     held = []

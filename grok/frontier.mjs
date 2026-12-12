@@ -3,7 +3,8 @@ import { runeResult } from './rune-text.mjs'
 import { newerWatch } from './replay.mjs'
 import { theater } from './theater.mjs'
 import { showSigils, sigilTitle } from './sigils.mjs'
-import { afterAction } from './sigil-history.mjs'
+import { afterAction, reviewBasis } from './sigil-history.mjs'
+import { copyText } from './clipboard.mjs'
 import { counterWarning } from './forecast.mjs'
 import { stage } from './stage.mjs'
 import { watchedOpponent, watchedRally } from './framing.mjs'
@@ -587,7 +588,7 @@ function showReturnDraft(original) {
   const copy = option('All chats stopped · Copy return draft', async () => {
     if (!current()) return
     try {
-      await navigator.clipboard.writeText(original)
+      if (!(await copyText(original, current))) return
     } catch {
       if (!current()) return
       manual.value = original
@@ -605,8 +606,10 @@ function showReturnDraft(original) {
   $('copy').append(manual)
 }
 async function copyQuest(prompt, recipient) {
+  const content = $('copy').firstElementChild
+  const active = () => content?.isConnected && $('panel').open
   try {
-    await navigator.clipboard.writeText(prompt)
+    if (!(await copyText(prompt, active)) || !active()) return
     if ($('draftStatus')) {
       $('draftStatus').textContent =
         'Draft copied for ' + recipient + ' · Send it in that Bot’s chat.'
@@ -615,7 +618,7 @@ async function copyQuest(prompt, recipient) {
     $('panel').close()
     notice(recipient ? 'Draft copied for the captain' : 'Quest copied')
   } catch {
-    dialog('Quest', prompt)
+    if (active()) dialog('Quest', prompt)
   }
 }
 let refreshSigils, refreshHunts, refreshTraining, refreshAssignment
@@ -636,8 +639,11 @@ $('sigils').onclick = () => {
     watch
       ? async () => {
           const data = await replayData()
-          if (live !== data || historyView.active || expedition) return null
-          update(data)
+          if (!live || historyView.active || expedition) return null
+          // A newer poll may have won the race without changing the offer.
+          // Never replace it with an older response.
+          if (live === data) update(data)
+          else if (reviewBasis(live) !== reviewBasis(data)) return null
           return data
         }
       : null,
@@ -645,6 +651,11 @@ $('sigils').onclick = () => {
   controls()
 }
 function clearPanel() {
+  const manual = $('manualSigil')
+  if (manual) {
+    manual.value = ''
+    manual.hidden = true
+  }
   shieldLauncher = null
   refreshShield = null
   pointDraft = null
@@ -1565,12 +1576,14 @@ $('map').onclick = () => {
   option('Return to world', () => $('panel').close())
 }
 $('share').onclick = async () => {
-  const link = location.origin + '/?watch=' + encodeURIComponent(snapshot.self.id)
+  const g = generation
+  const id = snapshot.self.id
+  const active = () => g === generation && snapshot?.self.id === id && !$('panel').open
+  const link = location.origin + '/?watch=' + encodeURIComponent(id)
   try {
-    await navigator.clipboard.writeText(link)
-    notice('Public watch link copied')
+    if ((await copyText(link, active)) && active()) notice('Public watch link copied')
   } catch {
-    dialog('Watch link', link)
+    if (active()) dialog('Watch link', link)
   }
 }
 let seq = 0,
