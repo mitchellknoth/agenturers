@@ -1,4 +1,4 @@
-import { eligibleOwner, guardBasis, guardSignal, openingForecast, watchfireKind, watchfireTrainingOpen } from './watchfire.mjs'
+import { canSignal, eligibleOwner, guardBasis, guardSignal, openingForecast, watchfireKind, watchfireTrainingOpen } from './watchfire.mjs'
 import { runeTrainingOpen } from './rune-rules.mjs'
 import { regentId, hallAction, inHall, hallView, bellTurn, forfeitBell, settleBell } from './hunt-hall.mjs'
 import { crossings, nearestPass, stride } from './crossings.mjs'
@@ -702,7 +702,12 @@ export class WorldRoom {
           const basis = guardBasis(hero, row, prediction, now, this.watchfireKey)
           if (basis) prediction.guardBasis = basis
         } else if (lesson && !mode.battle && hero.hp && range <= reach) {
-          formation[row.id] = openingForecast(mode, hero, row.phase)
+          const opening = openingForecast(mode, hero, row.phase)
+          // On turn one only slot zero can put this owner on the charge.
+          // Later seats depend on still-unknown intervening combat actions.
+          if (opening.turn === 1 && !canSignal(hero, forecast(hero, enemy, row.phase, hero.role, null, training[hero.name])))
+            opening.openers = []
+          formation[row.id] = opening
         }
       }
       if (owner && target && self.hp && prediction && !actor.controlled && huntIds.includes(row.id)) {
@@ -1075,7 +1080,7 @@ export class WorldRoom {
       const lesson = this.first('SELECT kind,learnedRev FROM watchfire WHERE player=?',owner.id)
       const basis = hunt && guardBasis(p,row,next,now,this.watchfireKey)
       if (!eligibleOwner(owner) || lesson?.kind !== signal || lesson.learnedRev !== a.signal.learnedRev ||
-          damage >= (next.attackCounterDamage ?? next.incomingDamage) || !basis || Object.entries(basis).some(([key,value]) => a.signal[key] !== value))
+          !basis || Object.entries(basis).some(([key,value]) => a.signal[key] !== value))
         throw new WorldError(409, 'Personal Guard changed. Inspect again.')
       if (signal === 'flare') this.sql.exec('UPDATE enemies SET marked=? WHERE id=?',now+8000,e.id)
     }

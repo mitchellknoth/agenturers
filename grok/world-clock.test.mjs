@@ -2954,3 +2954,62 @@ test('a personal Guard never creates direct credit; a rival finisher earns the o
   assert.equal((await act(captain,{...cmd,rev:3})).status,409)
   assert.equal((await read()).self.rev,3)
 })
+
+test('Watchfire quotes and immediate openers require an effective Guard on the actual seat', async t => {
+  const {db,invoke} = clockWorld(t)
+  const join = async (name,party) => (await invoke('join',{name,role:'warden',party})).json()
+  const cap = await join('Marshal',['Ironwright']), pilot = await join('Ironwright',[])
+  const rival = await join('Watchtower',[])
+  const id = cap.self.id, guestId = pilot.self.id, target = 'e-40'
+  const inspect = async () => (await invoke('look',{},cap.token,id)).json()
+  const watch = async () => (await invoke('watch',{id})).json()
+  const asCap = args => invoke('act',args,cap.token,id)
+  const asGuest = args => invoke('companion',{...args,captain:id},pilot.token,guestId)
+  const read = s => s.enemies.find(e => e.id === target).forecast
+  db.exec("UPDATE players SET level=4,xp=150,x=(SELECT x FROM enemies WHERE id='e-40'),z=(SELECT z FROM enemies WHERE id='e-40')")
+  db.prepare("INSERT INTO watchfire VALUES(?,'flare',0),(?,'shelter',0)").run(id,guestId)
+  db.prepare("UPDATE parties SET marshal='vanguard' WHERE player=?").run(id)
+  db.prepare("INSERT INTO controllers VALUES(?,'Ironwright',?,0)").run(id,guestId)
+  const rivalAct = args => invoke('act',args,rival.token,rival.self.id)
+  assert.deepEqual((await inspect()).tactics.watchfire.formation[target],{turn:3,openers:['Marshal']})
+  assert.equal((await rivalAct({action:'engage',rev:0,target})).status,200)
+  for (const rev of [1,2]) {
+    t.mock.timers.tick(301)
+    assert.equal((await rivalAct({action:'guard',rev})).status,200)
+  }
+  db.prepare('UPDATE enemies SET hp=hp-1 WHERE id=?').run(target)
+  assert.deepEqual((await inspect()).tactics.watchfire.formation[target],{turn:1,openers:['Marshal']})
+  db.prepare('UPDATE enemies SET hp=maxHp WHERE id=?').run(target)
+  const formation = (await inspect()).tactics.watchfire.formation[target]
+  const engaged = await (await asCap({action:'engage',rev:0,target})).json()
+  const forecast = read(engaged)
+  assert.equal(forecast.attackCounterDamage,6)
+  assert.equal(forecast.guardedDamage,6)
+  assert.equal(forecast.guardBasis,undefined)
+  assert.equal(read(await watch()).guardBasis,undefined)
+  assert.deepEqual(formation,{turn:1,openers:[]})
+
+  // A damaged guardian removes Vanguard's full-HP discount. Both projections
+  // offer the same quote, and the original captain can actually spend it.
+  db.prepare('UPDATE enemies SET hp=hp-1 WHERE id=?').run(target)
+  const basis = read(await inspect()).guardBasis
+  assert.ok(basis)
+  assert.deepEqual(read(await watch()).guardBasis,basis)
+  t.mock.timers.tick(301)
+  assert.equal((await asCap({action:'guard',rev:1,signal:{...basis,kind:'flare',learnedRev:0}})).status,200)
+
+  // At full foe HP again, the assigned Ironwright seat has its own forecast.
+  // Marshal's passive must not hide a qualifying guest Guard.
+  db.prepare('UPDATE enemies SET hp=maxHp WHERE id=?').run(target)
+  db.prepare('UPDATE elite_counters SET phase=2 WHERE enemy=?').run(target)
+  const seat = await watch()
+  assert.equal(seat.party[seat.battle.slot].name,'Ironwright')
+  const guestBasis = read(seat).guardBasis
+  assert.ok(guestBasis)
+  assert.deepEqual(read(await inspect()).guardBasis,guestBasis)
+  const cmd = {action:'guard',rev:2,signal:{...guestBasis,kind:'shelter',learnedRev:0}}
+  t.mock.timers.tick(301)
+  assert.equal((await asCap(cmd)).status,409)
+  assert.equal((await asGuest(cmd)).status,200)
+  assert.equal((await watch()).battle.setup,'cover')
+})

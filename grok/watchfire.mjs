@@ -15,8 +15,13 @@ export function eligibleOwner(hero) {
   return hero.level >= 3 && pilots.some(p => p.name === hero.name && p.role === hero.role)
 }
 
+export function canSignal(hero, prediction) {
+  return prediction?.charged && !hero.guard && hero.hp > prediction.guardedDamage &&
+    prediction.guardedDamage < (prediction.attackCounterDamage ?? prediction.incomingDamage)
+}
+
 export function guardBasis(hero, row, prediction, now, key) {
-  if (!prediction?.charged || hero.guard || hero.hp <= prediction.guardedDamage) return
+  if (!canSignal(hero, prediction)) return
   // REPLACE allocates a new counter rowid before removing the old row, even in
   // the previous Worker. Life distinguishes rowid reuse after an enemy dies.
   // A Mark that expires between inspection and use also changes the binding.
