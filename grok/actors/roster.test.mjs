@@ -203,7 +203,7 @@ test('outfit and party inspection contain the outer arms through breathing and t
         let margin = Infinity
         for (let frame = 0; frame <= 90; frame++) {
           actor.update(frame ? 0.1 : 0)
-          actor.poseForRoster()
+          actor.poseForRoster(offset ? Math.min(seat, count - 1) : undefined, count)
           actor.root.updateMatrixWorld(true)
           actor.root.getObjectByName('arm' + side).traverseVisible(mesh => {
             if (!mesh.isMesh) return
@@ -219,5 +219,101 @@ test('outfit and party inspection contain the outer arms through breathing and t
     } finally {
       actor.dispose()
     }
+  }
+})
+
+// Project both arms and the hair behind the head. On a turn the previously
+// hidden cuff or a long strand can become the outer edge of the silhouette.
+test('every pilot can take either outside place across the full party orbit', (t) => {
+  t.mock.method(Math, 'random', () => 0)
+  const clip = new Matrix4(), matrix = new Matrix4(), point = new Vector3()
+  for (const { role, name } of pilots) {
+    const actor = createActor(role, name)
+    try {
+      const get = id => actor.root.getObjectByName(id)
+      const parts = []
+      for (const side of [-1, 1]) get('grip' + side).visible = false
+      for (const id of ['arm-1', 'arm1', 'tresses']) {
+        get(id).traverseVisible(mesh => {
+          if (mesh.isMesh) parts.push(mesh)
+        })
+      }
+      for (const [width, height] of [[320, 568], [850, 900]]) {
+        const camera = new PerspectiveCamera(fieldOfView, width / height, 0.08, 300)
+        for (const count of [2, 3, 4]) {
+          for (let degree = -180; degree < 180; degree += 30) {
+            const turn = degree * Math.PI / 180
+            const lens = partyPortrait(count, width, height, turn)
+            camera.position.set(0, lens.center, lens.distance)
+            camera.zoom = lens.zoom
+            camera.updateProjectionMatrix()
+            camera.updateMatrixWorld()
+            clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+            for (const seat of [count === 2 ? 0 : 1, count - 1]) {
+              const { x, z, yaw } = lens.offsets[seat]
+              actor.root.position.set(x, 0.1, z)
+              actor.root.rotation.y = turn + yaw
+              actor.update(0.17)
+              actor.poseForRoster(seat, count)
+              actor.root.updateMatrixWorld(true)
+              let margin = Infinity
+              for (const mesh of parts) {
+                matrix.multiplyMatrices(clip, mesh.matrixWorld)
+                for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+                  mesh.getVertexPosition(i, point).applyMatrix4(matrix)
+                  margin = Math.min(margin, width * (1 - Math.abs(point.x)) / 2)
+                }
+              }
+              assert.ok(Number.isFinite(margin) && margin > 5,
+                [name, width, count, degree, seat, margin].join(' '))
+            }
+          }
+        }
+      }
+    } finally {
+      actor.dispose()
+    }
+  }
+})
+
+test('party poses vary the eye line, keep boots planted and yield to solo inspection', (t) => {
+  t.mock.method(Math, 'random', () => 0)
+  const lens = partyPortrait(4, 1280, 720)
+  const camera = new PerspectiveCamera(fieldOfView, 1280 / 720, 0.08, 300)
+  camera.position.set(0, lens.center, lens.distance)
+  camera.zoom = lens.zoom
+  camera.updateProjectionMatrix()
+  camera.updateMatrixWorld()
+  for (const party of [[0, 1, 2, 3], [2, 3, 4, 10]]) {
+    const eyes = party.map((id, seat) => {
+      const { role, name } = pilots[id]
+      const { x, z, yaw } = lens.offsets[seat]
+      const actor = createActor(role, name)
+      try {
+        actor.root.position.set(x, 0.1, z)
+        actor.root.rotation.y = yaw
+        const head = actor.root.getObjectByName('head')
+        actor.update(0)
+        actor.poseForRoster()
+        const solo = head.quaternion.clone()
+        actor.poseForRoster(seat, 4)
+        assert.ok(solo.angleTo(head.quaternion) > 0.045)
+        const eye = head.localToWorld(new Vector3(0, 0.055, 0.15)).project(camera)
+        for (const s of [-1, 1]) {
+          const ankle = actor.root.getObjectByName('ankle' + s)
+          const foot = ankle.localToWorld(new Vector3(0, -0.115, 0))
+          assert.ok(Math.abs(foot.y - 0.1) < 0.001, name + ' sole')
+        }
+        actor.update(0)
+        actor.poseForRoster()
+        assert.deepEqual(actor.root.scale.toArray(), [1, 1, 1])
+        assert.ok(solo.angleTo(head.quaternion) < 1e-6)
+        return 360 * (1 - eye.y)
+      } finally {
+        actor.dispose()
+      }
+    })
+    const spread = Math.max(...eyes) - Math.min(...eyes)
+    assert.ok(spread > 33 && spread < 90, 'eye lines ' + eyes)
   }
 })

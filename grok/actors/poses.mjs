@@ -1,21 +1,21 @@
 import { Quaternion, Vector3 } from 'three'
 
-// Torso turn, weight shift, gaze and gesture. Keep the supporting foot
+// Torso turn, weight shift, gaze, gesture and relative height. Keep the supporting foot
 // quiet and counter-rotate the head. The lineup uses unequipped copies.
 const poses = {
-  marshal: [-0.33, 0.034, 0.06, 'lapel'],
-  ironwright: [0.33, -0.059, -0.096, 'brace'],
-  pathfinder: [0.32, -0.094, 0.055, 'hip'],
-  runekeeper: [-0.31, 0.1, -0.08, 'drape'],
-  glasswing: [-0.2, -0.078, 0.092, 'drape'],
-  watchtower: [-0.23, 0.056, 0.1, 'brace'],
-  aegis: [0.35, 0.036, -0.06, 'lapel'],
-  thorn: [-0.4, 0.071, 0.063, 'hip'],
-  astrolabe: [-0.11, -0.057, -0.077, 'lapel'],
-  oathkeeper: [0.29, -0.078, 0.04, 'drape'],
-  goldveil: [0.25, 0.11, -0.061, 'hip'],
-  augur: [-0.36, 0.086, 0.095, 'drape'],
-  herald: [0.38, -0.054, 0.099, 'brace'],
+  marshal: [-0.33, 0.034, 0.06, 'lapel', 1.014],
+  ironwright: [0.33, -0.059, -0.096, 'brace', 0.99],
+  pathfinder: [0.32, -0.094, 0.055, 'hip', 0.95],
+  runekeeper: [-0.31, 0.1, -0.08, 'drape', 0.996],
+  glasswing: [-0.2, -0.078, 0.092, 'drape', 0.936],
+  watchtower: [-0.23, 0.056, 0.1, 'brace', 1.017],
+  aegis: [0.35, 0.036, -0.06, 'lapel', 0.992],
+  thorn: [-0.4, 0.071, 0.063, 'hip', 0.977],
+  astrolabe: [-0.11, -0.057, -0.077, 'lapel', 1],
+  oathkeeper: [0.29, -0.078, 0.04, 'drape', 0.959],
+  goldveil: [0.25, 0.11, -0.061, 'hip', 0.977],
+  augur: [-0.36, 0.086, 0.095, 'drape', 0.959],
+  herald: [0.38, -0.054, 0.099, 'brace', 1.006],
 }
 
 const thigh = Math.hypot(0.45, 0.015)
@@ -43,15 +43,27 @@ function plant(bone, side, offsetX, offsetZ, toeOut) {
   ankle.quaternion.copy(knee.quaternion).invert().multiply(inverseHip).multiply(toe)
 }
 
-export function rosterPose(bone, alias, angle, age) {
-  const [yaw, lean, gaze, pose] = poses[alias] || poses.marshal
+// Let each companion play to the captain. Stature belongs to the pilot,
+// while the chin, head tilt and line of sight depend on the seat.
+const glances = [
+  [-0.014, -0.05, -0.055],
+  [0.055, 0.072, -0.079],
+  [-0.07, -0.056, 0.119],
+  [0.105, -0.094, 0.101],
+]
+const neutral = [0, 0, 0]
+
+export function rosterPose(bone, alias, angle, age, seat) {
+  const [yaw, lean, gaze, pose, stature] = poses[alias] || poses.marshal
+  const [nod, glance, tilt] = glances[seat] || neutral
   const { body, chest, head, mantle } = bone
   const breath = Math.sin(age * 1.42)
   const look = Math.sin(age * 0.71 + 0.6)
   const support = Math.sign(lean)
   const broad = pose === 'brace'
   body.rotation.set(0, 0, 0)
-  body.position.set(support * (0.045 + Math.abs(lean) * 0.2 + 0.006 * look),
+  const shift = seat == null ? 0.045 : 0.057
+  body.position.set(support * (shift + Math.abs(lean) * 0.2 + 0.006 * look),
     broad ? -0.013 : -0.003, 0)
   for (const s of [-1, 1]) {
     const loaded = s === support
@@ -62,9 +74,10 @@ export function rosterPose(bone, alias, angle, age) {
   }
   chest.position.x = -support * 0.012
   chest.rotation.set(0.018 * breath, yaw + 0.018 * breath, lean * 0.71 + 0.01 * look)
-  head.rotation.y = gaze - chest.rotation.y * 0.78 - Math.sin(angle) * 0.21 + 0.027 * look
-  head.rotation.x = (pose === 'drape' ? 0.032 : -0.033) + 0.011 * breath
-  head.rotation.z = -0.63 * chest.rotation.z + 0.01 * look
+  const focus = gaze - chest.rotation.y * 0.78 - Math.sin(angle) * 0.21 + 0.027 * look
+  head.rotation.y = Math.max(-0.74, Math.min(0.74, focus + glance))
+  head.rotation.x = nod + (pose === 'drape' ? 0.032 : -0.033) + 0.011 * breath
+  head.rotation.z = tilt - 0.63 * chest.rotation.z + 0.01 * look
   mantle.rotation.y = -0.42 * yaw
   // Keep the lapel and collar visible. Each silhouette has one active hand
   // and a quieter answering shoulder.
@@ -80,7 +93,7 @@ export function rosterPose(bone, alias, angle, age) {
     bone.hand1.rotation.set(-1.41, -0.13, -0.77)
     bone['arm-1'].rotation.x = 0.12
     if (alias === 'aegis') bone['arm-1'].rotation.z = -0.25
-    if (alias === 'astrolabe') bone['arm-1'].rotation.z = -0.33
+    if (alias === 'astrolabe') bone['arm-1'].rotation.z = -0.305
   } else if (alias === 'ironwright') {
     // Flare the pocket-side elbow. The low fingers catch the waistband.
     bone['arm-1'].rotation.set(-0.077, 0.566, -0.953)
@@ -107,19 +120,36 @@ export function rosterPose(bone, alias, angle, age) {
       // The front view used to see four fingertip ends in a row.
       bone['hand-1'].rotation.set(-0.94, 0.51, 0.68)
     }
-  } else if (pose === 'hip') {
-    // Turn the elbow out so the fingertips rest on the outside of the
-    // hip. Goldveil puts her weight over that side and needs more room.
-    bone.arm1.rotation.set(0.12, -0.13, alias === 'goldveil' ? 0.85 : 0.81)
-    bone.hand1.rotation.set(-0.93, 0.1, -1.1)
+  } else if (alias === 'goldveil') {
+    bone.arm1.rotation.set(-0.171, 0.088, 0.85)
+    bone.hand1.rotation.set(0.52, -0.043, -1.564)
+    bone.wrist1.rotation.set(0.047, 0.002, -0.105)
     bone['arm-1'].rotation.z = -0.24
-    if (alias === 'goldveil') bone.hand1.rotation.set(-0.88, -0.09, -1.03)
+  } else if (alias === 'thorn') {
+    bone.arm1.rotation.set(-0.123, 0.272, 0.691)
+    bone.hand1.rotation.set(-0.03, 0.101, -1.425)
+    bone.wrist1.rotation.set(0.042, 0.003, -0.183)
+    bone['arm-1'].rotation.z = -0.24
+  } else if (alias === 'glasswing') {
+    // Fold the forearm up toward the collar, clear of the captain's belt.
+    bone['arm-1'].rotation.set(-0.132, 0.649, -0.26)
+    bone['hand-1'].rotation.set(-2.025, -1.853, 0.233)
+    bone['wrist-1'].rotation.set(0.686, 0.117, 0.361)
+    bone.arm1.rotation.set(0.06, 0.12, 0.23)
+    bone.hand1.rotation.set(-0.42, -0.41, -0.22)
+  } else if (alias === 'augur') {
+    bone['arm-1'].rotation.set(-0.29, 0.229, -0.348)
+    bone['hand-1'].rotation.set(-0.119, 0.735, 0.635)
+    bone['wrist-1'].rotation.set(-0.007, 0.013, -0.156)
+    bone.arm1.rotation.set(0.06, 0.12, 0.32)
+    bone.hand1.rotation.set(-0.45, -0.48, -0.23)
   } else {
     bone['arm-1'].rotation.set(-0.12, -0.27, -0.41)
     bone['hand-1'].rotation.set(-0.68, 0.81, 0.12)
-    bone.arm1.rotation.set(0.06, 0.12, alias === 'augur' ? 0.32 : 0.23)
+    bone.arm1.rotation.set(0.06, 0.12, 0.23)
     bone.hand1.rotation.set(-0.45, -0.48, -0.23)
   }
+  return seat == null ? 1 : stature
 }
 
 // Leave room for the equipped weapon on the road. These offsets ease away

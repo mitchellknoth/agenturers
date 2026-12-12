@@ -71,6 +71,37 @@ export function heading(angle) {
   return compass[((index % 8) + 8) % 8]
 }
 
+const openingRow = [[0], [-0.72, 0.83], [0, -1.63, 1.63], [-0.51, -1.83, 0.64, 1.92]]
+const phoneRows = [[0], [-0.22, 0.253], [0.052, -0.632, 0.64], [-0.189, -0.764, 0.338, 0.787]]
+const phoneSpan = [1.23, 1.23, 1.59, 1.82]
+const backRow = [0, -0.87, -1.28, -0.92]
+
+export function openingPortrait(count, width, height) {
+  const aspect = width / height
+  const narrow = aspect < 0.94
+  const four = count === 4
+  const zoom = 1.8
+  // At arm's length the captain's shoulder can hide a smaller companion.
+  // On phones bring the second row forward and separate the center pair.
+  const depth = narrow ? (count >= 3 ? 0.54 : 0.89) : 0.24
+  const view = narrow
+    ? Math.max(2.26, phoneSpan[count - 1] / aspect)
+    : Math.max(width <= 900 ? 2.02 : 1.58, (four ? 2.99 : 2.4) / aspect)
+  const offsets = openingRow[count - 1].map((cross, i) => ({
+    x: narrow ? phoneRows[count - 1][i] : cross * 0.445,
+    z: i ? backRow[i] * (narrow && count < 3 ? 0.6 : 0.33) : depth,
+    yaw: -cross * 0.125,
+  }))
+  // Reserve the portrait strip above the head in the captain's plane.
+  const strip = width <= 900 && aspect < 1.2
+  const leadSpan = view - (depth * 2 * tangent) / zoom
+  const center = Math.max(
+    narrow ? 1.386 : 1.546,
+    strip ? 2.01 - (height <= 685 ? 0.19 : 0.23) * leadSpan : 0,
+  )
+  return { center, distance: (view * zoom) / (2 * tangent), zoom, offsets }
+}
+
 // Frame the whole travelling party. Bring the seats closer together on
 // a phone while keeping a clear band for every face.
 export function partyPortrait(count, width, height, turn = 0) {
@@ -79,15 +110,18 @@ export function partyPortrait(count, width, height, turn = 0) {
   const space = upright ? (count < 4 ? 0.56 : 0.49) : 0.64
   const seats = count === 4 ? [1, 0, 2, 3] : count === 3 ? [1, 0, 2] : count === 2 ? [0, 1] : [0]
   const offsets = seats.map((place, i) => {
-    const x = (place - (count - 1) * 0.5) * space
-    const z = i === 0 ? 0.085 : i === 2 ? -0.18 : -0.054
-    return { x, z, yaw: i === 0 ? 0 : -0.16 * x }
+    // Give the captain's belt and the opposite raised arm separate outlines.
+    const step = count === 4 && !upright ? 0.044 : 0
+    const x = (place - (count - 1) * 0.5) * space + (i === 0 ? -step : i === 2 ? step : 0)
+    const z = i === 0 ? 0.1 : i === 2 ? -0.27 : i === 1 ? -0.16 : -0.008
+    const yaw = i === 0 ? (count === 1 ? 0 : 0.07) : i === 3 ? -0.39 : -Math.sign(x) * 0.22
+    return { x, z, yaw }
   })
   // As the outer elbow turns toward the lens it projects farther sideways.
   // Ease to the full orbit allowance by the first 30-degree inspection step.
-  const straightMargin = count <= 2 ? 1.05 : count === 4 && upright ? 1.18 : 0.95
+  const straightMargin = count === 4 && upright ? 1.18 : count === 2 ? 1.14 : 1.11
   const turnWeight = Math.min(1, Math.abs(Math.sin(turn / 2)) / Math.sin(Math.PI / 12))
-  const margin = straightMargin + (1.18 - straightMargin) * turnWeight
+  const margin = straightMargin + (1.35 - straightMargin) * turnWeight
   const actorWidth = (count - 1) * space + margin
   const top = Math.min(0.2, Math.max(0.11, 78 / height))
   const view = Math.max(1.49, actorWidth / aspect)

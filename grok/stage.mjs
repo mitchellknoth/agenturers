@@ -23,6 +23,7 @@ import {
 import { companyStride, exchangeReady } from './travel.mjs'
 import {
   blocksSightline,
+  openingPortrait,
   partyPortrait,
   portraitLens,
   roadLens,
@@ -298,26 +299,21 @@ export function stage(canvas, labels, onPoint) {
     camera.updateProjectionMatrix()
     hero = 'main'
     turn = 0
+    const { offsets } = openingPortrait(lineup.length, canvas.clientWidth, canvas.clientHeight)
     lineup.forEach(({ role, name }, i) => {
-      const x = (
-        lineup.length === 4
-          ? [-0.51, -1.83, 0.64, 1.92]
-          : lineup.length === 2
-            ? [-0.72, 0.83]
-            : [0, -1.63, 1.63]
-      )[i]
+      const { x, z, yaw } = offsets[i]
       const a = entity(
         {
           id: i ? 'seat/' + i : hero,
           role,
           name,
           x,
-          z: i === 3 ? -0.92 : i === 2 ? -1.28 : i ? -0.87 : 0.42,
+          z,
           hp: 1,
         },
         rigs[i],
       )
-      a.root.rotation.y = i ? -x * 0.125 : 0
+      a.root.rotation.y = i ? yaw : 0
       for (const side of [-1, 1]) a.root.getObjectByName('grip' + side).visible = false
     })
   }
@@ -644,11 +640,14 @@ export function stage(canvas, labels, onPoint) {
       } else a.root.visible = false
       if (reduced && a.dead) a.root.visible = false
     }
-    if (preview && detail) {
-      const lens =
-        detail === 'party'
-          ? partyPortrait(actors.size, canvas.clientWidth, canvas.clientHeight, turn)
-          : portraitLens(detail, canvas.clientWidth, canvas.clientHeight)
+    if (preview) {
+      const width = canvas.clientWidth,
+        height = canvas.clientHeight
+      const lens = !detail
+        ? openingPortrait(actors.size, width, height)
+        : detail === 'party'
+          ? partyPortrait(actors.size, width, height, turn)
+          : portraitLens(detail, width, height)
       if (camera.zoom !== lens.zoom) {
         camera.zoom = lens.zoom
         camera.updateProjectionMatrix()
@@ -658,44 +657,12 @@ export function stage(canvas, labels, onPoint) {
       let seat = 0
       for (const a of actors.values()) {
         if (!a.root.visible) continue
-        const { x, z, yaw } = lens.offsets?.[seat++] ?? { x: 0, z: 0, yaw: 0 }
+        const { x, z, yaw } = lens.offsets?.[seat] ?? { x: 0, z: 0, yaw: 0 }
         a.root.position.set(x, 0.1, z)
         a.shade.position.set(x, 0.11, z)
-        a.root.rotation.y = turn + yaw
-        a.poseForRoster()
-      }
-    } else if (preview) {
-      const aspect = camera.aspect
-      // Give the lead a half step of depth. Keep the shoulder line clear
-      // of the name and party controls on wide and narrow canvases.
-      const narrow = aspect < 0.94
-      const span = actors.size === 4 ? 2.99 : 2.4
-      const height = narrow
-        ? Math.max(2.26, (actors.size === 4 ? 1.42 : 1.23) / aspect)
-        : Math.max(canvas.clientWidth <= 900 ? 2.02 : 1.58, span / aspect)
-      // Portrait seats use a horizontal strip just above the leader. Reserve
-      // that space in the plane of the lead, who stands in front of the rest.
-      const strip = canvas.clientWidth <= 900 && aspect < 1.2
-      const leadDepth = narrow ? 0.89 : 0.24
-      const leadSpan =
-        height - (leadDepth * 2 * Math.tan((fieldOfView * Math.PI) / 360)) / camera.zoom
-      const center = Math.max(
-        narrow ? 1.386 : 1.546,
-        strip ? 2.01 - (canvas.clientHeight <= 685 ? 0.19 : 0.23) * leadSpan : 0,
-      )
-      camera.position.set(
-        0,
-        center,
-        (height * camera.zoom) / (2 * Math.tan((fieldOfView * Math.PI) / 360)),
-      )
-      camera.lookAt(0, center, 0)
-      for (const a of actors.values()) {
-        a.root.rotation.y = a === player ? turn : -a.data.x * 0.125
-        a.poseForRoster()
-        a.root.position.x = a.data.x * (narrow ? 0.305 : 0.445)
-        a.root.position.z = a === player ? leadDepth : a.data.z * (narrow ? 0.6 : 0.33)
-        a.shade.position.x = a.root.position.x
-        a.shade.position.z = a.root.position.z
+        a.root.rotation.y = detail ? turn + yaw : a === player ? turn : yaw
+        a.poseForRoster(lens.offsets ? seat : undefined, actors.size)
+        seat++
       }
     } else if (battle) {
       const enemy = actors.get(target)
