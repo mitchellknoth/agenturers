@@ -47,3 +47,28 @@ test('the seers’ brooch settings seat against the outer garment and the ivory 
     }
   }
 })
+
+test('Runekeeper’s violet and ivory shoulder facings cover the armholes in profile', () => {
+  const actor = createActor('seer', 'Runekeeper')
+  try {
+    const chest = actor.root.getObjectByName('chest')
+    const jacket = chest.getObjectByName('jacket')
+    const cloth = chest.children.find(m => m.isMesh && m.material.roughness === 0.94)
+    // Probe the crown between the arm and collar in local chest space. The
+    // gaps appear inside the triangles, even when every corner is outside.
+    const ray = new Raycaster()
+    for (const side of [-1, 1]) {
+      ray.ray.direction.set(-side, 0, 0)
+      for (let y = 510; y <= 538; y += 2) {
+        for (let z = -28; z <= 36; z += 2) {
+          ray.ray.origin.set(side, y / 1000, z / 1000)
+          const skin = ray.intersectObject(jacket, false)[0]
+          const facing = ray.intersectObject(cloth, false)[0]
+          assert.ok(facing?.distance < skin.distance, 'exposed shoulder at ' + [side, y, z])
+        }
+      }
+    }
+  } finally {
+    actor.dispose()
+  }
+})
