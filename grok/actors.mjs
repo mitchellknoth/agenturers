@@ -62,6 +62,7 @@ export function createActor(kind, alias, id) {
   let age = Math.random() * 4,
     gait = 0,
     stride = 0,
+    run = 0,
     action = '',
     elapsed = 0
   let hurt = 1,
@@ -127,6 +128,7 @@ export function createActor(kind, alias, id) {
     moveTime = Math.max(0, moveTime - dt)
     stride = T.MathUtils.damp(stride, (moving || moveTime > 0) && death < 0 ? 1 : 0, 9, dt)
     const sprint = distance > 0 && dt > 0 ? T.MathUtils.smoothstep(distance / dt, 3.25, 12) : 0
+    run = T.MathUtils.damp(run, moving ? sprint : 0, 12, dt)
     const stepReach = 0.32 + 0.1 * sprint
     const localSpeed = Number.isFinite(distance) && dt > 0 ? distance / (rig.scale.x * dt) : 0
     const cadence = Math.min((Math.PI * localSpeed) / (2 * stepReach), 21)
@@ -343,6 +345,16 @@ export function createActor(kind, alias, id) {
       arms[1].rotation.z += space
       // Augur's flared cuff extends past the palm on the trailing side.
       if (pilot === 'augur') arms[1].rotation.z += 0.103 * free
+      // Fold the forearms as speed builds. Send the elbow back so the
+      // wrist stays forward on the passing step. Ease out before a gesture.
+      const drive = run * free
+      for (let i = 0; i < 2; i++) {
+        const forward = i ? step : -step
+        arms[i].rotation.z += (i ? 0.093 : -0.085) * drive
+        arms[i].rotation.x += (0.35 - 0.11 * forward) * drive
+        hands[i].rotation.x -= (0.89 + 0.13 * forward) * drive
+      }
+      head.rotation.x -= 0.102 * drive
       const breath = Math.sin(age * 1.8)
       const sway = Math.sin(age * 1.28 + 0.7)
       // The planted legs stay on the IK chain. Upper-body counterweight and

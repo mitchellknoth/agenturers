@@ -87,3 +87,28 @@ test('fingers and cuffs clear the thighs in the roster, at rest and through the 
     }
   }
 })
+
+test('sprint folds both forearms, with a softer transition back to the resting pose', () => {
+  for (const [role, name] of [
+    ['warden', 'Ironwright'],
+    ['ranger', 'Pathfinder'],
+    ['seer', 'Augur'],
+  ]) {
+    const actor = createActor(role, name)
+    const elbows = ['hand-1', 'hand1'].map((id) => actor.root.getObjectByName(id))
+    const bend = () => Math.min(...elbows.map((bone) => -bone.rotation.x))
+    try {
+      const idle = bend()
+      for (let frame = 0; frame < 90; frame++) {
+        actor.update(1 / 60, true, 12 / 60)
+        if (frame >= 30) assert.ok(bend() > 0.85, name + ' at speed')
+      }
+      actor.update(1 / 60)
+      assert.ok(bend() > idle + 0.28, name + ' at first rest frame')
+      for (let frame = 0; frame < 90; frame++) actor.update(1 / 60)
+      assert.ok(Math.abs(bend() - idle) < 0.005, name + ' after settling')
+    } finally {
+      actor.dispose()
+    }
+  }
+})
