@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
+from card_host import mount_card
 
 html = Path(__file__).with_name("dist").joinpath("duel.html").read_text()
 host = """
@@ -33,9 +34,7 @@ with sync_playwright() as pw:
     errors = []
     page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
     page.on("pageerror", lambda error: errors.append(str(error)))
-    page.set_content(host)
-    page.locator("iframe").evaluate("(frame, html) => {frame.srcdoc=html}", html)
-    card = page.frame_locator("iframe")
+    card = mount_card(page, host, html)
     expect(card.locator("#hero")).to_have_text("Vale")
     expect(card.locator(".chosen")).to_have_attribute("data-move", "mark")
     page.wait_for_function("window.reported === 560")

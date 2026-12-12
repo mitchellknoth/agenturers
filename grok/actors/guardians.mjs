@@ -185,8 +185,8 @@ function lantern(f) {
     f.rod(cage, iron, [x, -0.21, z], [x, 0.19, z], 0.019)
     f.rod(cage, steel, [x, 0.19, z], [0, 0.36, 0], 0.046, 0.012)
   }
-  const flame = joint(cage, 'guardianMotif', 0, 0, 0.14)
-  spike(f, flame, rune, 0, 0, 0, [0.115, 0.19, 0.083], 0, true)
+  const flame = joint(cage, 'guardianMotif', 0, -0.10, 0.15)
+  spike(f, flame, rune, 0, 0, 0, [0.071, 0.095, 0.055], 0, true)
   spike(f, flame, 0xfaffbf, -0.034, 0.015, 0.055, [0.041, 0.12, 0.038], 0.2, true)
 }
 function cantor(f) {
@@ -207,10 +207,10 @@ function cantor(f) {
       head,
       trim,
       [
-        [s * 0.02, 0.17],
-        [s * 0.18, 0.24],
-        [s * 0.14, 0.02],
-        [s * 0.04, -0.08],
+        [s * 0.142, 0.19],
+        [s * 0.207, 0.249],
+        [s * 0.171, 0.059],
+        [s * 0.096, -0.095],
       ],
       0.21,
       0.03,
