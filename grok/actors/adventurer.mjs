@@ -4,6 +4,7 @@ import { forge, joint } from './forge.mjs'
 import { greave, sleeve, waist, trousers } from './vestments.mjs'
 import { pilotLegwear, pilotShoe } from './legwear.mjs'
 import { livery } from './livery.mjs'
+import { glovePalm } from './glove-palm.mjs'
 import { curl, palmShape, setHandProp } from './hand-poses.mjs'
 import { portrait } from './portrait.mjs'
 
@@ -163,30 +164,30 @@ function glove(w, hand, side, { skin, artist, scout, order }, held) {
   const openFingers = artist || scout || order === 1
   const ungloved = order === 3 && side === 1
   const leather = artist ? 0x34303c : scout ? 0x383631 : 0x302c32
-  const palm = ungloved ? skin : leather
+  const beltHand = (order === 1 && side === -1) || (order === 2 && side === 1)
+  const offering = order === 0 && side === 1
+  const metal = order === 10 || order === 0 ? 0xc7a575 : order === 3 ? 0xb9a5c6 : 0x978e84
   const warden = order === 0 || order === 1
   // Ease the smith’s palm over the wrist, leaving the forearm cuff fixed.
-  const wristDepth = y => order === 1 ? 0.15 * Math.max(0, -0.236 - y) : 0
-  const nail = new T.Color(skin).lerp(new T.Color(0xbb898b), 0.24).getHex()
-  const palmRings = [
-    [-0.202, 0.029, 0.029], [-0.23, 0.026, 0.023], [-0.248, 0.028, 0.022],
-    [-0.264, 0.034, 0.021, 0.001], [-0.283, 0.039, 0.019, 0.004],
-    [-0.300, 0.037, 0.015, 0.005], [-0.306, 0.029, 0.011, 0.007], [-0.310, 0.012, 0.007, 0.008],
-    [-0.310, 0, 0, 0.008],
-  ]
-  section(w, hand, palm, palmRings.map(([y, x, z, depth = 0]) => [y, x, z, depth + wristDepth(y)]),
-    held ? palmShape(side) : undefined)
-  if (!ungloved) {
-    section(w, hand, 0x49434b, [
-      [-0.229, 0.028, 0.025], [-0.24, 0.029, 0.024],
-    ])
-  }
+  const wristDepth = (y) => (order === 1 ? 0.15 * Math.max(0, -0.236 - y) : 0)
+  const nail = new T.Color(skin).lerp(new T.Color(0xf1c0ad), 0.36).getHex()
+  const pad = new T.Color(skin).lerp(new T.Color(0xb47668), 0.16).getHex()
+  glovePalm(w, hand, side, {
+    order,
+    skin,
+    leather,
+    metal,
+    bare: ungloved,
+    wristDepth,
+    closed: held ? palmShape(side) : undefined,
+  })
   // A continuous tapered section bends around the finger pads. The frame
   // follows the tangent so the distal section can turn back toward the palm.
   function contour(path, radii, thumb, folded) {
-    const curve = new T.CatmullRomCurve3(path.map(([x, y, z]) =>
-      new T.Vector3(x, y, z + (folded ? 0 : wristDepth(y)))))
-    const samples = [0, 0.18, 0.37, 0.39, 0.56, 0.75, 0.905, 0.978, 1]
+    const curve = new T.CatmullRomCurve3(
+      path.map(([x, y, z]) => new T.Vector3(x, y, z + (folded ? 0 : wristDepth(y)))),
+    )
+    const samples = [0, 0.14, 0.245, 0.27, 0.32, 0.46, 0.57, 0.68, 0.76, 0.86, 0.93, 0.978, 1]
     const frames = radii.map((r, i) => {
       const t = samples[i]
       const along = curve.getTangent(t)
@@ -194,39 +195,99 @@ function glove(w, hand, side, { skin, artist, scout, order }, held) {
       across.addScaledVector(along, -across.dot(along)).normalize()
       return { center: curve.getPoint(t), across, pad: along.clone().cross(across), r }
     })
-    return (u, v) => {
-      const f = frames[Math.round(v * (frames.length - 1))]
-      return f.center.clone().addScaledVector(f.across, f.r * Math.cos(tau * u))
-        .addScaledVector(f.pad, -f.r * (thumb ? 0.88 : 0.78) * Math.sin(tau * u)).toArray()
+    return (u, v, lift = 0) => {
+      const t = v * (frames.length - 1)
+      const at = (i) => {
+        const f = frames[i]
+        return f.center
+          .clone()
+          .addScaledVector(f.across, (f.r + lift) * Math.cos(tau * u))
+          .addScaledVector(f.pad, -(f.r * (thumb ? 0.88 : 0.78) + lift) * Math.sin(tau * u))
+      }
+      const i = Math.floor(t)
+      const p = at(i)
+      if (i < frames.length - 1 && t > i) p.lerp(at(i + 1), t - i)
+      return p.toArray()
     }
   }
   function digit(index, path, radii) {
     function pigment(u, v) {
-      if (!ungloved && (!openFingers || v < 3 / 8)) return leather
-      return v >= 0.75 && v < 1 && Math.sin(tau * u) > 0.78 ? nail : skin
+      const back = Math.sin(tau * u)
+      if (!ungloved && (!openFingers || v < 3 / 12)) {
+        if (openFingers && v >= 2 / 12) return order === 2 ? 0x756c54 : 0x655b59
+        return leather
+      }
+      return back < -0.38 || (v > 0.43 && v < 0.6) ? pad : skin
     }
     const open = contour(path, radii, index === 4, false)
     const closed = held ? contour(curl(side, index), radii, index === 4, true) : undefined
-    w.shell(hand, pigment, 8, radii.length - 1, open, true, closed)
+    w.shell(hand, pigment, 10, radii.length - 1, open, true, closed)
+    function inset(color, cols, rows, pattern) {
+      const project = (shape) => (u, v) => shape(...pattern(u, v))
+      w.shell(hand, color, cols, rows, project(open), true, closed && project(closed))
+    }
+    if (openFingers) {
+      // Lay the nail along the last phalanx. The crescent at each end
+      // tapers into the pad in both the open and wrapped shapes.
+      inset(nail, 4, 6, (u, v) => [
+        0.25 + (u - 0.5) * 0.31 * Math.sin(Math.PI * v) ** 0.55,
+        0.66 + 0.23 * v,
+        0.00065,
+      ])
+    }
+    if ((order === 10 || ungloved) && index === 2) {
+      inset(metal, 10, 2, (u, v) => [u, 0.4 + 0.041 * v, 0.0009 + 0.0006 * Math.sin(Math.PI * v)])
+    }
   }
   for (let j = 0; j < 4; j++) {
     const x = side * (j - 1.5) * 0.0185
-    const y = -0.287 - 0.010 * Math.sin((j + 0.45) * 0.87)
-    const length = [0.072, 0.080, 0.071, 0.057][j]
-    const bend = (artist ? 0.017 : scout ? 0.024 : 0.031) + j * 0.006
+    const y = -0.287 - 0.01 * Math.sin((j + 0.45) * 0.87)
+    const length = (beltHand ? [0.07, 0.077, 0.069, 0.055] : [0.078, 0.086, 0.077, 0.059])[j]
+    const bend =
+      (offering ? 0.012 : artist ? 0.019 : scout ? 0.028 : 0.034) + j * (offering ? 0.012 : 0.006)
+    const fan = offering ? 1.44 : beltHand ? 1.22 : scout ? 1.29 : 1.21
     const r = (warden ? 0.0111 : 0.0102) - j * 0.00065
-    digit(j, [
-      [x, y, 0.003], [x * 1.09, y - length * 0.32, 0.007],
-      [x * 1.20, y - length * 0.66, 0.006 + bend * 0.40],
-      [x * 1.24, y - length * 0.86, 0.007 + bend * 0.78],
-      [x * (warden ? 1.11 : 1.18), y - length * (warden ? 0.95 : 1.02) + 0.001 * j, 0.008 + bend * (warden ? 1.26 : 1)],
-    ], [r, r, r * 0.98, r * 0.87, r * 0.93, r * 0.74, r * 0.69, r * 0.49, 0])
+    digit(
+      j,
+      [
+        [x, y, 0.003],
+        [x * 1.09, y - length * 0.32, 0.007],
+        [x * (1.08 + (fan - 1) * 0.42), y - length * 0.66, 0.006 + bend * 0.4],
+        [x * fan, y - length * 0.86, 0.007 + bend * 0.78],
+        [
+          x * (fan - 0.055),
+          y - length * (warden ? 0.95 : 1.02) + 0.001 * j,
+          0.008 + bend * (warden ? 1.26 : 1),
+        ],
+      ],
+      [
+        r,
+        r,
+        r * 0.99,
+        r * 0.92,
+        r * 0.86,
+        r * 0.91,
+        r * 0.94,
+        r * 0.78,
+        r * 0.74,
+        r * 0.72,
+        r * 0.66,
+        r * 0.45,
+        0,
+      ],
+    )
   }
-  digit(4, [
-    [-side * 0.020, -0.258, 0.003], [-side * 0.034, -0.272, 0.011],
-    [-side * 0.043, -0.289, 0.020], [-side * 0.046, -0.304, 0.029],
-    [-side * 0.043, -0.317, 0.036],
-  ], [0.015, 0.014, 0.013, 0.0115, 0.012, 0.010, 0.009, 0.007, 0])
+  digit(
+    4,
+    [
+      [-side * 0.02, -0.258, 0.003],
+      [-side * 0.034, -0.272, 0.011],
+      [-side * (offering ? 0.051 : 0.044), -0.289, 0.021],
+      [-side * (offering ? 0.058 : 0.048), -0.306, 0.029],
+      [-side * (offering ? 0.057 : 0.047), -0.321, 0.038],
+    ],
+    [0.015, 0.014, 0.0138, 0.0124, 0.012, 0.012, 0.0117, 0.0105, 0.0097, 0.0094, 0.0087, 0.0062, 0],
+  )
 }
 
 const cuts = [
