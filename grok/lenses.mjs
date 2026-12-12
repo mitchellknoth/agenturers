@@ -102,20 +102,24 @@ export function openingPortrait(count, width, height) {
   return { center, distance: (view * zoom) / (2 * tangent), zoom, offsets }
 }
 
+function partyRow(count, space) {
+  const seats = count === 4 ? [1, 0, 2, 3] : count === 3 ? [1, 0, 2] : count === 2 ? [0, 1] : [0]
+  const depths = count === 4 ? [0.1, -0.12, -0.23, 0.02] : [0.1, -0.16, -0.27]
+  return seats.map((place, i) => {
+    const x = (place - (count - 1) * 0.5) * space
+    const z = depths[i]
+    const yaw = i === 0 ? (count === 1 ? 0 : 0.07) : i === 3 ? -0.39 : -Math.sign(x) * 0.22
+    return { x, z, yaw }
+  })
+}
+
 // Keep a straight, open line for four pilots. The slimmer margin is
 // available to the sleeves in the center, even in a portrait viewport.
 export function partyPortrait(count, width, height, turn = 0) {
   const aspect = width / height
   const upright = aspect < 0.88
   const space = count === 4 ? 0.717 : upright ? 0.56 : 0.64
-  const seats = count === 4 ? [1, 0, 2, 3] : count === 3 ? [1, 0, 2] : count === 2 ? [0, 1] : [0]
-  const depths = count === 4 ? [0.1, -0.12, -0.23, 0.02] : [0.1, -0.16, -0.27]
-  const offsets = seats.map((place, i) => {
-    const x = (place - (count - 1) * 0.5) * space
-    const z = depths[i]
-    const yaw = i === 0 ? (count === 1 ? 0 : 0.07) : i === 3 ? -0.39 : -Math.sign(x) * 0.22
-    return { x, z, yaw }
-  })
+  const offsets = partyRow(count, space)
   // The four-seat view needs its widest frame at the hair silhouette
   // around 60–75 degrees. Avoid jumping to full width on the first turn.
   const front = count === 4 ? 0.95 : count === 2 ? 1.14 : 1.11
@@ -131,4 +135,40 @@ export function partyPortrait(count, width, height, turn = 0) {
   const center = Math.max(0.99, 2.08 - view * (0.5 - top))
   const distance = 6.8
   return { center, distance, zoom: (2 * distance * tangent) / view, offsets }
+}
+
+// On tall canvases use the depth of a second tier. The leader stays in
+// the foreground. On wide canvases crop a single row below the waist.
+export function closePartyPortrait(count, width, height, turn = 0) {
+  if (count < 2) return partyPortrait(count, width, height, turn)
+  const aspect = width / height
+  const top = Math.max(0.09, 76 / height)
+  const bottom = Math.max(0.1, (width < 730 && height >= 550 ? 120 : 76) / height)
+  const free = Math.max(0.36, 1 - top - bottom)
+  const wide = partyPortrait(count, width, height)
+  const wideView = (2 * wide.distance * tangent) / wide.zoom
+  // Pick tiers once at rest. Even when falling back to the wider framing,
+  // leave elbow room for both neighbors to turn in place.
+  const tiered = count > 2 && aspect < 1 && 1.42 / free < wideView
+  const rise = tiered ? 0.68 : 0
+  const spacing = 0.78
+  const half = spacing / 2
+  const offsets = tiered
+    ? [
+        { x: count === 3 ? 0 : -half, z: 0.14, yaw: 0.14 },
+        { x: -half, z: -1, yaw: 0.17, lift: rise },
+        ...(count === 3 ? [] : [{ x: half, z: -0.16, yaw: -0.2 }]),
+        { x: half, z: -1.16, yaw: -0.23, lift: rise },
+      ]
+    : partyRow(count, spacing)
+  const breadth = tiered ? 1.4 : (count - 1) * spacing + 0.72
+  const vertical = (tiered ? 1.42 : 0.74) / free
+  if (vertical >= wideView) return { ...partyPortrait(count, width, height, turn), offsets }
+  const distance = 5.4
+  const view = Math.max((breadth + 0.15 * Math.abs(Math.sin(turn))) / aspect, vertical)
+  const center = Math.max(
+    (tiered ? 1.89 : 1.56) + view * (top - bottom) / 2,
+    (tiered ? 2.62 : 2.03) - view * (0.5 - top),
+  )
+  return { center, distance, zoom: (2 * distance * tangent) / view, offsets, rise }
 }

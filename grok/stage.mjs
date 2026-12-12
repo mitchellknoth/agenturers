@@ -28,6 +28,7 @@ import {
   blocksSightline,
   openingPortrait,
   partyPortrait,
+  closePartyPortrait,
   portraitLens,
   roadLens,
   followYaw,
@@ -709,7 +710,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
         a.shade.visible = false
       }
       const onField =
-        detail && detail !== 'party'
+        detail && detail !== 'party' && detail !== 'party-close'
           ? a === player
           : !battle || a === player || d.partySlot != null || d.id === target
       a.shade.visible = onField && !a.dead
@@ -722,6 +723,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
       } else a.root.visible = false
       if (reduced && a.dead) a.root.visible = false
     }
+    let terraceRise = 0
     if (preview) {
       const turn = turntable.sample(now, reduced || pendingPhoto?.after.length)
       const width = canvas.clientWidth,
@@ -736,7 +738,10 @@ export function stage(canvas, labels, onPoint, onBeat) {
         ? openingPortrait(actors.size, width, height)
         : detail === 'party'
           ? partyPortrait(actors.size, width, height, turn)
-          : portraitLens(detail, width, height)
+          : detail === 'party-close'
+            ? closePartyPortrait(actors.size, width, height, turn)
+            : portraitLens(detail, width, height)
+      terraceRise = lens.rise ?? 0
       if (camera.zoom !== lens.zoom) {
         camera.zoom = lens.zoom
         camera.updateProjectionMatrix()
@@ -746,9 +751,9 @@ export function stage(canvas, labels, onPoint, onBeat) {
       let seat = 0
       for (const a of actors.values()) {
         if (!a.root.visible) continue
-        const { x, z, yaw } = lens.offsets?.[seat] ?? { x: 0, z: 0, yaw: 0 }
-        a.root.position.set(x, 0.1, z)
-        a.shade.position.set(x, 0.11, z)
+        const { x, z, yaw, lift = 0 } = lens.offsets?.[seat] ?? { x: 0, z: 0, yaw: 0 }
+        a.root.position.set(x, 0.1 + lift, z)
+        a.shade.position.set(x, 0.11 + lift, z)
         a.root.rotation.y = detail ? turn + yaw : a === player ? turn : yaw
         // The drape springs should see this frame's change of heading.
         sampleActor(a, reduced ? 0 : dt)
@@ -947,7 +952,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
       }
     }
     signals.update(reduced ? 0 : dt, player.root.position)
-    land.update(camera, reduced ? 0 : dt, preview, player.root.position, battle, detail)
+    land.update(camera, reduced ? 0 : dt, preview, player.root.position, battle, detail, terraceRise)
     renderer.render(scene, camera)
     if (pendingPhoto && !turntable.moving) {
       const { ready, after } = pendingPhoto

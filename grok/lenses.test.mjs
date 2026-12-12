@@ -5,6 +5,7 @@ import { fieldOfView, aimYaw } from './framing.mjs'
 import {
   blocksSightline,
   partyPortrait,
+  closePartyPortrait,
   portraitLens,
   roadLens,
   followYaw,
@@ -129,6 +130,38 @@ test('group portraits frame the active party with room for faces and camera cont
       centers.sort((a, b) => a - b)
       for (let i = 1; i < size; i++)
         assert.ok(((centers[i] - centers[i - 1]) * w) / 2 > 54, check + ' face spacing')
+    }
+  }
+})
+
+test('Party zoom keeps each seat through a turn and puts both rear pilots on the step', () => {
+  for (const angle of [0, Math.PI / 2, Math.PI]) {
+    const { offsets, ...lens } = closePartyPortrait(3, 480, 240, angle)
+    const { offsets: row, ...fallback } = partyPortrait(3, 480, 240, angle)
+    assert.deepEqual(lens, fallback)
+    assert.equal(offsets.length, row.length)
+    assert.ok(offsets[2].x - offsets[0].x >= 0.78)
+  }
+  for (const [w, h] of [[320, 568], [390, 844], [768, 1024], [568, 320], [1280, 720]]) {
+    for (const count of [2, 3, 4]) {
+      const front = closePartyPortrait(count, w, h)
+      const tiered = count > 2 && w < h
+      const wide = partyPortrait(count, w, h)
+      assert.ok(front.zoom / front.distance > wide.zoom / wide.distance, [w, h, count].join(' '))
+      assert.equal(front.offsets.length, count)
+      assert.equal(front.offsets.filter(p => p.lift).length, tiered ? 2 : 0)
+      assert.equal(front.offsets[0].lift, undefined)
+      for (const p of front.offsets) {
+        if (p.lift) {
+          assert.equal(p.lift, front.rise)
+          assert.ok(p.z < -0.85 && p.z > -1.6)
+        } else assert.ok(p.z > -0.3)
+      }
+      for (let step = 1; step <= 24; step++) {
+        const lens = closePartyPortrait(count, w, h, step * Math.PI / 12)
+        assert.deepEqual(lens.offsets, front.offsets)
+        assert.ok(lens.zoom <= front.zoom)
+      }
     }
   }
 })

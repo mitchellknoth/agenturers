@@ -31,11 +31,12 @@ with sync_playwright() as pw:
     page.route('**/*', load)
     page.add_init_script('Math.random = () => .25')
     page.clock.install(time=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    # Freeze before loading the card. Shader compilation can take longer than 15s.
+    page.clock.pause_at(datetime(2026, 1, 1, 0, 0, 15, tzinfo=timezone.utc))
     page.goto('http://127.0.0.1:4173/')
     page.evaluate('document.fonts.ready')
     find = page.locator
     expect(find('#lineup .face')).to_have_count(4)
-    page.clock.pause_at(datetime(2026, 1, 1, 0, 0, 15, tzinfo=timezone.utc))
     page.clock.run_for(192)
 
     def press(*selectors):
@@ -71,6 +72,14 @@ with sync_playwright() as pw:
     assert photo.value.path().stat().st_size > 100000
     expect(find('#savePhoto')).to_be_enabled()
 
+    # Party zoom shares the same shutter, including while the group is turning.
+    with page.expect_download() as photo:
+        press('#closeParty', '#turnLeft', '#savePhoto')
+        advance(128)
+        assert find('#savePhoto').is_disabled()
+        advance(192)
+    assert photo.value.suggested_filename == 'Agenturers-party-close.png'
+    press('[data-detail=party]')
     # Selecting a different model cancels the exposure and the unfinished turn.
     missed = []
     page.on('download', lambda item: missed.append(item))
@@ -106,6 +115,14 @@ with sync_playwright() as pw:
     assert right != front
     assert take('#turnRight', '#savePhoto') == right
     assert take('#straight', '#savePhoto') == front
+    close = take('#closeParty', '#savePhoto')
+    assert close != front
+    expect(find('#closeParty')).to_have_attribute('aria-pressed', 'true')
+    page.keyboard.press('ArrowRight')
+    assert take('#savePhoto') != close
+    page.keyboard.press('Home')
+    assert take('#savePhoto') == close
+    assert take('[data-detail=party]', '#savePhoto') == front
     assert not posts and not errors, (posts, errors)
     browser.close()
     print('Settled Party photo, interrupted exposure, reduced motion and queued turns passed.')
