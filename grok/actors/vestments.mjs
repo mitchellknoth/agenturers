@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { cutaway, dressForm, fastenings, neckline } from './fastenings.mjs'
 import { patch, surface, weave } from './cloth.mjs'
 export { loadVestments } from './cloth.mjs'
 
@@ -15,6 +16,7 @@ export function tailor(w, chest, mantle, style) {
   const tile = swatch(style)
   const armor = [1, 5, 6].includes(tile)
   const high = armor || tile === 0 || tile === 12
+  const open = neckline(tile, 0) !== undefined
   const neck = slim ? 0.561 : 0.592
   const profile = new T.CatmullRomCurve3(
     [
@@ -35,9 +37,9 @@ export function tailor(w, chest, mantle, style) {
     ].map(
       ([x, y, z], i) =>
         new T.Vector3(
-          x * (i < 3 ? 1 : slim ? 1 : 1.154),
+          x * (i < 3 ? (open && i < 2 ? 0.82 : 1) : slim ? 1 : 1.154),
           !slim && i >= 3 ? y * 1.058 : y,
-          z * (slim ? 1 : 1.114),
+          z * (slim ? (open && i < 2 ? 0.82 : 1) : 1.114),
         ),
     ),
   )
@@ -64,8 +66,10 @@ export function tailor(w, chest, mantle, style) {
     const u = 0.5 + (0.4 * x) / (0.163 * scale) + 0.056 * a
     const armhole = tile === 2 ? x : tile === 3 ? Math.abs(x) : 0
     const bare = smoothstep(armhole, 0.108, 0.134) * smoothstep(y + 0.35 * armhole, 0.45, 0.49)
-    const coverage = face * smoothstep(t, -0.014, 0.051)
-    return [x, y, z, u, t, coverage, bare]
+    const inset = Math.hypot((u - 0.5) / 0.082, (t - (tile === 1 ? 0.218 : 0.164)) / 0.095)
+    const print = smoothstep(inset, 0.92, 1.19)
+    const coverage = face * smoothstep(t, -0.014, 0.051) * print
+    return [x, y, z, u, t, coverage, Math.max(bare, cutaway(tile, x, y, a))]
   }
   const facings = tile === 0 ? [marshalLapel(w, chest, rings, fit, neck)] : []
   surface(
@@ -80,7 +84,7 @@ export function tailor(w, chest, mantle, style) {
   // Finish the collar inwards to meet the neck, including from above.
   w.shell(
     chest,
-    0x282431,
+    open ? skin : 0x282431,
     32,
     2,
     (u, t) => {
@@ -89,21 +93,22 @@ export function tailor(w, chest, mantle, style) {
     },
     true,
   )
-  w.shell(
-    chest,
-    tile < 4 ? 0x55474a : gold,
-    32,
-    1,
-    (s, t) => {
-      const a = tau * s
-      return [
-        0.058 * Math.sin(a),
-        neck + 0.022 - 0.002 * t - 0.01 * Math.sin(a) ** 2 - 0.008 * Math.cos(a),
-        (slim ? 0.059 : 0.066) * Math.cos(a),
-      ]
-    },
-    tile < 4,
-  )
+  if (!open)
+    w.shell(
+      chest,
+      tile < 4 ? 0x55474a : gold,
+      32,
+      1,
+      (s, t) => {
+        const a = tau * s
+        return [
+          0.058 * Math.sin(a),
+          neck + 0.022 - 0.002 * t - 0.01 * Math.sin(a) ** 2 - 0.008 * Math.cos(a),
+          (slim ? 0.059 : 0.066) * Math.cos(a),
+        ]
+      },
+      tile < 4,
+    )
   // Raise the back edge of the formal collar. A short neckline sits flush
   // against the clavicle so it cannot project through the face in profile.
   if (high) {
@@ -131,6 +136,7 @@ export function tailor(w, chest, mantle, style) {
       w.shell(chest, gold, 1, 5, (s, t) => collar(s * 0.019, t, 0.0017))
     }
   }
+  fastenings(w, chest, tile, neck, dressForm(rings, fit))
   train(w, mantle, style, tile)
 }
 
@@ -471,14 +477,7 @@ export function sleeve(w, arm, hand, side, style) {
     [0.94, 0.059, ink],
     [0.94, 0.011, gold],
   ]) {
-    w.shell(
-      hand,
-      c,
-      24,
-      1,
-      (u, t) => forearm(u, v + t * dist, c === gold ? 0.0024 : 0.001),
-      true,
-    )
+    w.shell(hand, c, 24, 1, (u, t) => forearm(u, v + t * dist, c === gold ? 0.0024 : 0.001), true)
   }
 }
 
@@ -580,7 +579,8 @@ export function trousers(w, hip, knee, side, style) {
       crease * 0.65 -
       0.024 * smoothstep(v, 0.895, 1) +
       d
-    const x = Math.sin(a), z = Math.cos(a)
+    const x = Math.sin(a),
+      z = Math.cos(a)
     if (tailored) {
       // A shallow bias fold runs from the outside hip into the inseam.
       const bias = (v - 0.24 + 0.12 * x * side) / 0.049
@@ -590,9 +590,11 @@ export function trousers(w, hip, knee, side, style) {
       const hem = smoothstep(v, 0.78, 1)
       // Bring the upper inseams together below the fly; leave the outer
       // thigh straighter. The oblique lower fold cups the patella.
-      return [x * (radius + 0.014 * seat + 0.005 * quad) - side * 0.018 * seat,
+      return [
+        x * (radius + 0.014 * seat + 0.005 * quad) - side * 0.018 * seat,
         0.066 - 0.562 * v + hem * (0.017 * x * side - 0.009 * z),
-        z * (radius + 0.012 + 0.016 * seat + 0.006 * quad - 0.008 * tension) + 0.013 * v]
+        z * (radius + 0.012 + 0.016 * seat + 0.006 * quad - 0.008 * tension) + 0.013 * v,
+      ]
     }
     return [x * radius, 0.05 - 0.535 * v, z * (radius + 0.012) + 0.013 * v]
   }
