@@ -1,11 +1,13 @@
 import { shadeShell, lightResponse, studioKey } from './surface-light.mjs'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { layThread, trimPanels } from './brocade.mjs'
 import { bakeDrape } from './drape.mjs'
 
 const panel = () => ({ map: { value: null }, painted: { value: false } })
 const prints = { front: panel(), back: panel(), arms: panel(), belts: panel() }
 export function loadVestments([coats, mantles, sleeves, hems], ready) {
+  layThread()
   const loader = new T.TextureLoader()
   const sheets = [
     [coats, prints.front],
@@ -54,6 +56,10 @@ export function weave(print, tile, dye, skin = dye) {
     vertexShader: /* glsl */ `
       attribute float inset;
       attribute float opening;
+      #ifdef BROCADE
+        attribute vec2 stitch;
+        varying vec2 patternUV;
+      #endif
       varying float fill;
       varying float bare;
       varying vec3 local;
@@ -74,12 +80,20 @@ export function weave(print, tile, dye, skin = dye) {
         ray=inverseTransformDirection(-mvPosition.xyz,viewMatrix);
         local=position;
         cloth=uv;
+        #ifdef BROCADE
+          patternUV=stitch;
+        #endif
         fill=inset;
         bare=opening;
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D map;
+      #ifdef BROCADE
+        uniform sampler2D thread;
+        uniform bool threaded;
+        varying vec2 patternUV;
+      #endif
       uniform bool painted;
       uniform vec3 silk;
       uniform vec3 skin;
@@ -96,6 +110,10 @@ export function weave(print, tile, dye, skin = dye) {
       void main(){
         vec3 color=texture2D(map,(cell + .025 + .95*cloth)*.25).rgb;
         vec3 base=mix(silk,color,painted ? fill : 0.);
+        #ifdef BROCADE
+          vec4 facingThread=texture2D(thread,patternUV);
+          base=mix(base,facingThread.rgb,threaded ? facingThread.a : 0.);
+        #endif
         vec3 n=normalize(wn)*(gl_FrontFacing?1.:-1.);
         vec3 v=normalize(ray);
         float direct=dot(n,actorKey);
@@ -157,8 +175,9 @@ export function patch(columns, rows, point) {
 }
 
 // Merge an outfit’s additional cloth before computing the relative bends.
-export function surface(parent, name, material, columns, rows, point, layers = []) {
+export function surface(parent, name, material, columns, rows, point, layers = [], trim) {
   const main = patch(columns, rows, point)
+  if (trim != null) trimPanels(material, main, layers, columns, trim)
   const geo = layers.length ? mergeGeometries([main, ...layers]) : main
   if (name === 'train') {
     geo.userData.flexible = true
