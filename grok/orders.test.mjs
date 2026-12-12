@@ -49,6 +49,8 @@ test('only public pilot details enter drafts and only the captain can be asked t
     assert.ok(orders[2].includes('controller="' + guest + '"'))
     assert.ok(orders[3].includes('controller=null'))
     assert.ok(orders[4].includes('captain="' + id + '", rev=17'))
+    const veteran = turnOrder({ ...battle, self: { ...battle.self, rev: Number.MAX_SAFE_INTEGER } })
+    assert.ok(veteran.length <= 1000, p.name + ' ' + veteran.length)
     assert.ok(orders[4].includes(p.style))
     assert.match(orders[4], /record own XP and level/i)
     assert.match(orders[4], /on success.*inspect_world.*own expectedHero/i)
