@@ -2,6 +2,18 @@
 
 Choose **Inspect** on the roster. **Face**, **Outfit** and **Full** frame the leader. **Party** brings in the current selection of one to four adventurers. Drag or use the arrow keys to turn them, press **Home** for the front and **Escape** to return. In a standalone browser the camera button saves a PNG of the scene without the interface or local bot labels. The inspector uses the same rigs as travel and combat.
 
+## The broken observatory
+
+[Road encounter](../proof/observatory/wraith.jpg) · [Ivory Castellan](../proof/observatory/castellan.jpg) · [Rook on phone](../proof/observatory/rook.jpg) · [Charged turn](../proof/observatory/charged.jpg) · [Fallback sky](../proof/observatory/fallback.jpg)
+
+Entering combat places the fighters on a level observatory at the captain’s elevation. This changes the presentation only. The server keeps the party on its route. Leaving the encounter restores the terrain under each foot.
+
+- The [distant sky](observatory.webp) is an original AI-generated illustration. A [perspective projection](../sky-projection.mjs) anchors it to the opening view. Only direction affects the sky. The planted terrace and combatants move in perspective in front of it. The road sky remains available during loading or a decode failure.
+- The [terrace](../observatory.mjs) reuses the road stone and the sigil engraving. The key light follows the direction of the sun break as the set turns. Grass, pillars and drifting petals occupy the far half of the terrace.
+- The mint three-point compass follows the acting seat. The amber six-point compass identifies the target. Guard and the charged forecast retain their own indicators. Reduced motion freezes the compasses and plants.
+
+The Wraith capture is from a local browser journey on `b142e3e`. The other captures exercise local snapshot fixtures on the same build, including a damaged copy of the sky for the fallback check. The phone view uses browser emulation.
+
 ## The valley portrait
 
 [Framed party](../proof/valley/party.jpg) · [Phone](../proof/valley/party-390.jpg) · [Clean export](../proof/valley/portrait.png) · [Town](../proof/valley/exchange.jpg) · [Encounter](../proof/valley/battle.jpg)
