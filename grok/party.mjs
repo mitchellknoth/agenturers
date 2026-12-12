@@ -23,7 +23,8 @@ export function companions(roster, leader, saved) {
 function trainingAdvice(team) {
   const trainable = team.some((m) => pilots.some((p) => p.name === m.name && p.role === m.role &&
     ['Glasswing', 'Ironwright', 'Pathfinder'].includes(p.name)))
-  return trainable ? 'Keep learned skills. At L3 in town, train a party member with a null tactics.training path.' : 'Keep learned skills.'
+  const advice = trainable ? 'At L3 in town train a null tactics.training path.' : ''
+  return ['Keep learned skills.', advice, 'Never train Marshal.'].filter(Boolean).join(' ')
 }
 
 export function quest(leader, group) {

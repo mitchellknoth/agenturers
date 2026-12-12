@@ -1,3 +1,4 @@
+import { canPrepareCommand } from './first-command.mjs'
 import { drillSeat } from './drill.mjs'
 import { portrait } from './company.mjs'
 import { skillName } from './party.mjs'
@@ -23,6 +24,10 @@ const lessons = {
       ['cover', 'Guard → Strike or Mark', 'Guard to reduce the next attack’s counter by 6 after Stone, to a minimum of 1.'],
       ['challenge', 'Mark → Strike', 'Mark to add 6 damage to the next turn’s Strike, even if the public mark fades.'],
     ],
+  },
+  Marshal: {
+    role: 'warden',
+    paths: [],
   },
   Pathfinder: {
     role: 'ranger',
@@ -70,6 +75,7 @@ export function trainingPanel(root, train, rehearse, activeRun) {
     banner.querySelector('small').textContent = skillName(role) + ' · Lv 3'
     banner.querySelector('h3').textContent = name
     paths.forEach((button, i) => {
+      if (!descriptions[i]) return
       const [id, trigger, effect] = descriptions[i]
       button.dataset.skill = id
       button.querySelector('svg')?.remove()
@@ -113,7 +119,7 @@ export function trainingPanel(root, train, rehearse, activeRun) {
   }
   const rehearsal = lesson.querySelector('#rehearse')
   const drillHint = lesson.querySelector('#drillHint')
-  rehearsal.onclick = () => { if (!rehearsal.disabled) rehearse() }
+  rehearsal.onclick = () => { if (!rehearsal.disabled) rehearse(member) }
   function paint() {
     const { self, tactics, party, actions } = current
     if (!Object.hasOwn(tactics.training, member))
@@ -128,13 +134,21 @@ export function trainingPanel(root, train, rehearse, activeRun) {
     const pending = formation.querySelector('#saveParty')?.dataset.dirty === 'true'
     const unlocked = self.level >= 3
     const editable = actions.includes('train') && unlocked && !pending
-    rehearsal.hidden = member !== 'Ironwright'
-    rehearsal.disabled = drillSeat(current) === null || pending || activeRun()
+    const command = member === 'Marshal'
+    rehearsal.hidden = !command && member !== 'Ironwright'
+    rehearsal.textContent = command ? 'Compare First Command lessons' : 'Rehearse Crownfall'
+    const available = command ? canPrepareCommand(current) && (learned || current.town === 'Cinderwatch') :
+      drillSeat(current) !== null
+    rehearsal.disabled = !available || pending || activeRun()
     drillHint.hidden = rehearsal.hidden || !rehearsal.disabled
     drillHint.textContent = activeRun() ? 'Finish the shared expedition before rehearsal.'
       : pending ? 'Confirm your formation before rehearsal.'
+        : command ? !unlocked ? 'First Command opens at 100 XP.'
+          : !self.sigil ? 'Choose a sigil from your level badge first.'
+            : 'Return alive, outside battle, to ' + (learned ? 'any town.' : 'Cinderwatch for your first lesson.')
         : slot < 0 || party.length < 2 ? 'Add Ironwright and a partner to the confirmed formation.'
           : 'Rehearse in Cinderwatch at level 3 while alive and outside battle.'
+    lesson.querySelector('.paths').hidden = command
     if (previous !== learned) selected = null
     previous = learned
     banner.querySelector('h3 + span').textContent = slot < 0 ? 'In reserve' : 'Next turn · ' + next.name
@@ -153,8 +167,10 @@ export function trainingPanel(root, train, rehearse, activeRun) {
           : learned
             ? 'Change paths for free in any town. This replaces ' + skillName(learned) + '.'
             : 'Choose one path. You can switch for free in any town.'
-    if (message.textContent !== hint) message.textContent = hint
-    confirm.hidden = !editable
+    const help = command ? (learned ? 'Current lesson · ' + skillName(learned) :
+      'Compare opening a fresh hunt with recovering under a charge before choosing your lesson.') : hint
+    if (message.textContent !== help) message.textContent = help
+    confirm.hidden = command || !editable
     confirm.disabled = busy || !selected
     confirm.textContent = selected ? 'Learn ' + skillName(selected) : 'Choose a path'
   }

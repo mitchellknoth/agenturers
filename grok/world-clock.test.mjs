@@ -894,7 +894,7 @@ test('Wellspring belongs to Glasswing across swaps and is spent on the next part
   await act('rest')
   assert.equal((await act('flee')).battle, null)
   const switched = await act('train', { ...train, skill: 'trace' })
-  assert.deepEqual(switched.tactics.training, { Glasswing: 'trace', Ironwright: null, Pathfinder: null })
+  assert.deepEqual(switched.tactics.training, { Glasswing: 'trace', Ironwright: null, Pathfinder: null, Marshal: null })
   // Pre-redaction replay rows may already contain a training selection.
   db.prepare(`UPDATE hero_replay SET entry=json_set(entry, '$.skill','trace','$.member.name','Glasswing')
     WHERE player=? AND rev=?`).run(self.id, switched.self.rev)
@@ -1549,4 +1549,323 @@ test('Crownfall eligibility uses the confirmed canonical formation and Cinderwat
   assert.equal(await drill(), undefined)
   db.exec("UPDATE players SET role='warden'")
   assert.equal((await drill()).seat, 1)
+})
+
+test('First Command previews the Ember opening, charged rescue and confirmed formation', async t => {
+  const { db, invoke } = clockWorld(t)
+  const { token } = await (
+    await invoke('join', { name: 'Marshal', role: 'warden', party: ['Pathfinder'] })
+  ).json()
+  db.exec(
+    "UPDATE players SET xp=100,level=3,sigil='ember'; UPDATE enemies SET hp=1 WHERE name='Mire Lantern'"
+  )
+  const look = async () => (await (await invoke('look', {}, token)).json()).tactics.firstCommand
+  const plan = await look()
+  assert.deepEqual(plan.opening, {
+    vanguard: [
+      [84, 102],
+      [72, 87]
+    ],
+    regroup: [
+      [78, 102],
+      [66, 87]
+    ]
+  })
+  assert.deepEqual(plan.rescue, {
+    vanguard: [
+      [1, 33],
+      [0, 18]
+    ],
+    guard: [
+      [7, 33],
+      [0, 18]
+    ],
+    regroup: [
+      [13, 33],
+      [1, 18],
+      [1, 0]
+    ]
+  })
+  const group = ['Pathfinder', 'Glasswing', 'Ironwright']
+  for (const [n, turns] of [
+    [1, [3, 6, 9, 12]],
+    [2, [3, 9]],
+    [3, []],
+    [4, [9]]
+  ]) {
+    db.prepare('UPDATE parties SET companions=?').run(JSON.stringify(group.slice(0, n - 1)))
+    assert.deepEqual((await look()).chargedTurns, turns)
+  }
+  db.exec("UPDATE players SET sigil='bloom'; UPDATE parties SET companions='[\"Pathfinder\"]'")
+  assert.deepEqual((await look()).rescue.regroup, [
+    [23, 33],
+    [11, 22],
+    [0, 8]
+  ])
+})
+
+test('First Command caps the actual attack, Guard and Rest costs against both forecasts and replays', async t => {
+  const { db, invoke, room } = clockWorld(t)
+  const { self } = await (await invoke('join', { name: 'Marshal', role: 'warden', party: [] })).json()
+  const foe = hunts.find(h => h.name === 'Mire Lantern')
+  const setFoe = db.prepare('UPDATE enemies SET hp=?,maxHp=120,level=?,until=0 WHERE id=?')
+  const setHero = db.prepare('UPDATE players SET hp=?,level=3,xp=100,sigil=?,guard=? WHERE id=?')
+  const setParty = db.prepare('UPDATE parties SET marshal=?,target=?,turn=1,life=0,setup=?')
+  const setPhase = db.prepare('INSERT OR REPLACE INTO elite_counters VALUES(?,?)')
+  let comparisons = 0
+  for (const enemyLevel of [1, 3, 6])
+    for (const sigil of ['stone', 'ember', 'bloom']) {
+      for (const hp of [1, 5, 12, 13, 24, 85, 90])
+        for (const enemyHp of [1, 18, 119, 120]) {
+          for (const phase of [0, 2])
+            for (const cover of [false, true])
+              for (const lesson of ['vanguard', 'regroup']) {
+                const existingGuard = hp === 5 || hp === 85
+                setHero.run(hp, sigil, Number(existingGuard), self.id)
+                setFoe.run(enemyHp, enemyLevel, foe.id)
+                setParty.run(lesson, foe.id, cover ? 'cover' : null)
+                setPhase.run(foe.id, phase)
+                db.prepare('UPDATE players SET x=?,z=? WHERE id=?').run(foe.x, foe.z, self.id)
+                const f = room.snapshot(self.id, Date.now()).enemies.find(e => e.id === foe.id).forecast
+                const incoming = enemyLevel * (phase === 2 ? 8 : 4)
+                const guard = phase === 2 ? Math.ceil(incoming / 4) : Math.max(incoming - 6, 1)
+                const ward = sigil === 'stone' ? 3 : 0
+                const mitigate = (raw, warding, life) =>
+                  Math.min(life, Math.max(1, raw - ward - warding))
+                for (const action of ['strike', 'mark', 'guard', 'rest']) {
+                  const attack = action === 'strike' || action === 'mark'
+                  const fresh = lesson === 'vanguard' && enemyHp === 120
+                  const oldCounter = existingGuard ? guard : incoming
+                  const heal = action === 'rest' ? Math.min(90 - hp, sigil === 'bloom' ? 22 : 12) : 0
+                  const outgoing = Math.min(
+                    enemyHp,
+                    action === 'strike' ? 14 + (sigil === 'ember' ? 4 : 0) : action === 'mark' ? 5 : 0
+                  )
+                  const actualCost = (withLesson, withCover) => {
+                    let raw = oldCounter
+                    if (action === 'guard' || (attack && withLesson && fresh)) raw = guard
+                    if (action === 'rest' && withLesson && lesson === 'regroup' && phase === 2)
+                      raw = Math.min(raw, enemyLevel * 4)
+                    return mitigate(raw, attack && withCover ? 6 : 0, hp + heal)
+                  }
+                  const expected = actualCost(true, cover)
+                  const forecastCost = attack
+                    ? (f.attackCounterDamage ?? (existingGuard ? f.guardedDamage : f.incomingDamage))
+                    : action === 'rest'
+                      ? f.restCounterDamage
+                      : f.guardedDamage
+                  assert.equal(forecastCost, expected)
+                  db.exec('SAVEPOINT hit')
+                  try {
+                    const p = room.first('SELECT * FROM players WHERE id=?', self.id)
+                    const result = room.fight(
+                      p,
+                      { action, target: foe.id },
+                      Date.now(),
+                      new Set(),
+                      'warden',
+                      cover ? 'cover' : null,
+                      undefined,
+                      lesson
+                    )
+                    const paid = enemyHp === outgoing ? 0 : expected
+                    assert.equal(p.hp, hp + heal - paid)
+                    assert.equal(result.response?.damage ?? result.counter, paid)
+                    const effects = [result.applied, result.passive]
+                    assert.equal(
+                      effects.includes(lesson),
+                      enemyHp > outgoing && paid < actualCost(false, cover)
+                    )
+                    assert.equal(
+                      effects.includes('cover'),
+                      enemyHp > outgoing && paid < actualCost(true, false)
+                    )
+                    if (attack) assert.equal(result.damage, outgoing)
+                  } finally {
+                    db.exec('ROLLBACK TO hit; RELEASE hit')
+                  }
+                  comparisons++
+                }
+              }
+        }
+    }
+  assert.equal(comparisons, 8064)
+})
+
+test('only the canonical captain can spend a confirmed First Command visit; first choice is in Cinderwatch', async t => {
+  const { db, invoke } = clockWorld(t)
+  for (const [name, role, party] of [
+    ['Marshal', 'seer', []],
+    ['marshal', 'warden', []],
+    ['Ash', 'seer', ['Marshal']]
+  ]) {
+    const g = await (await invoke('join', { name, role, party })).json()
+    db.prepare("UPDATE players SET xp=100,level=3,sigil='stone' WHERE id=?").run(g.self.id)
+    const s = await (await invoke('look', {}, g.token)).json()
+    assert.ok(!Object.hasOwn(s.tactics.training, 'Marshal'))
+    assert.equal(s.tactics.firstCommand, undefined)
+    const drill = { hero: g.self.id, rev: 0, level: 3, hp: s.self.hp, sigil: 'stone' }
+    assert.equal(
+      (
+        await invoke(
+          'act',
+          { action: 'train', member: 'Marshal', skill: 'vanguard', drill, rev: 0 },
+          g.token
+        )
+      ).status,
+      409
+    )
+  }
+  const { self, token } = await (
+    await invoke('join', { name: 'Marshal', role: 'warden', party: [] })
+  ).json()
+  const look = async () => (await (await invoke('look', {}, token)).json()).tactics.firstCommand
+  const train = (rev, skill, drill) =>
+    invoke('act', { action: 'train', member: 'Marshal', rev, skill, drill }, token)
+  const set = values => db.prepare('UPDATE players SET ' + values + ' WHERE id=?').run(self.id)
+  set("xp=99,level=2,sigil='ember'")
+  assert.equal(await look(), undefined)
+  set('xp=100,level=3,sigil=NULL')
+  assert.equal(await look(), undefined)
+  set("sigil='ember',x=6.01")
+  assert.equal(await look(), undefined)
+  set('x=-40,z=-32')
+  assert.equal(await look(), undefined)
+  set('x=6,z=0')
+  const allowed = await look()
+  assert.ok(allowed)
+  assert.equal((await train(0, 'vanguard', undefined)).status, 409)
+  set('hp=0')
+  assert.equal(await look(), undefined)
+  set('hp=90')
+  db.prepare("UPDATE parties SET target='e-0',life=0,turn=1 WHERE player=?").run(self.id)
+  assert.equal(await look(), undefined)
+  assert.equal((await train(0, 'vanguard', allowed.basis)).status, 409)
+  db.prepare('UPDATE parties SET target=NULL,turn=0 WHERE player=?').run(self.id)
+  assert.equal((await train(0, 'vanguard', allowed.basis)).status, 200)
+  set('x=40,z=32')
+  const respec = await look()
+  assert.ok(respec)
+  t.mock.timers.tick(301)
+  assert.equal((await train(1, 'regroup', respec.basis)).status, 200)
+  assert.equal((await train(1, 'regroup', respec.basis)).status, 200)
+  set('x=60,z=32')
+  assert.equal(await look(), undefined)
+})
+
+test('First Command practice follows the real seats and reactions through kill or defeat', async t => {
+  const { db, invoke, room } = clockWorld(t)
+  const { self, token } = await (
+    await invoke('join', { name: 'Marshal', role: 'warden', party: [] })
+  ).json()
+  const foe = hunts.find(h => h.name === 'Mire Lantern')
+  const options = [
+    ['opening', 'vanguard', 'strike'],
+    ['opening', 'regroup', 'strike'],
+    ['rescue', 'vanguard', 'rest'],
+    ['rescue', 'guard', 'guard'],
+    ['rescue', 'regroup', 'rest']
+  ]
+  for (const sigil of ['stone', 'ember', 'bloom'])
+    for (const party of [
+      [],
+      ['Pathfinder'],
+      ['Ironwright', 'Glasswing'],
+      ['Pathfinder', 'Glasswing', 'Ironwright']
+    ]) {
+      db.prepare('UPDATE players SET xp=100,level=3,sigil=?').run(sigil)
+      db.prepare(
+        "UPDATE parties SET companions=?,pathfinder='quarry',glasswing='trace',ironwright='cover'"
+      ).run(JSON.stringify(party))
+      const { tactics } = await (await invoke('look', {}, token)).json()
+      for (const [scene, lesson, first] of options) {
+        const opening = scene === 'opening'
+        db.exec('SAVEPOINT rehearsal')
+        try {
+          db.prepare('UPDATE players SET hp=?,x=?,z=?').run(opening ? 90 : 13, foe.x, foe.z)
+          db.prepare('UPDATE enemies SET hp=?,maxHp=120 WHERE id=?').run(opening ? 120 : 33, foe.id)
+          db.prepare('UPDATE parties SET target=?,life=0,turn=1,marshal=?').run(
+            foe.id,
+            lesson === 'guard' ? 'regroup' : lesson
+          )
+          db.prepare('INSERT INTO elite_counters VALUES(?,?)').run(foe.id, opening ? 0 : 2)
+          const hp = []
+          for (let i = 0; i < (opening ? 2 : 3); i++) {
+            t.mock.timers.tick(301)
+            const action = i ? 'strike' : first
+            const hero = room.first('SELECT * FROM players WHERE id=?', self.id)
+            room.act(
+              hero,
+              { action, rev: i, ...(action === 'strike' && { target: foe.id }) },
+              Date.now(),
+              new Set()
+            )
+            const s = room.snapshot(self.id, Date.now())
+            hp.push([s.self.hp, s.enemies.find(e => e.id === foe.id).hp])
+            if (!s.battle) break
+          }
+          assert.deepEqual(tactics.firstCommand[scene][lesson], hp)
+        } finally {
+          db.exec('ROLLBACK TO rehearsal; RELEASE rehearsal')
+        }
+      }
+    }
+})
+
+test('a delegated Marshal earns the threshold on his own save and cannot lend First Command to the other captain', async t => {
+  const { db, invoke } = clockWorld(t)
+  const join = async (name, party) => (await (await invoke('join', { name, role: 'warden', party })).json())
+  const marshal = await join('Marshal', [])
+  const other = await join('Warden', ['Marshal'])
+  db.prepare("UPDATE players SET level=2,xp=75,sigil='stone' WHERE id=?").run(marshal.self.id)
+  const look = async g => (await (await invoke('look', {}, g.token)).json())
+  const issue = async (op, g, args) => {
+    t.mock.timers.tick(301)
+    const res = await invoke(op, args, g.token, g.self.id)
+    assert.equal(res.status, 200)
+    return res.json()
+  }
+  const act = (rev,action,opts={}) => issue('act', other, {rev,action,...opts})
+  const guest = (rev,action,opts={}) => issue('companion',marshal,{captain:other.self.id,rev,action,...opts})
+  const target = {target:'e-0'}
+  await act(0,'assign',{member:'Marshal',controller:marshal.self.id})
+  await act(1,'engage',target)
+  await act(2,'mark',target)
+  const finish = await guest(3,'strike',target)
+  assert.equal(finish.battle,null)
+  const personal = await look(marshal)
+  assert.deepEqual([personal.self.xp,personal.self.level,personal.self.rev,personal.self.kills],[100,3,0,0])
+  await issue('act',marshal,{ action:'train',member:'Marshal',skill:'vanguard',rev:0,drill:personal.tactics.firstCommand.basis })
+  t.mock.timers.tick(20001)
+  await act(4,'engage',target)
+  const fresh = await act(5,'guard')
+  const enemy = s => s.enemies.find(e=>e.id===target.target)
+  assert.equal(enemy(fresh).hp,18)
+  assert.equal(enemy(fresh).forecast.attackCounterDamage,undefined)
+  const untrained = await guest(6,'strike',target)
+  assert.equal(fresh.self.hp-untrained.self.hp,4)
+  const personalFight = await issue('act',marshal,{action:'engage',rev:1,...target})
+  assert.equal(enemy(personalFight).forecast.attackCounterDamage,undefined)
+  assert.equal(enemy(personalFight).forecast.incomingDamage,1)
+})
+
+test('public numeric costs do not identify an unused Marshal lesson', async t => {
+  const {db,invoke} = clockWorld(t)
+  const {self}=await (await invoke('join',{name:'Marshal',role:'warden',party:[]})).json()
+  db.exec("UPDATE parties SET target='e-0',life=0,turn=1; UPDATE players SET xp=100,level=3,sigil='ember'")
+  const publicForecast=async lesson=>{
+    db.prepare('UPDATE parties SET marshal=?').run(lesson)
+    const s=await (await invoke('watch',{id:self.id})).json()
+    return s.enemies.find(e=>e.id==='e-0').forecast
+  }
+  for(const [hp,guard,life] of [[1,0,90],[18,1,90],[18,0,1]]){
+    db.prepare("UPDATE enemies SET hp=?,maxHp=? WHERE id='e-0'").run(hp,hp)
+    db.prepare('UPDATE players SET guard=?,hp=?').run(guard,life)
+    assert.deepEqual(await publicForecast('vanguard'),await publicForecast(null))
+    assert.deepEqual(await publicForecast('regroup'),await publicForecast(null))
+  }
+  db.exec("UPDATE parties SET setup='cover'; UPDATE players SET level=121,hp=90,guard=0; UPDATE enemies SET level=3,hp=120,maxHp=120 WHERE id='e-0'")
+  const cover = await publicForecast(null)
+  assert.deepEqual([cover.strikeDamage,cover.markDamage,cover.attackCounterDamage],[120,120,6])
+  assert.deepEqual(await publicForecast('vanguard'),cover)
 })
