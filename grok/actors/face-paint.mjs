@@ -101,15 +101,20 @@ const vertexShader = /* glsl */ `
   varying vec3 sceneTint;
   ${portraitLighting}
   #include <fog_pars_vertex>
+  #include <morphtarget_pars_vertex>
   void main() {
     vec3 key;
     portraitLight(key,sceneTint);
     keyLocal=vec3(dot(normalize(modelMatrix[0].xyz),key),dot(normalize(modelMatrix[1].xyz),key),
       dot(normalize(modelMatrix[2].xyz),key));
-    local = position;
+    #include <beginnormal_vertex>
+    #include <morphnormal_vertex>
+    #include <begin_vertex>
+    #include <morphtarget_vertex>
+    local = transformed;
     paint = uv;
-    n = normalize(normalMatrix * normal);
-    vec4 mvPosition = modelViewMatrix * vec4(position,1.);
+    n = normalize(normalMatrix * objectNormal);
+    vec4 mvPosition = modelViewMatrix * vec4(transformed,1.);
     view = -mvPosition.xyz;
     gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
@@ -188,13 +193,30 @@ const fragmentShader = /* glsl */ `
       float line = (1.-smoothstep(.045,.154,x)) * (1.-smoothstep(.003,.011,abs(uv.y-.802+.5*x*x)));
       albedo = mix(albedo,vec3(.18,.056,.047),line*fade);
     }
-    float gap = uv.y - mix(upper, lower, close);
-    float cover = smoothstep(upper-.052,upper-.016,uv.y)
-                * (1.-smoothstep(.005,.025 + .045*close,gap));
-    vec3 lid = skin*mix(vec3(.81,.62,.63),vec3(1.01,.919,.906),smoothstep(upper-.028,lower,uv.y));
-    float weight = socket*smoothstep(.0,.19,close);
-    albedo = mix(albedo,lid,weight*cover);
-    albedo = mix(albedo,vec3(.026,.009,.018),weight*(1.-smoothstep(.005,.014,abs(gap))));
+    // Paint over the old fringe before drawing the travelling lash. A
+    // broad soft socket keeps flecks of the open-eye ink off the skin.
+    float wing = smoothstep(.49,1.12,d);
+    float stroke = mix(upper,lower,close)-(.008+.016*close)*wing;
+    float gap = uv.y-stroke;
+    float feather = clamp(.58*fwidth(gap),.002,.013);
+    float closing = smoothstep(.068,.27,close);
+    float socketEdge = smoothstep(.052,.11,x)*(1.-smoothstep(.447,.488,x))*fade;
+    float crease = lash.x-.039+.075*max(0.,-d)*max(0.,-d);
+    float cover = smoothstep(crease-.033,crease-.005,uv.y)
+                  *(1.-smoothstep(-.002+.033*smoothstep(.67,1.,close),.01+.054*smoothstep(.67,1.,close),gap));
+    float fold = 1.-smoothstep(.008,.14,abs(uv.y-lash.x+.008));
+    float roundness = 1.-smoothstep(.35,1.2,abs(d));
+    vec3 lid = skin*mix(vec3(1.,.96,.925),vec3(.95,.81,.76),fold*(.3+.7*roundness));
+    albedo = mix(albedo,lid,closing*socketEdge*cover);
+    float taper = smoothstep(-1.02,-.28,d)*(1.-smoothstep(.61,1.06,d));
+    float width = (.008+.006*smoothstep(-.4,.6,d))*taper;
+    float sweep = (1.-smoothstep(width-feather,width+feather,abs(gap)))*smoothstep(0.,.24,taper);
+    // A pair of short outer lashes turns upward with the outside corner.
+    float tail = smoothstep(.44,.55,d)*(1.-smoothstep(.67,.97,d));
+    float flick = abs(gap+.128*(d-.49));
+    float accent = min(flick,abs(gap+.21*(d-.68)));
+    sweep = max(sweep,tail*(1.-smoothstep(.002,.007+feather,accent))*smoothstep(-.003,.01,-gap));
+    albedo = mix(albedo,vec3(.027,.011,.021),sweep*closing*fade);
     // A broad directional cheek shadow, independent of the fine nose and
     // eyelid normals. Run it up under the bangs, then turn it below the jaw.
     vec3 light=keyLocal;
@@ -218,7 +240,7 @@ const fragmentShader = /* glsl */ `
     float edge = max(dot(normalize(n),normalize(view)),0.);
     // Cool shadow above the lashes, warm bounce along the lower cheek.
     float lidShade = smoothstep(upper-.094,upper,uv.y)*(1.-smoothstep(upper,upper+.036,uv.y));
-    band *= 1. - vec3(.09,.22,.18) * lidShade * socket;
+    band *= 1. - vec3(.09,.22,.18) * lidShade * socket * (1.-.79*closing);
     vec3 outgoing = albedo * band;
     float contourTint = smoothstep(-.107,-.01,local.y)*(1.-smoothstep(.01,.068,local.y));
     outgoing *= 1. - vec3(.0,.092,.072) * contourTint * (1.-lit);

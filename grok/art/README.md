@@ -77,6 +77,16 @@ The captures above use the local build at `b47ac17` with synthetic heroes. The c
 
 [Compare the faces](../proof/pilot-expression/compare.jpg) · [Check the turn](../proof/pilot-expression/angle.jpg) · [Watch the blink](../proof/pilot-expression/blink.jpg) · [Check the lineup](../proof/pilot-expression/roster.jpg) · [Review a strike](../actors/proof/class-acting/strikes.mp4)
 
+## Expressions in combat
+
+[Compare a Strike](../proof/face-motion/strike.jpg) · [Recovery](../proof/face-motion/rest.jpg) · [Closed lids](../proof/face-motion/lids.jpg) · [Level up](../proof/face-motion/level.jpg) · [Watch four performances](../proof/face-motion/reactions.mp4)
+
+The game uses three [facial shapes](../actors/expressions.mjs) per pilot. Focus draws the inner brow down and tightens the mouth before release. A hit overrides that effort, and the blink follows the flinch. Rest and level-up relax the jaw and lift the cheek. The camera in the comparison tracks the actor’s head to show the motion at close range. The [packaged party](../proof/face-motion/party.jpg) uses the ordinary roster lens.
+
+Use the timing of the existing [combat clips](../actors/combat.mjs). Frame the action at preparation, contact and recovery, then check the face from the side. In the [CGWORLD breakdown of facial acting](https://cgworld.jp/feature/201906-utapri-sgk03-2.html), the animators refine individual features in stages. For this cast, check the lips against each painted mouth, the inner brow against the fringe, and the outer lash at half closure. Goldveil’s painted mouth has the largest opening, so inspect its smallest triangles during Guard.
+
+Keep the positions and normals on the shared head geometry. Each actor instance owns its expression weights and blink phase. The [regression tests](../actors/expressions.test.mjs) exercise a second copy of the same pilot, overlapping combat reactions and all thirteen heads.
+
 ## Field attire
 
 The [concept sheet](../proof/wayfarer/concept.webp) is an original illustration. The four figures from left to right are Ironwright, Marshal, Pathfinder and Runekeeper. The comparison sheets use the game’s models in a WebGL studio under the same light and camera, with equipment hidden. The top row uses the release 18 actor code. Each revision uses its own roster pose. The remaining screenshots come from local play with the built page at `61b14e7` and reduced motion enabled.
