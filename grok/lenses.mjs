@@ -102,9 +102,8 @@ export function openingPortrait(count, width, height) {
   return { center, distance: (view * zoom) / (2 * tangent), zoom, offsets }
 }
 
-function partyRow(count, space) {
+function partyRow(count, space, depths) {
   const seats = count === 4 ? [1, 0, 2, 3] : count === 3 ? [1, 0, 2] : count === 2 ? [0, 1] : [0]
-  const depths = count === 4 ? [0.1, -0.12, -0.23, 0.02] : [0.1, -0.16, -0.27]
   return seats.map((place, i) => {
     const x = (place - (count - 1) * 0.5) * space
     const z = depths[i]
@@ -113,13 +112,11 @@ function partyRow(count, space) {
   })
 }
 
-// Keep a straight, open line for four pilots. The slimmer margin is
-// available to the sleeves in the center, even in a portrait viewport.
-export function partyPortrait(count, width, height, turn = 0) {
+// The original frame also sets the tier breakpoint and fallback for
+// Party zoom. Only the full Party shot needs the extra sleeve allowance.
+function partyFrame(count, width, height, turn, spacing = 0) {
   const aspect = width / height
   const upright = aspect < 0.88
-  const space = count === 4 ? 0.717 : upright ? 0.56 : 0.64
-  const offsets = partyRow(count, space)
   // The four-seat view needs its widest frame at the hair silhouette
   // around 60–75 degrees. Avoid jumping to full width on the first turn.
   const front = count === 4 ? 0.95 : count === 2 ? 1.14 : 1.11
@@ -129,12 +126,26 @@ export function partyPortrait(count, width, height, turn = 0) {
     Math.abs(Math.sin(turn / 2)) / Math.sin(Math.PI / (count === 4 ? 6 : 12)),
   )
   const margin = front + (profile - front) * turnWeight
-  const actorWidth = (count - 1) * space + margin
+  const span = count === 4 ? 3 * 0.717 : (count - 1) * (upright ? 0.56 : 0.64)
+  // The forward pilot in a pair can swing a long cape past the elbow.
+  const rear = Math.sin(turn / 2) ** 2
+  const allowance = count === 2 ? 1.09 + 0.09 * rear : count === 4 ? 0.94 : 0.97
+  const sleeveWidth = (count - 1) * spacing + allowance + 0.2 * turnWeight
+  const actorWidth = spacing ? Math.max(span + margin, sleeveWidth) : span + margin
   const top = Math.min(0.2, Math.max(count === 4 ? 0.1 : 0.11, 78 / height))
   const view = Math.max(1.49, actorWidth / aspect)
   const center = Math.max(0.99, 2.08 - view * (0.5 - top))
   const distance = 6.8
-  return { center, distance, zoom: (2 * distance * tangent) / view, offsets }
+  return { center, distance, zoom: (2 * distance * tangent) / view }
+}
+
+export function partyPortrait(count, width, height, turn = 0) {
+  // Stagger the feet enough for the outer sleeves to sweep past the
+  // captain without sliding the pilots sideways during a turn.
+  const spacing = 0.74
+  const depths = count === 4 ? [0.1, -0.22, -0.33, 0.02] : [0.1, -0.22, -0.31]
+  const offsets = partyRow(count, spacing, depths)
+  return { ...partyFrame(count, width, height, turn, spacing), offsets }
 }
 
 // On tall canvases use the depth of a second tier. The leader stays in
@@ -145,7 +156,7 @@ export function closePartyPortrait(count, width, height, turn = 0) {
   const top = Math.max(0.09, 76 / height)
   const bottom = Math.max(0.1, (width < 730 && height >= 550 ? 120 : 76) / height)
   const free = Math.max(0.36, 1 - top - bottom)
-  const wide = partyPortrait(count, width, height)
+  const wide = partyFrame(count, width, height, 0)
   const wideView = (2 * wide.distance * tangent) / wide.zoom
   // Pick tiers once at rest. Even when falling back to the wider framing,
   // leave elbow room for both neighbors to turn in place.
@@ -160,10 +171,10 @@ export function closePartyPortrait(count, width, height, turn = 0) {
         ...(count === 3 ? [] : [{ x: half, z: -0.16, yaw: -0.2 }]),
         { x: half, z: -1.16, yaw: -0.23, lift: rise },
       ]
-    : partyRow(count, spacing)
+    : partyRow(count, spacing, count === 4 ? [0.1, -0.12, -0.23, 0.02] : [0.1, -0.16, -0.27])
   const breadth = tiered ? 1.4 : (count - 1) * spacing + 0.72
   const vertical = (tiered ? 1.42 : 0.74) / free
-  if (vertical >= wideView) return { ...partyPortrait(count, width, height, turn), offsets }
+  if (vertical >= wideView) return { ...partyFrame(count, width, height, turn), offsets }
   const distance = 5.4
   const view = Math.max((breadth + 0.15 * Math.abs(Math.sin(turn))) / aspect, vertical)
   const center = Math.max(

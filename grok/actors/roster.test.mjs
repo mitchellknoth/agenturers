@@ -252,8 +252,8 @@ test('every pilot can take either outside place across the full party orbit', (t
       for (const [width, height] of [[320, 568], [850, 900]]) {
         const camera = new PerspectiveCamera(fieldOfView, width / height, 0.08, 300)
         for (const count of [2, 3, 4]) {
-          const silhouette = count === 4 ? parts.concat(trains) : parts
-          for (let degree = -180; degree < 180; degree += count === 4 ? 15 : 30) {
+          const silhouette = count === 3 ? parts : parts.concat(trains)
+          for (let degree = -180; degree < 180; degree += count === 3 ? 30 : 15) {
             const turn = degree * Math.PI / 180
             const lens = partyPortrait(count, width, height, turn)
             camera.position.set(0, lens.center, lens.distance)
