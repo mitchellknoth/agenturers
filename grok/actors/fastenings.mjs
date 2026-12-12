@@ -37,48 +37,71 @@ export function cutaway(tile, x, y, a) {
   return smoothstep(y, limit - 0.015, limit + 0.015)
 }
 
-// Find the garment surface beneath a fastening. Sample the same rings and
-// columns as the jacket, including the pleats and eased shoulder line.
-export function dressForm(rings, fit) {
-  const sections = rings.map((r, i) =>
-    Array.from({ length: 25 }, (_, j) => fit(r, ((j - 12) * circle) / 48, i / (rings.length - 1))),
-  )
-  const at = (j, x) => {
-    const row = sections[j]
-    let lo = 0,
-      hi = row.length - 1
-    while (hi > lo + 1) {
-      const k = (hi + lo) >> 1
-      if (row[k][0] < x) lo = k
-      else hi = k
-    }
-    const a = row[lo],
-      b = row[hi]
-    const t = clamp((x - a[0]) / (b[0] - a[0]), 0, 1)
-    return [lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
+// Drape a fastening over the actual triangles. The front and back can
+// project onto the same point, so use the outermost panel facing forward.
+// A small index by height is built once per pattern, never per frame.
+export function jacketSurface(geometry) {
+  const p = geometry.attributes.position,
+    points = geometry.index.array
+  const slice = (y) => Math.floor(64 * y)
+  const rows = []
+  for (let i = 0; i < points.length; i += 3) {
+    const a = points[i],
+      b = points[i + 1],
+      c = points[i + 2]
+    const x = p.getX(a),
+      y = p.getY(a),
+      z = p.getZ(a)
+    const dx = p.getX(b) - x,
+      dy = p.getY(b) - y
+    const ex = p.getX(c) - x,
+      ey = p.getY(c) - y
+    const det = dx * ey - dy * ex
+    if (Math.abs(det) < 1e-10 || Math.max(z, p.getZ(b), p.getZ(c)) < 0) continue
+    const triangle = { x, y, z, dx, dy, ex, ey, det, dz: p.getZ(b) - z, ez: p.getZ(c) - z }
+    const first = slice(Math.min(y, p.getY(b), p.getY(c)))
+    const end = slice(Math.max(y, p.getY(b), p.getY(c)))
+    for (let n = first; n <= end; n++) (rows[n] ??= []).push(triangle)
   }
   return (x, y, rise = 0.005) => {
-    let lo = 0,
-      hi = sections.length - 1
-    while (hi > lo + 1) {
-      const k = (lo + hi) >> 1
-      if (at(k, x)[0] > y) lo = k
-      else hi = k
+    let height = -Infinity
+    for (const p of rows[slice(y)] ?? []) {
+      const u = ((x - p.x) * p.ey - (y - p.y) * p.ex) / p.det
+      if (u < -1e-6 || u > 1.000001) continue
+      const v = (p.dx * (y - p.y) - p.dy * (x - p.x)) / p.det
+      if (v < -1e-6 || u + v > 1.000001) continue
+      height = Math.max(height, p.z + p.dz * u + p.ez * v)
     }
-    const a = at(lo, x),
-      b = at(hi, x)
-    const t = clamp((a[0] - y) / Math.max(0.000001, a[0] - b[0]), 0, 1)
-    return [x, y, lerp(a[1], b[1], t) + rise]
+    if (!Number.isFinite(height)) throw new Error('Cloth anchor outside the shoulder at ' + [x, y])
+    return [x, y, height + rise]
   }
 }
 
-export function fastenings(w, chest, tile, neck, front) {
+export function dressForm(jacket, rings, fit) {
+  const front = jacketSurface(jacket)
+  // Follow the full circumference at a given height, including the back.
+  // A fixed ellipse would cut straight through a high collar at the front.
+  function wrap(a, y, rise) {
+    const j = Math.max(
+      1,
+      rings.findIndex((p) => p.y <= y),
+    )
+    const r = rings[j - 1],
+      next = rings[j]
+    const t = clamp((r.y - y) / (r.y - next.y), 0, 1)
+    const [x, h, z] = fit(r.clone().lerp(next, t), a, (j - 1 + t) / (rings.length - 1))
+    return [x + Math.sin(a) * rise, h + 0.001, z + Math.cos(a) * rise]
+  }
+  return { front, wrap }
+}
+
+export function fastenings(w, chest, tile, neck, { front, wrap }) {
   const open = neckline(tile, 0) !== undefined
   function ribbon(c, path, width, rise = 0.007, steps = 18, cloth = false) {
     w.shell(
       chest,
       c,
-      1,
+      Math.max(1, Math.ceil(width / 0.009)),
       steps,
       (s, t) => {
         const [x, y] = path(t)
@@ -128,18 +151,77 @@ export function fastenings(w, chest, tile, neck, front) {
     )
   }
   if (open) {
-    piping(tile === 4 ? 0x5698a6 : tile === 11 ? 0xa86673 : ink, 0.024, 0.003)
-    piping([2, 8, 10].includes(tile) ? brass : silver, 0.004, 0.005)
+    piping(tile === 4 ? 0x5698a6 : tile === 11 ? 0xa86673 : ink, 0.024, 0.0045)
+    piping([2, 8, 10].includes(tile) ? brass : silver, 0.004, 0.006)
+    // Return the free ends to the collar. The one-sided wrap has a
+    // contrasting facing on the right, the other side stays bare.
+    const ties = {
+      2: [[0.088, 0.054, 0.023, ink, brass]],
+      3: [
+        [0.116, 0.04, 0.036, bone, 0x957870],
+        [-0.136, -0.05, 0.018, ink, silver],
+      ],
+      4: [
+        [-0.08, -0.041, 0.016, 0xc0f1ed, silver],
+        [0.08, 0.041, 0.016, 0xc0f1ed, silver],
+      ],
+      8: [
+        [-0.112, -0.055, 0.062, 0x502c70, brass],
+        [0.104, 0.043, 0.045, 0x45215b, brass],
+      ],
+      10: [
+        [-0.081, -0.056, 0.046, 0x344541, brass],
+        [0.081, 0.056, 0.046, 0x344541, brass],
+      ],
+      11: [
+        [-0.087, -0.061, 0.021, 0xab6278, bone],
+        [0.108, 0.052, 0.028, 0xe0a4ad, bone],
+      ],
+    }
+    for (const [end, x, wid, fabric, edge] of ties[tile] ?? []) {
+      const start = neckline(tile, end) - 0.004
+      const seam = (u, t, rise) => {
+        const center = lerp(end, x * 0.74, t)
+        const span = lerp(wid, Math.min(wid, 0.019), t)
+        const y = lerp(start, neck - 0.014, t) - 0.041 * t * (1 - t)
+        return front(center + (u - 0.5) * span, y, rise)
+      }
+      w.shell(chest, fabric, Math.ceil(wid / 0.008), 20, (u, t) => seam(u, t, 0.006), true)
+      w.shell(chest, edge, 1, 20, (u, t) => seam(0.458 + u * 0.084, t, 0.008))
+    }
   }
   function band(c, top, height, edge) {
     const at = (u, t, r = 0) => {
       const a = (u - 0.5) * circle
-      const y = top - height * t - 0.006 * Math.cos(a)
-      const b = 0.057 + Math.max(0, neck + 0.013 - y) * 0.35 + r
-      return [b * Math.sin(a), y, (b + 0.004) * Math.cos(a)]
+      const point = wrap(a, top - height * t, 0.0045 + r + 0.0016 * Math.sin(t * Math.PI))
+      if (open) {
+        const lift = 0.011 * (1 - t) ** 2
+        point[0] += Math.sin(a) * lift
+        point[1] += 0.011 * (1 - t)
+        point[2] += Math.cos(a) * lift
+      }
+      return point
     }
-    w.shell(chest, c, 28, 4, (u, t) => at(u, t), true)
-    w.shell(chest, edge, 28, 1, (u, t) => at(u, 0.86 + 0.12 * t, 0.001))
+    w.shell(
+      chest,
+      (u, t) => tint(c, ink, 0.25 * (1 - t)),
+      32,
+      8,
+      (u, t) => at(u, t),
+      true,
+    )
+    w.shell(chest, edge, 32, 1, (u, t) => at(u, 0.86 + 0.12 * t, 0.0012))
+    w.shell(
+      chest,
+      c,
+      32,
+      1,
+      (u, t) => {
+        const [x, y, z] = at(u, 0)
+        return [x * (1 - 0.37 * t), y - 0.003 * t, z * (1 - 0.37 * t)]
+      },
+      true,
+    )
   }
   if (tile === 0) {
     band(0xefe3d4, neck + 0.024, 0.044, brass)
@@ -158,7 +240,8 @@ export function fastenings(w, chest, tile, neck, front) {
       )
       ribbon(brass, (t) => [s * (0.006 + 0.015 * t), neck - 0.008 - 0.119 * t], 0.004, 0.017)
     }
-    enamel(0, neck - 0.047, 0.026, 0.026, 0x98253b, gold, 10, 0.025)
+    enamel(0, neck - 0.047, 0.024, 0.028, 0x592234, gold, 10, 0.025)
+    enamel(0, neck - 0.047, 0.011, 0.019, 0xe34634, brass, 4, 0.038)
     ribbon(
       brass,
       (t) => [-0.055 - 0.087 * t, neck - 0.073 - 0.072 * Math.sin(t * 2.95) - 0.013 * t],
@@ -175,7 +258,7 @@ export function fastenings(w, chest, tile, neck, front) {
     )
   } else if (tile === 1) {
     band(0x303447, neck + 0.023, 0.045, silver)
-    const cross = (t) => [-0.113 + 0.246 * t, 0.552 - 0.24 * t]
+    const cross = (t) => [-0.108 + 0.237 * t, 0.541 - 0.212 * t]
     ribbon(ink, cross, 0.054, 0.005, 25, true)
     ribbon(0x544146, cross, 0.045, 0.009, 25, true)
     for (const s of [-1, 1])
@@ -188,34 +271,35 @@ export function fastenings(w, chest, tile, neck, front) {
         0.002,
         0.012,
       )
-    enamel(-0.002, 0.444, 0.048, 0.046, 0x2b3344, silver, 6, 0.014)
-    enamel(-0.002, 0.444, 0.024, 0.026, 0x3edce8, 0x68647b, 6, 0.028)
+    enamel(-0.002, 0.444, 0.037, 0.036, 0x2b3344, silver, 6, 0.014)
+    enamel(-0.002, 0.444, 0.018, 0.019, 0x3edce8, 0x68647b, 6, 0.028)
   } else if (tile === 2) {
     band(0x31303a, neck + 0.006, 0.018, brass)
     for (let i = 0; i < 3; i++) {
       const at = (u, t, offset = 0) => {
         const x = -0.045 - 0.092 * t + 0.02 * i * t
-        const y = 0.488 + 0.034 * t - 0.043 * i * t + 0.046 * Math.sin(t * Math.PI) * (u - 0.5)
+        const y = 0.488 + 0.02 * t - 0.04 * i * t + 0.046 * Math.sin(t * Math.PI) * (u - 0.5)
         return front(x, y, 0.009 + 0.006 * i + 0.006 * Math.sin(u * Math.PI) + offset)
       }
       w.shell(chest, i === 1 ? 0x506855 : 0x99ab58, 4, 10, (u, t) => at(u, t), true)
       w.shell(chest, gold, 1, 10, (u, t) => at(0.47 + 0.06 * u, t, 0.001))
     }
-    enamel(-0.05, 0.483, 0.019, 0.021, 0x96da83, gold)
-    ribbon(brass, (t) => [0.006 * t, 0.536 - 0.05 * t], 0.003)
+    enamel(-0.05, 0.483, 0.019, 0.021, 0x96da83, gold, 6, 0.03)
+    ribbon(brass, (t) => [0.006 * t, 0.55 - 0.064 * t], 0.003)
     enamel(0.006, 0.48, 0.007, 0.014, 0xbbdd70, gold, 4)
   } else if (tile === 3) {
-    band(0x281f35, neck + 0.009, 0.029, silver)
+    band(0x281f35, neck + 0.012, 0.024, silver)
+    enamel(0, 0.544, 0.01, 0.015, 0x9172bc, silver, 4, 0.013)
     for (const i of [0, 1]) {
       const path = (t) => [
-        (t - 0.5) * (0.175 + 0.01 * i),
-        0.498 - (0.062 + 0.019 * i) * Math.sin(Math.PI * t) + 0.011 * t,
+        (t - 0.5) * (0.25 + 0.004 * i),
+        0.456 - (0.018 + 0.019 * i) * Math.sin(Math.PI * t) + 0.03 * t ** 3,
       ]
       ribbon(silver, path, 0.0035, 0.007, 28)
       for (let j = 1; j < 8; j += 2)
         enamel(...path(j / 8), 0.0045, 0.0055, 0xc3a1ec, silver, 6, 0.008)
     }
-    enamel(0, 0.423, 0.018, 0.033, 0x9957c2, silver, 6)
+    enamel(0, 0.426, 0.015, 0.026, 0x9957c2, silver, 6)
   } else if (tile === 4) {
     band(0x326f8d, neck + 0.012, 0.016, silver)
     for (const s of [-1, 1]) {
@@ -242,7 +326,7 @@ export function fastenings(w, chest, tile, neck, front) {
       const fold = (u, t) =>
         front(
           (u - 0.5) * (0.244 - 0.018 * i),
-          neck - 0.061 + 0.043 * Math.cos(5.6 * u + 0.44) - 0.039 * t + 0.031 * i,
+          neck - 0.092 + 0.025 * Math.cos(5.6 * u + 0.44) - 0.039 * t + 0.022 * i,
           0.006 + 0.01 * i + 0.011 * Math.sin(Math.PI * t),
         )
       w.shell(chest, (u, t) => tint(0x601725, 0xc03245, 0.24 + 0.66 * t), 24, 5, fold, true)
@@ -250,15 +334,17 @@ export function fastenings(w, chest, tile, neck, front) {
     }
   } else if (tile === 8) {
     band(0x302541, neck + 0.006, 0.018, gold)
-    ribbon(gold, (t) => [0.021 * Math.sin(t * 2.6), 0.539 - 0.09 * t], 0.0028)
+    ribbon(gold, (t) => [0.021 * Math.sin(t * 2.6), 0.55 - 0.1 * t], 0.0028)
     enamel(0.012, 0.446, 0.019, 0.026, 0x6b529c, brass, 5)
   } else if (tile === 9) {
     band(bone, neck + 0.019, 0.052, gold)
     enamel(0, 0.473, 0.022, 0.037, 0xaa6bc6, gold, 8)
   } else if (tile === 10) {
+    band(0x264b47, neck + 0.015, 0.018, brass)
     ribbon(brass, (t) => [(t - 0.5) * 0.151, 0.497 - 0.033 * Math.sin(Math.PI * t)], 0.004)
     enamel(0, 0.458, 0.016, 0.033, 0x23ab8c, gold, 6)
   } else if (tile === 11) {
+    band(0xb9757c, neck + 0.013, 0.013, bone)
     for (let k = 0; k < 5; k++) {
       const a = (circle * k) / 5
       enamel(

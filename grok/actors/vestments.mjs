@@ -67,12 +67,14 @@ export function tailor(w, chest, mantle, style) {
     const armhole = tile === 2 ? x : tile === 3 ? Math.abs(x) : 0
     const bare = smoothstep(armhole, 0.108, 0.134) * smoothstep(y + 0.35 * armhole, 0.45, 0.49)
     const inset = Math.hypot((u - 0.5) / 0.082, (t - (tile === 1 ? 0.218 : 0.164)) / 0.095)
-    const print = smoothstep(inset, 0.92, 1.19)
+    const printedGem = tile === 3 || tile === 4 || tile === 10
+    const jewel = printedGem ? Math.hypot((u - 0.5) / 0.066, (t - 0.33) / 0.137) : Infinity
+    const print = smoothstep(Math.min(inset, jewel), 0.95, 1.22)
     const coverage = face * smoothstep(t, -0.014, 0.051) * print
     return [x, y, z, u, t, coverage, Math.max(bare, cutaway(tile, x, y, a))]
   }
   const facings = tile === 0 ? [marshalLapel(w, chest, rings, fit, neck)] : []
-  surface(
+  const jacket = surface(
     chest,
     'jacket',
     shirt,
@@ -136,7 +138,7 @@ export function tailor(w, chest, mantle, style) {
       w.shell(chest, gold, 1, 5, (s, t) => collar(s * 0.019, t, 0.0017))
     }
   }
-  fastenings(w, chest, tile, neck, dressForm(rings, fit))
+  fastenings(w, chest, tile, neck, dressForm(jacket, rings, fit))
   train(w, mantle, style, tile)
 }
 
@@ -291,8 +293,8 @@ export function sleeve(w, arm, hand, side, style) {
   const rolled = tile === 0 || tile === 1
   const cuirass = [1, 5, 6].includes(tile)
   const wide = tile !== 0 && side === (tile === 6 || tile === 7 ? 1 : -1)
-  const shoulder = slim ? 0.05 : 0.064
-  const fullness = isBare ? 0 : windbreaker ? 0.022 : rolled ? 0.01 : cuirass ? 0.009 : 0.0045
+  const shoulder = slim ? 0.05 : rolled ? 0.06 : 0.064
+  const fullness = isBare ? 0 : windbreaker ? 0.022 : rolled ? 0.006 : cuirass ? 0.009 : 0.0045
   const textile = weave('arms', tile, ink, skin)
   const cap = [
     [0.052, 0.032],
@@ -316,6 +318,20 @@ export function sleeve(w, arm, hand, side, style) {
     const radius =
       r * (shoulder + fullness * (1 + fold)) +
       (rolled || windbreaker ? 0.01 * Math.sin(v * Math.PI) ** 2 : 0)
+    if (rolled) {
+      // The sleeve is supported at the seam. Drop the outer shoulder,
+      // slim the bicep and let the cloth gather just above the rolled cuff.
+      const outer = Math.sin(a) * side
+      const crown = smoothstep(y, -0.12, 0.033)
+      const bunch = Math.exp(-(((y + 0.224) / 0.059) ** 2))
+      const crease =
+        0.006 * Math.sin(63 * y + 1.14 * Math.sin(a * 2)) + 0.0034 * Math.cos(4 * a - 12 * y)
+      const sleeve =
+        radius * (0.96 - 0.089 * smoothstep(-y, 0.12, 0.245)) + bunch * (0.005 + crease)
+      const x = Math.sin(a) * sleeve - side * crown * 0.006
+      const h = y - (0.005 + 0.012 * outer) * crown + bunch * 0.008 * Math.sin(a - 1.5)
+      return [x, h, Math.cos(a) * sleeve * 1.106]
+    }
     return [Math.sin(a) * radius, y, Math.cos(a) * radius * 1.112]
   }
   if (isBare) {
@@ -396,11 +412,12 @@ export function sleeve(w, arm, hand, side, style) {
   // lining stays visible when the hand comes forward in a fighting pose.
   const cuff = (angle, t) => {
     const wave = Math.sin(angle * 5 + 0.37) * 0.003 + Math.sin(6.4 * t + angle) * 0.002
-    const spread = 0.068 + wave
-    const radius = spread * (1 + 0.12 * Math.sin(t * Math.PI) - 0.23 * t)
+    const spread = 0.0625 + wave
+    const fold = 0.0017 * Math.cos(4 * Math.PI * t + 0.66 * Math.cos(angle * 2))
+    const radius = spread * (1 + 0.071 * Math.sin(t * Math.PI) - 0.19 * t) + fold
     return [
       Math.sin(angle) * radius,
-      0.037 - (0.098 + 0.017 * Math.sin(angle)) * t,
+      0.026 - (0.085 + 0.011 * Math.sin(angle)) * t + 0.004 * Math.cos(angle + 1.2),
       Math.cos(angle) * radius * 1.11,
     ]
   }
@@ -409,9 +426,13 @@ export function sleeve(w, arm, hand, side, style) {
     w.shell(
       hand,
       (u, v) =>
-        new T.Color(cuffColor).multiplyScalar(0.81 + 0.16 * Math.sin(5 * v + u * 4)).getHex(),
+        new T.Color(cuffColor)
+          .multiplyScalar(
+            0.78 + 0.13 * Math.sin(5 * v + u * 4) + 0.155 * Math.cos(v * 3.56 * Math.PI),
+          )
+          .getHex(),
       24,
-      5,
+      10,
       (u, v) => cuff(tau * u, v),
       true,
     )
@@ -426,9 +447,17 @@ export function sleeve(w, arm, hand, side, style) {
       },
       true,
     )
+    // A folded cuff tab and stitch line turn with the forearm.
+    const tab = (u, v, offset) => {
+      const [x, y, z] = cuff(side * (0.35 + 0.38 * u) + 0.057 * v, 0.04 + 0.74 * v)
+      return [x * offset, y, z * offset]
+    }
+    w.shell(hand, 0x302738, 4, 8, (u, v) => tab(u, v, 1.055), true)
+    w.shell(hand, gold, 4, 1, (u, v) => tab(u, 0.79 + 0.04 * v, 1.073), true)
+    w.gem(hand, gold, tab(0.5, 0.45, 1.094), [0.006, 0.006, 0.004], null, 'textile')
     w.shell(
       hand,
-      0x88747b,
+      tile === 1 ? 0xb6aeb1 : 0xc7aa79,
       24,
       1,
       (u, v) => {
@@ -466,7 +495,9 @@ export function sleeve(w, arm, hand, side, style) {
     const cloth = windbreaker && v <= 0.75
     const x = cloth ? 0.177 + 0.121 * Math.sin(a) : sleeveX
     const t = cloth ? 0.41 + 0.52 * v : lerp(0.526, 0.983, v)
-    const bare = rolled && v < 0.76 ? 1 : 0
+    // Continue the lining back to the elbow, even when a raised wrist
+    // reveals the inner lip of the rolled cuff.
+    const bare = rolled && v > 0.21 && v < 0.76 ? 1 : 0
     return [...forearm(u, v), x, t, 0.85 + 0.15 * smoothstep(co, -0.38, 0.1), bare]
   })
   // Stitch both piping colors into one textile batch. This leaves the
