@@ -104,3 +104,16 @@ test('the projected fringe is specific to each cut, shared per rig and released 
     b.dispose()
   }
 })
+
+test('a stationary frame never strands a pilot in the middle of a blink', () => {
+  const actor = createActor('ranger', 'Pathfinder')
+  try {
+    const eye = actor.root.getObjectByName('lashes')
+    for (let i = 0; i < 4.5 * 60 && eye.scale.y > 0.35; i++) actor.update(1 / 60)
+    assert.ok(eye.scale.y <= 0.35)
+    actor.update(0)
+    assert.equal(eye.scale.y, 1)
+  } finally {
+    actor.dispose()
+  }
+})
