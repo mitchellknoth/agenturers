@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PlaneGeometry, Triangle, Vector3 } from 'three'
+import { towns, townAt } from './settlements.mjs'
 import { terrainWidth, terrainSteps, elevation } from './terrain-surface.mjs'
 
 test('contact height lies on each rendered hillside triangle, including across its diagonal', () => {
@@ -27,4 +28,26 @@ test('contact height lies on each rendered hillside triangle, including across i
     }
   }
   mesh.dispose()
+})
+
+test('each service square is level through the threshold stones and blends into the slope', () => {
+  for (const town of towns) {
+    const center = elevation(town.x, town.z)
+    for (let i = 0; i < 60; i++) {
+      const at = (r) => ({
+        x: town.x + r * Math.cos((i * Math.PI) / 30),
+        z: town.z + r * Math.sin((i * Math.PI) / 30),
+      })
+      assert.equal(townAt(at(5.999)), town)
+      assert.equal(townAt(at(6.001)), undefined)
+      let previous = center
+      for (let r = 0.25; r <= 20; r += 0.25) {
+        const { x, z } = at(r)
+        const y = elevation(x, z)
+        if (r <= 8.5) assert.ok(Math.abs(y - center) < 1e-5)
+        assert.ok(Math.abs(y - previous) < 0.22, town.name + ' terrace step at ' + r)
+        previous = y
+      }
+    }
+  }
 })

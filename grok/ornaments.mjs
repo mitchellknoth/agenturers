@@ -176,9 +176,9 @@ export function furnish(add, rand, ground, brazier, column) {
   // Broken colonnades with stone ribs and hanging pinpoints of light.
   for (const [x, z] of [
     [24, -25],
-    [-23, -27],
+    [-16, -23],
     [-60, 24],
-    [34, 49],
+    [30, 56],
     [-8, 30],
     [58, -66],
   ]) {
