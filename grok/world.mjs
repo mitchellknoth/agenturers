@@ -752,6 +752,7 @@ export class WorldRoom {
     const hunt = hunts.find((h) => h.id === e.id)
     const defensive = a.action === 'guard' || a.action === 'rest'
     const heal = a.action === 'rest' ? restHp(p) : 0
+    const raisingGuard = a.action === 'guard' && !p.guard
     p.hp += heal
     if (a.action === 'guard') p.guard = 1
     const next = forecast(p, e, row.phase, activeRole, setup)
@@ -776,8 +777,11 @@ export class WorldRoom {
       )
       this.event(p.id, e.id, a.action, hit, e.x, e.z)
     }
-    if (guest) {
+    const protectedHp = raisingGuard && next.guardedDamage < next.incomingDamage
+    if (guest && (hit > 0 || heal > 0 || protectedHp)) {
       // row.life is the life on entry, including when this turn dealt the finishing hit.
+      this.sql.exec('DELETE FROM companion_credit WHERE enemy=? AND (life<>? OR time<?)',
+        e.id, row.life, now - contributionWindowMs)
       this.sql.exec('INSERT OR REPLACE INTO companion_credit VALUES(?,?,?,?,?)', e.id, row.life, p.id, guest, now)
       this.sql.exec(
         `DELETE FROM companion_credit WHERE rowid IN (
@@ -807,11 +811,10 @@ export class WorldRoom {
     }
     changed.add(e.id)
     if (hunt) this.sql.exec('DELETE FROM elite_counters WHERE enemy=?', e.id)
-    for (const { player } of this.rows(
-      'SELECT player FROM hits WHERE enemy=? AND time>=?',
-      e.id,
-      now - contributionWindowMs
-    )) {
+    const cutoff = now - contributionWindowMs
+    const direct = this.rows('SELECT player FROM hits WHERE enemy=? AND time>=?', e.id, cutoff)
+    const baseXp = 25 * e.level
+    for (const { player } of direct) {
       changed.add(player)
       const firstClear =
         hunt &&
@@ -820,7 +823,7 @@ export class WorldRoom {
           player,
           e.id
         )
-      const reward = 25 * e.level + (firstClear ? hunt.bonusXp : 0)
+      const reward = baseXp + (firstClear ? hunt.bonusXp : 0)
       this.sql.exec(
         'UPDATE players SET xp=xp+?,level=1+CAST((xp+?)/50 AS INTEGER),kills=kills+1 WHERE id=?',
         reward,
@@ -829,17 +832,16 @@ export class WorldRoom {
       )
     }
     // Direct heroes already received the full reward; multiple captains can share a guest.
-    const cutoff = now - contributionWindowMs
-    const baseXp = 25 * e.level
-    for (const { guest } of this.rows(
-      `SELECT DISTINCT c.guest FROM companion_credit c
+    for (const { guest: recipient } of this.rows(
+      `SELECT c.guest FROM companion_credit c
        JOIN hits h ON h.enemy=c.enemy AND h.player=c.captain AND h.time>=?
        WHERE c.enemy=? AND c.life=? AND c.time>=?
-       AND NOT EXISTS (SELECT 1 FROM hits d WHERE d.enemy=c.enemy AND d.player=c.guest AND d.time>=?)`,
-      cutoff, e.id, row.life, cutoff, cutoff
+       AND NOT EXISTS (SELECT 1 FROM hits d WHERE d.enemy=c.enemy AND d.player=c.guest AND d.time>=?)
+       GROUP BY c.guest ORDER BY (c.guest=?) DESC, MAX(c.time) DESC, c.guest LIMIT ?`,
+      cutoff, e.id, row.life, cutoff, cutoff, guest ?? null, 32 - direct.length
     )) {
-      this.sql.exec('UPDATE players SET xp=xp+?,level=1+CAST((xp+?)/50 AS INTEGER) WHERE id=?', baseXp, baseXp, guest)
-      changed.add(guest)
+      this.sql.exec('UPDATE players SET xp=xp+?,level=1+CAST((xp+?)/50 AS INTEGER) WHERE id=?', baseXp, baseXp, recipient)
+      changed.add(recipient)
     }
     this.sql.exec('DELETE FROM companion_credit WHERE enemy=?', e.id)
     this.sql.exec('DELETE FROM hits WHERE enemy=?', e.id)
