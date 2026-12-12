@@ -51,7 +51,7 @@ main.embed {
 #view {
   touch-action: none;
   cursor: grab;
-  background: center/cover url(art/highlands.jpg);
+  background: #598cb0 center/cover;
 }
 #view:active {
   cursor: grabbing;
