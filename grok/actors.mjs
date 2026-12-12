@@ -7,7 +7,7 @@ import { animateSigil, buildSigil, isSigil } from './actors/sigils.mjs'
 import { buildEffects } from './actors/effects.mjs'
 
 const library = new Map()
-const duration = { strike: 0.58, mark: 0.88, guard: 0.85, rest: 1.6 }
+const duration = { strike: 0.58, mark: 0.88, guard: 1.04, rest: 1.13 }
 const clamp = T.MathUtils.clamp
 const thigh = Math.hypot(0.45, 0.015)
 const kneeOffset = Math.atan2(0.015, 0.45)
@@ -123,12 +123,17 @@ export function createActor(kind, alias, id) {
       ? T.MathUtils.smoothstep(elapsed, 0, profile.windup) *
         (1 - T.MathUtils.smoothstep(elapsed, profile.windup, profile.windup + 0.12))
       : 0
-    const cut = attack ? Math.sin(Math.PI * clamp((p - 0.18) / 0.82, 0, 1)) : 0
+    const ease = T.MathUtils.smoothstep
+    const cut = attack
+      ? ease(elapsed, profile.windup - 0.05, profile.windup + 0.1) *
+        (1 - ease(elapsed, profile.windup + profile.travel * 0.7, actionLength))
+      : 0
     const wind = attack ? Math.sin(Math.PI * clamp(p / 0.45, 0, 1)) : 0
-    const guard = action === 'guard' ? pulse : 0
-    const cast = style === 'spell' ? pulse : 0
-    const rest = action === 'rest' ? pulse : 0
-    const recoil = hurt < 0.36 ? Math.sin((Math.PI * hurt) / 0.36) * (1 - hurt / 0.36) : 0
+    const guard = action === 'guard' ? ease(p, 0, 0.21) * (1 - ease(p, 0.78, 1)) : 0
+    const cast = style === 'spell' || style === 'brand' ? pulse : 0
+    const rest = action === 'rest' ? ease(p, 0, 0.36) * (1 - ease(p, 0.57, 1)) : 0
+    const recoil =
+      hurt < 0.36 ? (0.58 + 0.42 * ease(hurt, 0, 0.055)) * (1 - ease(hurt, 0.055, 0.36)) : 0
     const fall = clamp(death / 0.82, 0, 1)
     const easeFall = fall * fall * (3 - 2 * fall)
     const step = Math.sin(gait)
@@ -169,9 +174,20 @@ export function createActor(kind, alias, id) {
       )
       hands[i].rotation.x = -0.2 - 0.16 * Math.max(0, -leg) - 0.89 * guard - 0.41 * cast
     }
-    if (!floating && death < 0 && !rest) {
+    if (!floating && death < 0) {
+      const driving = style === 'sweep' || style === 'rend'
+      const shift =
+        (driving ? 0.29 * cut - 0.1 * draw : 0.055 * cut) - 0.13 * recoil - 0.068 * guard
+      body.position.z = shift
       body.rotation.x = 0
-      const crouch = 0.045 + 0.055 * stride + 0.065 * draw + 0.034 * sprint
+      const crouch =
+        0.045 +
+        0.055 * stride +
+        0.085 * draw +
+        0.034 * sprint +
+        0.18 * rest +
+        0.12 * guard +
+        0.055 * recoil
       body.position.y = -crouch + 0.022 * Math.abs(Math.cos(gait)) * stride
       for (let i = 0; i < 2; i++) {
         const phase = gait + i * Math.PI
@@ -190,6 +206,12 @@ export function createActor(kind, alias, id) {
             reach = stepReach * (2 * T.MathUtils.smoothstep(swing, 0, 1) - 1)
             lift = (0.15 + 0.13 * sprint) * Math.sin(Math.PI * swing)
           }
+        }
+        reach -= shift
+        if (i === 0 && driving && !moving) {
+          // The leading foot lifts into a short advance and again on its return.
+          reach += 0.24 * cut
+          lift += 0.065 * Math.sin(Math.PI * cut)
         }
         const down = 0.99 + body.position.y - 0.115 - lift
         const bend = Math.acos(
@@ -217,6 +239,12 @@ export function createActor(kind, alias, id) {
       arms[0].rotation.z += 0.91 * draw
       hands[0].rotation.x -= 1.1 * draw
       chest.rotation.y = 0.48 * draw - 0.2 * cut
+    } else if (style === 'brand') {
+      // Trace the outer seal with one arm; stamp it forward on release.
+      arms[0].rotation.x -= 1.35 * draw + 1.6 * cut
+      arms[0].rotation.z -= 0.9 * draw - 0.18 * cut
+      arms[1].rotation.x -= 0.64 * draw
+      chest.rotation.y = 0.41 * draw - 0.49 * cut
     } else if (style === 'spell') {
       arms[0].rotation.z -= 0.58 * draw
       arms[1].rotation.z += 0.58 * draw
@@ -226,7 +254,30 @@ export function createActor(kind, alias, id) {
       arms[0].rotation.x -= 1.67 * draw + 1.12 * cut
       arms[0].rotation.z -= 0.92 * draw - 0.62 * cut
       hands[0].rotation.x -= 0.48 * wind
-      if (style === 'rend') arms[1].rotation.x -= 1.78 * draw + 0.65 * cut
+      if (style === 'rend') {
+        // Loom before the downstroke. The lighter Wraith dives through it,
+        // while the stone and crowned rigs settle over their planted legs.
+        arms[1].rotation.x -= 1.78 * draw + 0.65 * cut
+        chest.rotation.x += -0.25 * draw + 0.47 * cut
+        head.rotation.x += -0.22 * draw + 0.16 * cut
+        if (floating) {
+          body.position.y += 0.35 * draw - 0.16 * cut
+          body.position.z += -0.14 * draw + 0.43 * cut
+        }
+      }
+    }
+    chest.rotation.x += 0.24 * rest + 0.24 * guard - 0.34 * recoil
+    head.rotation.x -= 0.17 * guard + 0.19 * recoil
+    arms[1].rotation.x -= 0.86 * guard + 0.48 * rest
+    hands[1].rotation.x -= 0.61 * guard
+    arms[0].rotation.z -= 0.5 * rest
+    arms[1].rotation.z += 0.5 * rest
+    const renewal = bone.renewal
+    renewal.visible = rest > 0.015
+    if (renewal.visible) {
+      renewal.position.y = 0.08 + p * 1.02
+      renewal.rotation.y = 3.4 * p
+      renewal.scale.setScalar(Math.sin(Math.PI * p) ** 0.7)
     }
     slash.visible = (style === 'sweep' || style === 'rend') && elapsed >= profile.windup && p < 0.93
     if (slash.visible) {
@@ -237,7 +288,8 @@ export function createActor(kind, alias, id) {
     ward.visible = guard > 0.05
     if (ward.visible) {
       ward.scale.setScalar(0.3 + guard * 0.81)
-      ward.rotation.z = 0.08 * Math.sin(p * 6)
+      ward.rotation.set(-0.18 - 0.16 * recoil, 0.24 * (1 - guard), 0.08 * Math.sin(p * 6))
+      ward.position.z = 0.51 + 0.24 * guard - 0.14 * recoil
     }
     seal.visible = cast > 0.05
     if (seal.visible) {

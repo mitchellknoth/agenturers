@@ -20,6 +20,7 @@ for (const [kind, style] of [
   ['ranger', 'flight'],
   ['seer', 'spell'],
   ['king', 'rend'],
+  ['seer', 'brand'],
 ]) {
   const scene = new Scene(),
     camera = new PerspectiveCamera(),
@@ -98,3 +99,27 @@ assert.ok(
   'both sprint stance periods sampled',
 )
 runner.dispose()
+
+// Check world-space support during the combat weight transfer, including the
+// exact impact frame where a zero-dt update exposes the reaction to the renderer.
+for (const action of ['strike', 'guard', 'rest', 'mark']) {
+  const actor = createActor('warden')
+  const foot = actor.root.getObjectByName('ankle1')
+  const planted = foot.getWorldPosition(new Vector3())
+  actor.play(action)
+  let range = 0
+  for (let step = 0; step < 150; step++) {
+    actor.update(1 / 120, false)
+    const at = foot.getWorldPosition(new Vector3())
+    assert.ok(at.distanceTo(planted) < 0.012, action + ' support slipped')
+    range = Math.max(range, Math.abs(actor.root.getObjectByName('chest').rotation.y))
+  }
+  if (action === 'strike') assert.ok(range > 0.5)
+  if (action === 'rest') assert.equal(actor.root.getObjectByName('renewal').visible, false)
+  const chest = actor.root.getObjectByName('chest')
+  const before = chest.rotation.x
+  actor.play('hit')
+  actor.update(0, false)
+  assert.ok(chest.rotation.x < before - 0.15, 'impact pose delayed past contact')
+  actor.dispose()
+}
