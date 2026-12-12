@@ -101,8 +101,32 @@ with sync_playwright() as pw:
     expect(frame.locator('#sigilName')).to_have_text('Stone')
     expect(frame.locator('#action')).to_be_hidden()
     assert tool("watch_world", id=pid)['self'] == progressed['self']
+    # Another hero finishes a shared fight. The reward changes XP but not
+    # the watched player's revision or the combat step that earned credit.
+    ally = tool("enter_world", name="Scout", role="ranger")
+    tool("act_in_world", token=ally['token'], rev=0, action="move", x=-16, z=-16)
+    act('move', x=-16, z=-10)
+    act('strike', target='e-17')
+    before_assist = tool('watch_world', id=pid)
+    card.wait_for_function("seq=>window.watchRequest.id>seq", arg=poll['id'])
+    earlier = card.evaluate("window.watchRequest")
+    card.evaluate("([id, data])=>post({id,result:{structuredContent:data}})", [earlier["id"], before_assist])
+    expect(frame.locator('#progress')).to_have_text('0 / 50 XP · 2 slain')
+    tool("act_in_world", token=ally['token'], rev=1, action="strike", target="e-17")
+    credit = tool("watch_world", id=pid, replay=True)
+    assert credit['self']['rev'] == before_assist['self']['rev']
+    assert credit['self']['xp'] == 75 and credit['replay'][-1]['after']['xp'] == 50
+    frame.locator('#replay').click()
+    card.wait_for_function("window.watchRequest.params.arguments.replay === true")
+    shared = card.evaluate("window.watchRequest")
+    card.evaluate("([id, data])=>post({id,result:{structuredContent:data}})", [shared["id"], credit])
+    expect(frame.locator('#count')).to_have_text('1 / 9')
+    frame.locator('#seek').press('End')
+    expect(frame.locator('#progress')).to_have_text('0 / 50 XP · 2 slain')
+    card.keyboard.press('Escape')
+    expect(frame.locator('#progress')).to_have_text('25 / 50 XP · 3 slain')
     card.close()
-    print("Two encounters, XP and spectator bridge passed", flush=True)
+    print("Two encounters, XP, replay and spectator bridge with shared credit passed", flush=True)
 
     player = browser.new_page(viewport={"width":390,"height":844},has_touch=True)
     player.on("pageerror", lambda err: errors.append(str(err)))

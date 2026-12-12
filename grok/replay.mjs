@@ -69,3 +69,11 @@ export function sequence(self, entries) {
     return shot
   })
 }
+
+// A contributor can gain XP between two of their own actions. Either
+// monotonic value can establish freshness even when requests cross in flight.
+export function newerWatch(current, next, previousRequest, request) {
+  if (!current) return true
+  if (current.id !== next.id || next.rev < current.rev || next.xp < current.xp) return false
+  return next.rev > current.rev || next.xp > current.xp || request > previousRequest
+}

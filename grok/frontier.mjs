@@ -1,4 +1,5 @@
 import './world.css'
+import { newerWatch } from './replay.mjs'
 import { theater } from './theater.mjs'
 import { showSigils, sigilTitle } from './sigils.mjs'
 import { counterWarning } from './forecast.mjs'
@@ -257,17 +258,23 @@ function paintHero(self) {
 }
 
 let live, replayRequest
+function acceptWatch(data, id) {
+  if (!newerWatch(live?.self, data.self, lastResponse, id)) return false
+  lastResponse = Math.max(lastResponse, id)
+  return true
+}
 async function replayData() {
-  const g = generation
+  const g = generation,
+    id = ++seq
   const data = parentCard
     ? await new Promise((resolve, reject) => {
-        replayRequest = { id: ++seq, resolve, reject }
-        send('tools/call', { name: 'watch_world', arguments: { id: watch, replay: true } }, seq)
+        replayRequest = { id, resolve, reject }
+        send('tools/call', { name: 'watch_world', arguments: { id: watch, replay: true } }, id)
       })
     : await request('watch', { id: watch, replay: true })
   if (g !== generation || data.self.id !== watch) throw Error('Spectator changed')
   const { replay, ...current } = data
-  if (current.self.rev > live.self.rev) live = current
+  if (acceptWatch(current, id)) live = current
   return { self: current.self, replay }
 }
 const historyView = theater(
@@ -492,13 +499,15 @@ $('exit').onclick = () => {
   select(index)
 }
 async function refresh() {
-  const g = generation
+  const g = generation,
+    id = ++seq
   if (parentCard) {
-    send('tools/call', { name: 'watch_world', arguments: { id: watch } }, ++seq)
+    send('tools/call', { name: 'watch_world', arguments: { id: watch } }, id)
     return
   }
   const data = watch ? await request('watch', { id: watch }) : await request('look')
-  if (g === generation && (!snapshot || data.self.rev >= (live ?? snapshot).self.rev)) update(data)
+  if (g !== generation) return
+  if (watch ? acceptWatch(data, id) : !snapshot || data.self.rev >= snapshot.self.rev) update(data)
 }
 function poll() {
   clearTimeout(timer)
@@ -732,12 +741,11 @@ if (parentCard) {
         !watch ||
         data.self.id !== watch ||
         !Number.isInteger(m.id) ||
-        m.id <= lastResponse ||
+        m.id <= 0 ||
         m.id > seq ||
-        data.self.rev < live.self.rev
+        !acceptWatch(data, m.id)
       )
         return
-      lastResponse = m.id
     }
     update(data)
   })

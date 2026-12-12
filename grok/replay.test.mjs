@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { encounter, sequence } from './replay.mjs'
+import { encounter, sequence, newerWatch } from './replay.mjs'
 
 const self = {
   id: 'p-1',
@@ -92,4 +92,16 @@ test('guard holds a surviving foe in frame until departure or defeat', () => {
   assert.equal(shots[1].start.enemies[0].hp, 3)
   assert.equal(shots[1].events.length, 1)
   for (const i of [2, 3, 5]) assert.equal(shots[i].start.enemies.length, 0)
+})
+
+test('shared XP advances a spectator without a hero action and cannot roll back on a late poll', () => {
+  const start = { ...self, rev: 2, xp: 0 }
+  const award = { ...start, xp: 25 }
+  assert.ok(newerWatch(start, award, 3, 2))
+  assert.ok(newerWatch(start, award, 2, 3))
+  assert.ok(!newerWatch(award, start, 3, 4))
+  assert.ok(!newerWatch(award, award, 3, 2))
+  assert.ok(newerWatch(award, award, 3, 4))
+  assert.ok(!newerWatch(award, { ...award, id: 'other' }, 3, 4))
+  assert.ok(!newerWatch(award, { ...award, rev: 1 }, 3, 4))
 })
