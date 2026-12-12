@@ -987,7 +987,7 @@ function update(s) {
     const turn = 'Turn ' + s.battle.turn + '  ·  '
     const actorName = display(actor)
     const shield = !watch && !expedition && s.tactics?.shield
-    const hint = shield?.answer ? 'Party: Guard requested' : shield?.ask ? 'Party: Call for Guard' : ''
+    const hint = shield?.answer ? 'Review Guard request' : shield?.ask ? 'Review Shield Call' : ''
     const role = '  ·  ' + (actor.controlled ? 'Bot turn' : actor.role)
     const text = turn + actorName + role
     const setup = {
@@ -1006,10 +1006,13 @@ function update(s) {
       order.title = text
       $('turn').replaceChildren(order)
       if (hint) {
-        const line = document.createElement('span')
-        line.className = 'shield-hint'
-        line.textContent = hint
-        $('turn').append(line)
+        const review = document.createElement('button')
+        review.type = 'button'
+        review.className = 'shield-hint'
+        review.setAttribute('aria-haspopup', 'dialog')
+        review.textContent = hint
+        review.onclick = openShield
+        $('turn').append(review)
       }
       if (setup) {
         const bonus = document.createElement('span')

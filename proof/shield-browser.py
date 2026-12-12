@@ -18,7 +18,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN'), args=['--enable-unsafe-swiftshader'])
     api = pw.request.new_context(base_url=origin)
     def resume(name, token, width=390, height=844):
-        page = browser.new_page(viewport={'width':width,'height':height}, reduced_motion='reduce')
+        page = browser.new_page(viewport={'width':width,'height':height}, reduced_motion='no-preference' if width>height else 'reduce',has_touch=True)
         page.add_init_script('localStorage.setItem('+json.dumps('frontier:'+name)+','+json.dumps(token)+')')
         page.goto(origin)
         for _ in range(13):
@@ -53,6 +53,19 @@ with sync_playwright() as pw:
         page = resume('Herald',data['token'],320,568)
         check_turn(page)
         if out: page.screenshot(path=out/'hud-320.jpg',quality=84)
+        writes = []
+        page.on('request',lambda r:writes.append(r.url) if r.url.endswith('/world/act') else None)
+        shortcut = page.get_by_role('button',name='Review Shield Call',exact=True)
+        shortcut.click()
+        expect(page.locator('#heading')).to_have_text('Call for Guard?')
+        expect(page.locator('#close')).to_be_focused()
+        page.keyboard.press('Escape')
+        expect(shortcut).to_be_focused()
+        shortcut.press('Space')
+        expect(page.locator('#close')).to_be_focused()
+        page.keyboard.press('Enter')
+        expect(shortcut).to_be_focused()
+        assert not writes, 'Review or dismissal spent a turn'
         page.locator('#company').focus()
         page.keyboard.press('Enter')
         page.get_by_role('button',name='Ask another party to Guard').click()
@@ -74,15 +87,32 @@ with sync_playwright() as pw:
     helper = data['helper']
     pages = []
     writes = []
-    for width,height in [(320,568),(390,844)]:
+    watcher = browser.new_page(viewport={'width':390,'height':844})
+    watcher.goto(origin+'/?watch='+helper['expectedHero'])
+    expect(watcher.locator('#turn')).to_be_visible()
+    expect(watcher.locator('.shield-hint')).to_have_count(0)
+    watcher.locator('#replay').click()
+    expect(watcher.locator('#live')).to_be_visible()
+    expect(watcher.locator('.shield-hint')).to_have_count(0)
+    watcher.locator('#live').click()
+    expect(watcher.locator('#turn')).to_be_visible()
+    expect(watcher.locator('.shield-hint')).to_have_count(0)
+    watcher.close()
+    for width,height in [(320,568),(390,844),(568,320)]:
         page = resume('Aegis',helper['token'],width,height)
         check_turn(page)
         if out: page.screenshot(path=out/f'answer-hud-{width}.jpg',quality=84)
         page.on('request',lambda r:writes.append(r.url) if r.url.endswith('/world/act') else None)
-        page.locator('#company').click()
-        inspect = page.get_by_role('button',name='Guard requested · Review')
-        inspect.focus()
-        page.keyboard.press('Enter')
+        shortcut = page.get_by_role('button',name='Review Guard request',exact=True)
+        for control in [shortcut,page.locator('#flee'),*page.locator('#action button:visible').all()]:
+            rect = control.bounding_box()
+            assert 0 <= rect['x'] and rect['x']+rect['width'] <= width+1
+            assert 0 <= rect['y'] and rect['y']+rect['height'] <= height+1
+            assert control.evaluate('b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}')
+        shortcut.tap()
+        expect(page.locator('#heading')).to_have_text('Answer the Shield Call?')
+        expect(page.locator('#close')).to_be_focused()
+        assert not writes
         button = page.get_by_role('button',name='Answer with Guard · −6 HP')
         expect(page.locator('#copy')).to_contain_text('Guard earns no direct hit credit')
         expect(page.locator('#copy')).to_contain_text('Next seat · Ironwright')
@@ -116,4 +146,4 @@ with sync_playwright() as pw:
         page.keyboard.press('Enter')
     assert not writes, 'Expired choice attempted to spend a turn'
     browser.close()
-    print('320×568 and 390×844: focused Guard stayed in view and disabled after competing answer; zero stale writes.')
+    print('320×568, 390×844 and 568×320: focused Guard stayed in view and disabled after competing answer; zero stale writes.')
