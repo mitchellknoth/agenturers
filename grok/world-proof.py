@@ -4,6 +4,7 @@ import json
 import time
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
+from world_timing import check_sigil_resume, finish_on_arrival
 
 url = os.environ.get("WORLD_URL", "http://127.0.0.1:4173")
 assert urlsplit(url).hostname in ("localhost", "127.0.0.1")
@@ -213,24 +214,26 @@ with sync_playwright() as pw:
         finishing = foe['forecast']['strikeDamage'] == foe['hp']
         if finishing:
             expect(forecast).to_have_text('Strike finishes · Mark risks −8 HP')
-        before = state['self']['hp']
-        state = tap_move('strike')
-        if state["hunts"][0]["earned"]:
-            assert finishing and state['self']['hp'] == before
             break
-    assert state["self"]["xp"] == 100 and state["hunts"][0]["earned"]
-    expect(player.locator('#ledger')).to_have_text('Hunts · 1 / 8')
-    expect(player.locator('#level')).to_have_text('3')
+        state = tap_move('strike')
+    assert finishing
     # The next visitor arrives during the same elite's 20-second recovery.
     visitor = browser.new_page(viewport={"width": 520, "height": 640}, reduced_motion="reduce")
     visitor.on('pageerror', lambda err: errors.append(str(err)))
     visitor.route('**/world/join', legacy_join)
     visitor.goto(url)
-    visitor.locator('#join').click()
+    with visitor.expect_response('**/world/join') as joined:
+        visitor.locator('#join').click()
     visitor.locator('#ledger').click()
-    visitor.locator('.hunt').first.click()
-    expect(visitor.locator('#readout')).to_contain_text("Ivory Castellan returns", timeout=15000)
-    expect(visitor.locator('[data-act=strike]')).to_be_disabled()
+    def finish_guardian():
+        global state
+        before = state['self']['hp']
+        state = tap_move('strike')
+        assert state['self']['hp'] == before and state['hunts'][0]['earned']
+    finish_on_arrival(visitor, state['hunts'][0], joined.value.json()['tactics']['reach'], finish_guardian)
+    assert state["self"]["xp"] == 100 and state["hunts"][0]["earned"]
+    expect(player.locator('#ledger')).to_have_text('Hunts · 1 / 8')
+    expect(player.locator('#level')).to_have_text('3')
     # Reproduce an observer missing the entire interval between a co-op
     # award and respawn. Overlay only the late award on the real return poll.
     def late_award(route):
@@ -241,6 +244,12 @@ with sync_playwright() as pw:
             data['self'].update(xp=100, level=3, kills=1)
         route.fulfill(response=response, json=data)
     visitor.route('**/world/look', late_award)
+    expect(visitor.locator('#target')).to_contain_text('Ivory Castellan', timeout=25000)
+    # These must be updated by this response, not the next 2.2-second poll.
+    expect(visitor.locator('#notice')).to_contain_text('Trophy earned', timeout=900)
+    expect(visitor.locator('[data-act=strike]')).to_be_enabled(timeout=900)
+    expect(visitor.locator('#ledger')).to_have_text('Hunts · 1 / 8', timeout=900)
+    expect(visitor.locator('#readout')).to_contain_text('Victory · +100 XP')
     spectator = browser.new_page(viewport={"width":1280,"height":720})
     spectator.on('pageerror', lambda err: errors.append(str(err)))
     spectator.goto(url + '/?watch=' + progress['id'])
@@ -248,12 +257,6 @@ with sync_playwright() as pw:
     expect(spectator.locator('.hunt.earned')).to_have_count(1)
     expect(spectator.locator('button.hunt')).to_have_count(0)
     expect(spectator.locator('#action')).to_be_hidden()
-    expect(visitor.locator('#target')).to_contain_text('Ivory Castellan', timeout=25000)
-    # These must be updated by this response, not the next 2.2-second poll.
-    expect(visitor.locator('#notice')).to_contain_text('Trophy earned', timeout=900)
-    expect(visitor.locator('[data-act=strike]')).to_be_enabled(timeout=900)
-    expect(visitor.locator('#ledger')).to_have_text('Hunts · 1 / 8', timeout=900)
-    expect(visitor.locator('#readout')).to_contain_text('Victory · +100 XP')
     # A wounded hero may choose once. Switching requires full health.
     player.locator('#sigils').tap()
     player.locator('#seals [data-sigil="bloom"]').tap()
@@ -285,28 +288,7 @@ with sync_playwright() as pw:
     spectator.locator('#sigils').click()
     expect(spectator.locator('#seals button:enabled')).to_have_count(0)
     expect(spectator.locator('#attune')).to_be_hidden()
-    # Replay the actual acknowledgement as a fresh inspection during its
-    # cooldown. Select on the first rendered frame so timing cannot hide a race.
-    saved = event.value.json()
-    assert saved['tactics']['cooldownMs'] > 0 and not saved['tactics']['legalActions']
-    player.route('**/world/look', lambda route: route.fulfill(json=saved), times=1)
-    player.reload()
-    player.locator('#next').tap()
-    assert player.evaluate('''() => new Promise(resolve => {
-        const game = document.getElementById('game')
-        const observer = new MutationObserver(() => {
-            if (game.hidden) return
-            observer.disconnect()
-            document.getElementById('sigils').click()
-            document.querySelector('#seals [data-sigil=stone]').click()
-            resolve(document.getElementById('attune').disabled)
-        })
-        observer.observe(game, {attributes:true})
-        document.getElementById('join').click()
-    })''')
-    expect(player.locator('#attune')).to_be_enabled(timeout=1600)
-    expect(player.locator('#sigilName')).to_have_text('Ember')
-    player.keyboard.press('Escape')
+    check_sigil_resume(browser, url, player.context.storage_state(), event.value.json())
     player.reload()
     player.locator('#next').tap()
     player.locator('#join').tap()
