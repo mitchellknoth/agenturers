@@ -83,14 +83,19 @@ with sync_playwright() as pw:
 
                 def inspect(route):
                     looks.append(route.request)
-                    route.fulfill(json=frame)
+                    if len(looks) == 1:
+                        route.fulfill(json=frame)
+                    else:
+                        route.fulfill(json={**frame, "tactics": {**frame["tactics"], "cooldownMs": 0}})
 
-                def reject(route):
+                def commit(route):
                     writes.append(route.request)
-                    route.abort()
+                    body = route.request.post_data_json
+                    route.fulfill(json={**frame, "self": {**frame["self"], "rev": body["rev"] + 1},
+                                        "battle": {"slot": 2, "target": body["target"], "turn": 1}})
 
                 page.route("**/world/look", inspect)
-                page.route("**/world/act", reject)
+                page.route("**/world/act", commit)
                 page.goto(url)
                 loc = page.locator
                 tap = "b => b.click()"
@@ -98,12 +103,22 @@ with sync_playwright() as pw:
                 loc("#join").evaluate(tap)
                 expect(loc("#hero")).to_have_text(saved["self"]["name"])
                 loc("#company").evaluate(tap)
+                loc('#copy button:has-text("Assign Bot turns")').evaluate(tap)
                 if opening:
-                    loc('#copy button:has-text("Who opens?")').evaluate(tap)
+                    # A queued close from the first dialog must not clear the next one.
+                    page.evaluate("""() => {
+                      const panel=document.querySelector('#panel')
+                      panel.addEventListener('close', () => {
+                        window.replaced = panel.open && !!panel.querySelector('.point-guide')
+                      }, {once:true})
+                      document.querySelector('#close').click()
+                      document.querySelector('#company').click()
+                      Array.from(document.querySelectorAll('#copy button'))
+                        .find(b => b.textContent.includes('Who opens?')).click()
+                    }""")
                     actions = loc("#copy button")
                     assert actions.count() == 4
                 else:
-                    loc('#copy button:has-text("Assign Bot turns")').evaluate(tap)
                     loc("#watchId").fill(link)
                     actions = loc("#dispatch section button")
                     assert actions.count() == 2
@@ -115,12 +130,21 @@ with sync_playwright() as pw:
                     assert b.is_disabled()
                     b.evaluate(tap)
                 page.clock.fast_forward(1000)
-                assert all(b.is_enabled() for b in actions.all())
-                if not opening:
+                assert len(looks) == 1 and not writes and not errors
+                assert all(b.is_enabled() for b in actions.all()), "a stale close locked the new dialog"
+                if opening:
+                    assert page.evaluate("window.replaced")
+                    actions.nth(2).evaluate("b => { b.click(); b.click() }")
+                    expect(loc("#turn")).to_contain_text("Pathfinder")
+                    assert len(looks) == 2 and len(writes) == 1 and not errors
+                    for req in [looks[-1], writes[0]]:
+                        assert req.headers["x-expected-hero"] == saved["self"]["id"]
+                    assert writes[0].post_data_json == dict(action="engage", rev=saved["self"]["rev"],
+                                                            target="e-0", opener="Pathfinder")
+                else:
                     assert loc("#watchId").input_value() == link
                     loc("#watchId").fill("")
                     assert actions.first.is_disabled() and actions.last.is_enabled()
-                assert len(looks) == 1 and not writes and not errors
             finally:
                 context.close()
         print("Grant, revoke and first-turn choices recover before the next poll")

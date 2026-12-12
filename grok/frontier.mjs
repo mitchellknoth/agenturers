@@ -72,8 +72,7 @@ function notice(text) {
   noticeTimer = setTimeout(() => ($('notice').hidden = true), 3700)
 }
 function dialog(title, ...lines) {
-  refreshDrill = null
-  refreshAssignment = null
+  clearPanel()
   $('heading').textContent = title
   $('copy').replaceChildren()
   for (const line of lines) {
@@ -192,7 +191,6 @@ function showExpedition() {
   expedition ??= expeditionPlan(snapshot)
   if (!expedition) return
   completedReturn = null
-  refreshTraining = null
   dialog(
     'Shared expedition',
     watch
@@ -209,7 +207,6 @@ async function rehearse(member) {
   const command = member === 'Marshal'
   const eligible = command ? canPrepareCommand(opened) : drillSeat(opened) !== null
   if (expedition || !eligible || $('saveParty')?.dataset.dirty === 'true') return
-  refreshTraining = null
   dialog(command ? 'First Command' : 'Crownfall rehearsal')
   const root = dispatchRoot()
   let state = opened, preview = null
@@ -328,7 +325,6 @@ $('company').onclick = () => {
         $('order').textContent = 'Confirm the formation before assigning Bots.'
         return
       }
-      refreshTraining = null
       dialog(
         'Assign Bot turns',
         'The captain can cover a linked Bot’s turn. Effective hits, blocks and heals can earn its own hero base XP when the captain qualifies. Direct contributors have priority for the 32 reward places. Changing formation clears links.',
@@ -594,7 +590,7 @@ $('sigils').onclick = () => {
   )
   controls()
 }
-$('panel').addEventListener('close', () => {
+function clearPanel() {
   pointDraft = null
   refreshAssignment = null
   refreshTraining = null
@@ -602,6 +598,11 @@ $('panel').addEventListener('close', () => {
   refreshExpedition = null
   refreshSigils = null
   refreshHunts = null
+}
+$('panel').addEventListener('close', () => {
+  // A dialog can be closed and reopened in the same task. The browser
+  // queues close, so a late event belongs to the outgoing content.
+  if (!$('panel').open) clearPanel()
 })
 
 function distance(d) {
@@ -629,11 +630,11 @@ function openTakePoint() {
   const basis = pointBasis(snapshot, foe)
   if (!basis) return
   const draft = { basis }
-  pointDraft = draft
   const { id, rev } = snapshot.self
   const party = snapshot.party
   dialog('Who opens against ' + foe.name + '?',
     'Pick the opener → next pilot. The party shares HP. Linked Bots decide their own turns and earn personal XP through effective contributions.')
+  pointDraft = draft
   $('copy').firstElementChild.className = 'point-guide'
   const label = m => m.name + (m.controlled ? ' · linked Bot' : ' · captain plays')
   draft.buttons = party.map((m, slot) => option(label(m) + ' → ' + party[(slot + 1) % party.length].name, async () => {
