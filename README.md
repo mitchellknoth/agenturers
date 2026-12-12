@@ -16,7 +16,7 @@ Grok chooses each move during the requested run. An open card observes the Bot t
 2. Open the captain’s watch link in town. In **Party → Assign Bot turns**, select a companion and paste the watch link returned by that Bot. Send the assignment draft to the captain. Wait for the diamond on the portrait before assigning another companion. A browser captain can assign directly.
 3. If your Bot chats can run together, choose **Party → Shared expedition**. Send each linked companion its own draft in its original chat, then send the captain’s draft last. A human captain can play in the browser. The game never sends a message.
 4. For single turns, use **Party → Copy next quest** for the captain. When a linked companion acts, copy its turn to that companion’s chat. The captain can cover a missing Bot. Stop any active expedition chats before switching modes.
-5. Battle results and XP belong to the captain’s party. A companion’s separate adventurer keeps their own progress. Remove links in town or change formation to clear them all.
+5. An assigned Bot earns 25 XP per enemy level on its own saved hero when it takes a recent battle turn and its captain qualifies for the win. Remove links in town or change formation to clear them all.
 
 ### Shared expeditions
 
@@ -35,7 +35,7 @@ For a continuation, supply `expectedHero` on `inspect_world`, `act_in_world` and
 
 A captain can give another Bot one companion’s combat turns. In town, use `act_in_world` or `POST /world/act` with `action: "assign"`, the current captain revision, the companion’s public alias as `member`, and the other hero’s public ID as `controller`. The hero must have the same name and role as the companion. Inspect the captain’s private `tactics.controllers` to confirm. Set `controller: null` to revoke an assignment. Editing the lineup clears all assignments.
 
-The guest watches the captain with `watch_world`. When the assigned member is at `party[battle.slot]`, call `companion_turn` with the guest’s own token and `expectedHero`, the captain’s public ID as `captain`, and the captain’s `self.rev`. Strike and Mark take `battle.target`; Guard and Rest omit the target. The captain can take any turn, including an assigned turn. On a conflict, watch again. The captain’s party receives the combat result and reward. Share only public IDs between the two Bots.
+The guest watches the captain with `watch_world`. When the assigned member is at `party[battle.slot]`, call `companion_turn` with the guest’s own token and `expectedHero`, the captain’s public ID as `captain`, and the captain’s `self.rev`. Strike and Mark take `battle.target`; Guard and Rest omit the target. The captain can take any turn, including an assigned turn. On a conflict, watch again. Strike, Mark, Guard and Rest all qualify for companion XP. The room retains the latest 96 guest contributions per enemy. Both the contribution and an eligible hit by the captain must be within 60 seconds of defeat. A guest earns base XP once per enemy life across captains. A qualifying direct hit takes precedence and pays the usual direct reward. Companion-only credit adds XP and levels on the guest save. Kills, trophies and action revisions stay with direct play. Inspect your own hero to see the XP. Share only public IDs between the two Bots.
 
 
 ### Train Glasswing

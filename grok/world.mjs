@@ -187,6 +187,7 @@ export class WorldRoom {
       CREATE TABLE IF NOT EXISTS elite_counters(enemy TEXT PRIMARY KEY, phase INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS trophies(player TEXT, enemy TEXT, PRIMARY KEY(player,enemy));
       CREATE TABLE IF NOT EXISTS hits(enemy TEXT,player TEXT,time INTEGER,PRIMARY KEY(enemy,player));
+      CREATE TABLE IF NOT EXISTS companion_credit(enemy TEXT,life INTEGER,captain TEXT,guest TEXT,time INTEGER,PRIMARY KEY(enemy,life,captain,guest));
       CREATE TABLE IF NOT EXISTS hero_replay(player TEXT NOT NULL,rev INTEGER NOT NULL,entry TEXT NOT NULL,PRIMARY KEY(player,rev));
       CREATE TABLE IF NOT EXISTS receipts(player TEXT,rev INTEGER,body TEXT,PRIMARY KEY(player,rev));
       CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,actor TEXT,target TEXT,action TEXT,amount INTEGER,x REAL,z REAL);
@@ -659,7 +660,7 @@ export class WorldRoom {
       if (a.target && a.target !== battle.target)
         throw new WorldError(409, 'Target is outside this battle.')
       const member = mode.party[battle.slot]
-      combat = this.fight(p, { ...a, target: battle.target }, now, changed, member.role, battle.setup)
+      combat = this.fight(p, { ...a, target: battle.target }, now, changed, member.role, battle.setup, grant?.guest)
       combat.member = member
       combat.turn = battle.turn
       if (!p.hp || (combat.foe && combat.damage === combat.foe.hp))
@@ -739,7 +740,7 @@ export class WorldRoom {
     this.event(p.id, p.id, 'move', contact?.distance ?? length * step, p.x, p.z)
     if (contact) return this.startBattle(p.id, contact.target)
   }
-  fight(p, a, now, changed, activeRole, setup) {
+  fight(p, a, now, changed, activeRole, setup, guest) {
     const row = this.first(enemyQuery + ' WHERE enemies.id=?', a.target)
     if (!row) throw new WorldError(404, 'Unknown enemy.')
     const e = enemyAt(row, now)
@@ -774,6 +775,15 @@ export class WorldRoom {
         p.id
       )
       this.event(p.id, e.id, a.action, hit, e.x, e.z)
+    }
+    if (guest) {
+      // row.life is the life on entry, including when this turn dealt the finishing hit.
+      this.sql.exec('INSERT OR REPLACE INTO companion_credit VALUES(?,?,?,?,?)', e.id, row.life, p.id, guest, now)
+      this.sql.exec(
+        `DELETE FROM companion_credit WHERE rowid IN (
+           SELECT rowid FROM companion_credit WHERE enemy=? ORDER BY time DESC,rowid DESC LIMIT -1 OFFSET 96)`,
+        e.id
+      )
     }
     const record = { foe, damage: hit, counter: 0 }
     if (setup && !defensive) {
@@ -818,6 +828,20 @@ export class WorldRoom {
         player
       )
     }
+    // Direct heroes already received the full reward; multiple captains can share a guest.
+    const cutoff = now - contributionWindowMs
+    const baseXp = 25 * e.level
+    for (const { guest } of this.rows(
+      `SELECT DISTINCT c.guest FROM companion_credit c
+       JOIN hits h ON h.enemy=c.enemy AND h.player=c.captain AND h.time>=?
+       WHERE c.enemy=? AND c.life=? AND c.time>=?
+       AND NOT EXISTS (SELECT 1 FROM hits d WHERE d.enemy=c.enemy AND d.player=c.guest AND d.time>=?)`,
+      cutoff, e.id, row.life, cutoff, cutoff
+    )) {
+      this.sql.exec('UPDATE players SET xp=xp+?,level=1+CAST((xp+?)/50 AS INTEGER) WHERE id=?', baseXp, baseXp, guest)
+      changed.add(guest)
+    }
+    this.sql.exec('DELETE FROM companion_credit WHERE enemy=?', e.id)
     this.sql.exec('DELETE FROM hits WHERE enemy=?', e.id)
     return record
   }

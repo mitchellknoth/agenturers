@@ -87,7 +87,7 @@ try {
       turns.map((_, i) => startRev + i),
     )
     assert.ok(records.every((actions) => actions.length))
-    for (const guest of seats.slice(1)) assert.equal((await guest.inspect()).self.rev, 0)
+
     console.log(
       JSON.stringify({
         turns,
@@ -126,11 +126,7 @@ try {
     assert.equal(final.self.xp, 125)
     assert.deepEqual(final.self, state.self)
     assert.equal(final.tactics.training, undefined)
-    for (const bot of seats.slice(1)) {
-      const { self } = await bot.inspect()
-      assert.equal(self.xp, 0)
-      assert.equal(self.rev, 0)
-    }
+
     console.log(
       JSON.stringify({
         turns,
@@ -141,6 +137,19 @@ try {
       }),
     )
   }
+  const expected = { Marshal: 125, Glasswing: 75, Pathfinder: 50, Ironwright: 50 }
+  const xpByPilot = {}
+  for (const bot of seats) {
+    const { self } = await bot.inspect()
+    xpByPilot[bot.name] = self.xp
+    assert.equal(self.level, 1 + Math.floor(self.xp / 50))
+    if (bot !== leader) {
+      assert.equal(self.rev, 0)
+      assert.equal(self.kills, 0)
+    }
+  }
+  assert.deepEqual(xpByPilot, expected)
+  console.log(JSON.stringify({ xpByPilot }))
 } finally {
   await Promise.all(clients.map((c) => c.close()))
 }
