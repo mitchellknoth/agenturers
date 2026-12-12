@@ -344,7 +344,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
 
 function pony(brush, joint, knots, width, bun, flyaways) {
   const curve = new T.CatmullRomCurve3(knots.map((p) => new T.Vector3(...p)))
-  const rows = bun ? 17 : 26
+  const rows = bun ? 17 : 34
   const frames = Array.from({ length: rows + 1 }, (_, i) => {
     const t = i / rows,
       tangent = curve.getTangent(t)
@@ -396,11 +396,11 @@ function pony(brush, joint, knots, width, bun, flyaways) {
             .getPoint(at)
             .addScaledVector(
               frame.side,
-              r * Math.cos(a) + (0.060 - 0.013 * i) * Math.sin(t * Math.PI) * (2 * u - 1),
+              r * Math.cos(a) + (0.054 - 0.012 * i) * Math.sin(t * Math.PI) * (2 * u - 1),
             )
             .addScaledVector(frame.normal, r * 0.64 * Math.sin(a) + (i === 2 ? 0.046 : 0.019) * Math.sin(t * Math.PI))
             .add(
-              new T.Vector3((i - 0.8) * 0.12 * Math.sin(Math.PI * t), (-0.088 + 0.077 * i) * t * t, (0.07 - 0.083 * i) * t * t),
+              new T.Vector3((i - 0.8) * 0.12 * Math.sin(Math.PI * t), (-0.105 + 0.078 * i) * t * t, (0.07 - 0.083 * i) * t * t),
             )
             .toArray()
         },

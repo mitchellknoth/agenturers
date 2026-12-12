@@ -26,7 +26,7 @@ export function partedCrown(brush, head, alias, count) {
         1.51 + 0.78 * back + (marshal ? 0.42 : 0.27) * Math.abs(Math.sin(a))
       const lat = t * (end - 0.19 * notch) + split * (0.19 * pick - 0.07 * front)
       const channel = Math.sin(Math.PI * u) ** 2
-      const relief = wave * (0.006 + 0.005 * channel)
+      const relief = wave * (0.007 + 0.0025 * channel)
       const rr = (0.215 + relief) * Math.sin(lat)
       const tip = split * t * t
       let x = rr * Math.sin(lon) + part * 0.14 * (1 - t) ** 2
@@ -49,6 +49,9 @@ export function partedCrown(brush, head, alias, count) {
       } else {
         z -= (smith ? 0.032 : 0.066) * back * tip
       }
+      // Break the outer contour only where the ends have already separated.
+      x += 0.010 * pick * tip * tip * Math.sin(lon)
+      y -= 0.012 * pick * tip * tip
       return [x, y, z]
     }, 1, 0.98 + 0.024 * pick, 206 + k)
   }
