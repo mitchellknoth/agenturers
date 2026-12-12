@@ -2,7 +2,7 @@
 // root to tip. One indexed batch per joint also keeps the swing weights
 // continuous across duplicated seams.
 import * as T from 'three'
-import { bracerSweep } from './seer-hair.mjs'
+import { bracerSweep, gatherTemple } from './seer-hair.mjs'
 import { bakeDrape } from './drape.mjs'
 import { looseLocks } from './hair-fall.mjs'
 import { hairMaterial } from './hair-paint.mjs'
@@ -75,6 +75,7 @@ export function hairBrush(loose, base, shine) {
       g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
       g.setAttribute('pigment', new T.Float32BufferAttribute(shade, 1))
       g.setIndex(ix)
+      if (joint === loose && hasBracerSweep) gatherTemple(g.attributes.position)
       g.computeVertexNormals()
       if (joint === loose) {
         bakeDrape('tresses', g, [g])
