@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { roadChoice, sameRoadChoice } from './road-choice.mjs'
+import { roadChoice, sameRoadChoice, roadGestures } from './road-choice.mjs'
 
 const id = 'e-43'
 const state = {
@@ -39,4 +39,37 @@ test('thin clearance, no alternate, unknown foe and guardian rewards', () => {
   assert.equal(choice.baseXp,null)
   s.enemies=[]
   assert.equal(roadChoice(s,id),undefined)
+})
+
+test('a queued second road tap cannot start field or hunt travel after a slow frame', (t) => {
+  // Times from an emulated 390px phone. The 233 ms double tap reached the
+  // handler 664 ms after dismissal under software rendering.
+  const now = t.mock.method(performance, 'now', () => 12872)
+  const { transition, repeated } = roadGestures()
+  const point = { clientX: 195, clientY: 519, detail: 1, pointerId: 4, timeStamp: 12859 }
+  transition(point)
+  now.mock.mockImplementation(() => 13536)
+  const second = { ...point, pointerId: 5, timeStamp: 13092 }
+  for (const type of ['pointerdown', 'pointerup', 'click'])
+    assert.equal(repeated({ ...second, type }), true, type)
+  assert.equal(repeated({ ...point, type: 'pointerdown', timeStamp: 13536 }), false)
+  assert.equal(repeated({ ...point, type: 'pointerup', timeStamp: 13536 }), false)
+})
+
+test('cancellation, keyboard activation and a different location remain intentional', () => {
+  const { transition, repeated } = roadGestures()
+  const point = { clientX: 160, clientY: 458, detail: 1, pointerId: 2, timeStamp: performance.now() }
+  transition(point)
+  assert.ok(repeated({ ...point, type: 'pointerdown' }))
+  assert.ok(repeated({ ...point, type: 'pointercancel' }))
+  assert.equal(repeated({ ...point, type: 'click' }), false)
+  assert.equal(repeated({ ...point, type: 'pointerdown', clientX: 200 }), false)
+  assert.equal(repeated({ ...point, type: 'pointerup', clientX: 200 }), false)
+  transition(point)
+  assert.ok(repeated({ ...point, type: 'pointerdown' }))
+  assert.ok(repeated({ ...point, type: 'pointerup' }))
+  assert.equal(repeated({ ...point, type: 'click', detail: 0 }), false)
+  assert.ok(repeated({ ...point, type: 'click', pointerId: undefined }))
+  assert.equal(repeated({ type: 'keydown' }), false)
+  assert.equal(repeated({ ...point, type: 'pointerdown' }), false)
 })

@@ -282,7 +282,7 @@ export function huntList(root, state, watch, start, review) {
       crossing.className = 'road-review'
       crossing.textContent = 'Review crossing'
       crossing.setAttribute('aria-label', 'Review crossing to ' + hunt.name)
-      crossing.onclick = () => review(hunt.id)
+      crossing.onclick = event => review(hunt.id, event)
       list.append(crossing)
     }
     rows.set(hunt.id, { crossing, item, award, health, report, party, danger })

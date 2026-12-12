@@ -14,7 +14,7 @@ capture = Path(os.getenv('ROAD_CAPTURES', 'grok/proof/road-choice'))
 capture.mkdir(parents=True, exist_ok=True)
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN'), args=['--enable-unsafe-swiftshader'])
-    phone = route == 'pass'
+    phone = route in ('pass','default')
     page = browser.new_page(viewport=dict(width=320 if phone else 1120,height=568 if phone else 700),
                             has_touch=phone, reduced_motion='reduce')
     page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
@@ -32,7 +32,39 @@ with sync_playwright() as pw:
     page.locator('#join').click()
     page.locator('#ledger').click()
     launcher = page.get_by_role('button', name='Review crossing to Kiln Regent')
+    def tap_position(button):
+        button.scroll_into_view_if_needed()
+        box = button.bounding_box()
+        return (round(box['x'] + box['width']/2), round(box['y'] + box['height']/2))
+    def repeated_tap(button, uncovered):
+        # Observe the second physical target without a blocking, render-
+        # dependent hit test between taps. Capture before the game's handler.
+        xy = tap_position(button)
+        page.evaluate("""() => {
+          window.downs = []
+          window.addEventListener('pointerdown', e => downs.push({
+            stamp: e.timeStamp, handled: performance.now(),
+            target: e.target.closest('.hunt') ? 'hunt' : e.target.id
+          }), true)
+        }""")
+        page.touchscreen.tap(*xy)
+        page.wait_for_timeout(145)
+        page.touchscreen.tap(*xy)
+        taps = page.evaluate('downs')
+        assert len(taps) == 2 and taps[1]['target'] == uncovered, taps
+        delta = taps[1]['stamp'] - taps[0]['stamp']
+        assert 0 < delta < 450, ('Expected a double tap', taps)
+        print(f"{route} duplicate over {uncovered}, {delta:.0f} ms apart, "
+              f"second event dispatched after {taps[1]['handled'] - taps[1]['stamp']:.0f} ms", flush=True)
+
     if route == 'default':
+        launcher.tap()
+        back = page.get_by_role('button', name='Back to hunts')
+        back.focus()
+        repeated_tap(back, 'hunt')
+        page.wait_for_timeout(650)
+        expect(launcher).to_be_focused()
+        assert not writes
         page.locator('#hunts .hunt').filter(has_text='Kiln Regent').click()
         expect(page.locator('#turn')).to_contain_text('Turn 1', timeout=15000)
         assert len(writes) >= 2
@@ -61,11 +93,33 @@ with sync_playwright() as pw:
         assert not writes
         page.unroute('**/world/look',changed)
         page.get_by_role('button',name='Back to hunts').click()
+        page.set_viewport_size(dict(width=390,height=844))
         launcher.tap()
+    else:
+        pending = []
+        def hold(request):
+            if request.request.headers.get('x-expected-hero'):
+                pending.append(request)
+            else:
+                request.continue_()
+        page.route('**/world/look', hold)
+        button.focus()
+        with page.expect_request(lambda r: r.url.endswith('/world/look') and r.headers.get('x-expected-hero')):
+            page.keyboard.down('Enter')
+        page.keyboard.down('Enter')  # Native repeat while the inspect is pending.
+        page.keyboard.up('Enter')
+        page.keyboard.press('Escape')
+        expect(page.locator('#panel')).to_be_hidden()
+        assert len(pending) == 1
+        with page.expect_response('**/world/look'):
+            pending[0].continue_()
+        page.unroute('**/world/look', hold)
+        page.locator('#ledger').click()
+        launcher.click()
     assert not writes
     with page.expect_response('**/world/act') as response:
         if phone:
-            button.tap()
+            repeated_tap(button, 'view')
         else:
             button.focus()
             button.press('Enter')
@@ -73,7 +127,7 @@ with sync_playwright() as pw:
     after = response.value.json()
     assert after['self']['rev'] == rev+1
     assert reads[-1] == auth['expectedHero']
-    assert writes == [({'action':'move',**point,'rev':rev},auth['expectedHero'])]
+    assert writes == [({'action':'move',**point,'rev':rev},auth['expectedHero'])], (route, point, writes)
     assert (after.get('battle') or {}).get('target') == (None if phone else 'e-24')
     page.wait_for_timeout(1000)
     assert len(writes)==1

@@ -9,7 +9,7 @@ import { counterWarning } from './forecast.mjs'
 import { stage } from './stage.mjs'
 import { watchedOpponent, watchedRally } from './framing.mjs'
 import { place } from './land.mjs'
-import { roadChoice, sameRoadChoice } from './road-choice.mjs'
+import { roadChoice, sameRoadChoice, roadGestures } from './road-choice.mjs'
 import { drawMap, huntList, rallying } from './atlas.mjs'
 import { pilots } from './pilots.mjs'
 import { companions, quest, continueQuest, skillName } from './party.mjs'
@@ -97,7 +97,8 @@ function option(text, fn) {
 }
 // Only explicit dismissal restores a missing HUD launcher. Commits and view
 // changes close the panel independently and keep their own focus behavior.
-function dismissPanel() {
+function dismissPanel(event) {
+  if (event && $('copy').querySelector('.road-feedback')) shieldRoadTransition(event)
   $('panel').close()
   if (shieldLauncher && !shieldLauncher.button.getClientRects().length &&
       shieldLauncher.generation === generation && !watch && snapshot?.self.id === shieldLauncher.hero &&
@@ -1493,9 +1494,21 @@ setInterval(() => {
     act('move', { x: p.x + (pending.x - p.x) * t, z: p.z + (pending.z - p.z) * t })
   }
 }, 70)
-function reviewCrossing(id) {
+// Travel starts on pointerup on the field and click in the map. Discard
+// both parts of a repeated tap across the change of controls.
+const { transition: shieldRoadTransition, repeated: repeatedRoadTap } = roadGestures()
+for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'keydown']) {
+  document.addEventListener(type, event => {
+    if (repeatedRoadTap(event)) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }
+  }, true)
+}
+function reviewCrossing(id, event) {
   const initial = roadChoice(snapshot, id)
   if (watch || expedition || locked || !initial) return
+  shieldRoadTransition(event)
   cancelTravel()
   keys.clear()
   const g = generation
@@ -1526,6 +1539,7 @@ function reviewCrossing(id) {
     const button = option(label + ' · (' + point.x.toFixed(1) + ', ' + point.z.toFixed(1) + ')', async event => {
       if (event.detail > 1 || !active() || checking) return
       checking = true
+      shieldRoadTransition(event)
       for (const b of steps) b.disabled = true
       try {
         const fresh = await request('look',{},initial.hero)
@@ -1535,6 +1549,7 @@ function reviewCrossing(id) {
           stop('No move spent. Reopen Hunts to review the current crossing.')
           return
         }
+        shieldRoadTransition(event)
         $('panel').close()
         cancelTravel()
         keys.clear()
@@ -1547,7 +1562,8 @@ function reviewCrossing(id) {
     steps.push(button)
   }
   if (!initial.alternative) status.textContent = 'No clear alternate step in sight.'
-  option('Back to hunts', () => {
+  option('Back to hunts', event => {
+    shieldRoadTransition(event)
     $('ledger').click()
     const launcher = [...$('hunts').querySelectorAll('.road-review')].find(b =>
       !b.hidden && b.getAttribute('aria-label') === 'Review crossing to ' + initial.hunt)

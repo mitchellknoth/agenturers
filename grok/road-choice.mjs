@@ -20,3 +20,43 @@ export function roadChoice(state, id) {
 export function sameRoadChoice(reviewed, state, id) {
   return Boolean(reviewed && JSON.stringify(reviewed) === JSON.stringify(roadChoice(state,id)))
 }
+
+// A crossing button can uncover another travel control at the same place.
+// Remember only taps that changed the panel. Start the window at the
+// transition, then compare the input timestamp rather than delivery time.
+export function roadGestures() {
+  let last, released
+  const held = new Set()
+  function transition(event) {
+    if (event?.detail > 0) {
+      last = { x: event.clientX, y: event.clientY, until: performance.now() + 450 }
+    }
+  }
+  function repeated(event) {
+    const { type, detail, pointerId, clientX, clientY } = event
+    if (type === 'keydown') {
+      last = undefined
+      return false
+    }
+    if (type === 'pointerdown') {
+      released = undefined
+      held.delete(pointerId)
+      if (!last || event.timeStamp >= last.until || Math.hypot(clientX - last.x, clientY - last.y) > 20) {
+        last = undefined
+        return false
+      }
+      held.add(pointerId)
+      return true
+    }
+    if (type === 'click') {
+      // Some browsers still deliver a MouseEvent for the compatibility click.
+      if (!detail || released === undefined || (pointerId != null && released !== pointerId)) return false
+      released = undefined
+      return true
+    }
+    if (!held.delete(pointerId)) return false
+    if (type === 'pointerup') released = pointerId
+    return true
+  }
+  return { transition, repeated }
+}
