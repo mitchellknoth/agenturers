@@ -7,6 +7,7 @@ import { actStrike, reactToHit } from './actors/acting.mjs'
 import { technique, timing } from './actors/combat.mjs'
 import { animateSigil, buildSigil, isSigil } from './actors/sigils.mjs'
 import { carryProps } from './actors/hand-poses.mjs'
+import { bindCostume, waistTurn } from './actors/waist-rig.mjs'
 import { secondaryMotion } from './actors/drape.mjs'
 import { moveGolemHeart } from './actors/golems.mjs'
 import { express, portraitExpression } from './actors/expressions.mjs'
@@ -90,6 +91,7 @@ export function createActor(kind, alias, id) {
 
   const canEquip = ['warden', 'ranger', 'seer'].includes(kind)
   const sweep = bone.looseHair?.morphTargetDictionary?.bracerSweep
+  const costume = canEquip ? bindCostume(chest, hips) : undefined
   const drape = canEquip && secondaryMotion(rig)
   const knee = canEquip && new T.Vector3()
   const toChest = canEquip && new T.Quaternion()
@@ -423,6 +425,7 @@ export function createActor(kind, alias, id) {
           0.23 * draw +
           0.72 * recoil -
           0.2 * rest,
+        root.rotation.y + waistTurn * chest.rotation.y,
       )
       // The ribcage transfers over the supporting leg; the head stays
       // comparatively level and the trailing forearm finishes the backswing.
@@ -446,6 +449,7 @@ export function createActor(kind, alias, id) {
       // Counter-rotate the shoulders against the advancing knee. Let the
       // gaze follow less than the collar throughout the walking cycle.
       chest.rotation.y += 0.10 * Math.sin(gait - 0.22) * stride
+      costume.sample(Math.max(stride, ready, rest, pulse, recoil))
       head.rotation.y -= 0.067 * Math.sin(gait - 0.32) * stride
       head.rotation.z -= 0.047 * gaitRoll
       head.rotation.y -= 0.13 * drape.hairSwing
@@ -502,6 +506,7 @@ export function createActor(kind, alias, id) {
     if (sweep !== undefined) bone.looseHair.morphTargetInfluences[sweep] = 0
     // In a pair, the companion stands to the captain's right.
     const place = count === 1 ? undefined : count === 2 && seat === 1 ? 3 : seat
+    costume.reset()
     portraitExpression(bone.facePaint, pilot, age)
     root.scale.setScalar(rosterPose(bone, pilot, root.rotation.y, age, place))
     posedForRoster = true
@@ -509,6 +514,7 @@ export function createActor(kind, alias, id) {
   function dispose() {
     if (disposed) return
     disposed = true
+    costume?.dispose()
     root.removeFromParent()
     root.clear()
     if (--entry.users === 0) {

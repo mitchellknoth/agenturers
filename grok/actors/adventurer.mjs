@@ -6,6 +6,7 @@ import { pilotLegwear, pilotShoe } from './legwear.mjs'
 import { livery } from './livery.mjs'
 import { glovePalm } from './glove-palm.mjs'
 import { curl, palmShape, setHandProp } from './hand-poses.mjs'
+import { weightCostume } from './waist-rig.mjs'
 import { portrait } from './portrait.mjs'
 
 const tau = Math.PI * 2
@@ -409,6 +410,7 @@ export function buildAdventurer(kind, design, alias, palette, equip) {
   const attachWaist = waist(chest, style, w)
   w.finish()
   attachWaist()
+  weightCostume(chest, slim)
   bakeFringe(head)
   return model
 }

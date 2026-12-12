@@ -69,14 +69,19 @@ export function weave(print, tile, dye, skin = dye) {
       #include <common>
       ${studioKey}
       #include <morphtarget_pars_vertex>
+      #include <skinning_pars_vertex>
       #include <fog_pars_vertex>
       void main(){
         portraitLight(actorKey,actorTint);
+        #include <beginnormal_vertex>
+        #include <skinbase_vertex>
+        #include <skinnormal_vertex>
         #include <begin_vertex>
         #include <morphtarget_vertex>
+        #include <skinning_vertex>
         vec4 mvPosition=modelViewMatrix*vec4(transformed,1.);
         gl_Position=projectionMatrix*mvPosition;
-        wn=inverseTransformDirection(normalMatrix*normal,viewMatrix);
+        wn=inverseTransformDirection(normalMatrix*objectNormal,viewMatrix);
         ray=inverseTransformDirection(-mvPosition.xyz,viewMatrix);
         local=position;
         cloth=uv;
@@ -208,9 +213,9 @@ function fitPleats(geo) {
         smoothstep(z, -0.08, 0.11) *
         smoothstep(x * side, -0.084, 0.077)
       const k = weight * 32767
-      offsets[i * 3] = side * k * 0.058
-      offsets[i * 3 + 1] = k * 0.17
-      offsets[i * 3 + 2] = k * 0.29
+      offsets[i * 3] = side * k * 0.022
+      offsets[i * 3 + 1] = k * 0.021
+      offsets[i * 3 + 2] = k * 0.03
     }
     geo.morphAttributes.position.push(new T.BufferAttribute(offsets, 3, true))
   }
