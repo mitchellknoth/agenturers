@@ -38,6 +38,7 @@ import {
   encounterSeats,
   motionSeat,
   stagePosition,
+  sweepRoom,
   encounterEffects,
   encounterCamera,
   partyView,
@@ -153,7 +154,16 @@ export function stage(canvas, labels, onPoint, onBeat) {
     !route &&
     actors.get(hero)?.data.hp
   function sampleActor(actor, dt, moving = false, distance) {
-    actor.update(dt, moving, distance, !!battle && !preview)
+    const stepping =
+      battle && !preview && acting?.a === actor && acting.style === 'sweep' && !motion.matches
+    const span = stepping ? sweepRoom(actor, field, battleAxis, camera.aspect < 0.9) : 0
+    const forward = actor.update(dt, moving, distance, !!battle && !preview, span)
+    if (forward) {
+      // Offset the ground mark without disturbing formation or camera anchors.
+      const { position, rotation } = actor.root
+      actor.shade.position.x = position.x + forward * Math.sin(rotation.y)
+      actor.shade.position.z = position.z + forward * Math.cos(rotation.y)
+    }
   }
   // A fight uses a level stage. Keep all contact points, rigs and effects
   // on that surface without ever writing to the hero's world coordinates.
@@ -843,7 +853,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
       !!player.data.hp
     ward.visible = !preview && !!guarding && !!player.data.hp
     if (charge.visible) charge.position.copy(ring.position).y += 0.05
-    if (ward.visible) ward.position.copy(player.root.position).y += 0.13
+    if (ward.visible) ward.position.copy(player.shade.position).y = player.root.position.y + 0.13
     if (!reduced) {
       charge.rotation.z = -playbackTime * 0.56
       charge.material.opacity = 0.84 + Math.cos(playbackTime * 4) * 0.14

@@ -3,7 +3,7 @@ import { buildModel, kinds, runeColor, trimColor } from './actors/models.mjs'
 import { guardianFor } from './actors/guardians.mjs'
 import { battleCarriage, fieldCarriage, rosterPose } from './actors/poses.mjs'
 import { pilotFor } from './actors/pilots.mjs'
-import { actStrike, reactToHit, yieldAtKnees } from './actors/acting.mjs'
+import { sweepStep, actStrike, reactToHit, yieldAtKnees } from './actors/acting.mjs'
 import { technique, timing } from './actors/combat.mjs'
 import { animateSigil, buildSigil, isSigil } from './actors/sigils.mjs'
 import { carryProps } from './actors/hand-poses.mjs'
@@ -138,7 +138,7 @@ export function createActor(kind, alias, id) {
     }
   }
   let posedForRoster = false
-  function update(dt, moving = false, distance, inBattle = false) {
+  function update(dt, moving = false, distance, inBattle = false, span = 0) {
     if (disposed || death >= 0.82 || !Number.isFinite(dt) || dt < 0) return
     if (posedForRoster) {
       root.scale.setScalar(1)
@@ -169,6 +169,9 @@ export function createActor(kind, alias, id) {
     const attack = !!action && !!attackStyle
     const style = attack && attackStyle
     const profile = attack && timing(style)
+    const stepIn =
+      style === 'sweep' && inBattle && span > 0 ? sweepStep(elapsed, profile, span) : null
+    rig.position.set(0, stepIn?.rise ?? 0, stepIn?.distance ?? 0)
     const draw = attack
       ? T.MathUtils.smoothstep(elapsed, 0, profile.windup) *
         (1 - T.MathUtils.smoothstep(elapsed, profile.windup, profile.windup + 0.12))
@@ -269,6 +272,7 @@ export function createActor(kind, alias, id) {
       // breathing pelvis and the action transfer above these planted boots.
       const brace = kind === 'seer' ? 0.038 : 0.067
       body.position.y -= ready * (brace + 0.006 * breathe + (driving ? 0.03 * cut : 0))
+      if (stepIn) body.position.y -= stepIn.sink
       for (let i = 0; i < 2; i++) {
         const phase = gait + i * Math.PI
         let reach = (2 / Math.PI) * Math.asin(Math.sin(phase)) * stepReach * stride
@@ -292,8 +296,15 @@ export function createActor(kind, alias, id) {
         reach -= shift
         if (i === 0 && driving && !moving) {
           // The leading foot lifts into a short advance and again on its return.
-          reach += 0.24 * cut
-          lift += 0.065 * Math.sin(Math.PI * cut)
+          const motion = stepIn?.fraction ?? cut
+          reach += 0.24 * motion
+          lift += 0.065 * Math.sin(Math.PI * motion)
+        }
+        if (stepIn) {
+          // Lead with the knee on the way out, reverse the tuck on the way back.
+          const { launch: out, returnArc: back } = stepIn
+          reach += i === 0 ? 0.12 * out - 0.08 * back : -0.08 * out + 0.18 * back
+          lift += i === 0 ? 0.117 * out + 0.063 * back : 0.085 * out + 0.104 * back
         }
         const down = 0.99 + body.position.y - 0.115 - lift
         const bend = Math.acos(
@@ -519,6 +530,7 @@ export function createActor(kind, alias, id) {
       ascent.rotation.y = t * 4
       ascent.scale.setScalar(Math.max(0.03, Math.sin(Math.PI * t)))
     }
+    return rig.position.z
   }
   // Apply the selection pose after the animation sample. Preview instances
   // are discarded when entering the world, so field grips remain equipped.

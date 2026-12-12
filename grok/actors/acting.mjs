@@ -128,3 +128,33 @@ export function reactToHit(kind, style, time, recoil, body, chest, head, arms) {
     head.rotation.y += 0.31 * catchBeat
   }
 }
+
+// The model leaves its mark only during a staged Warden strike. The
+// shoulders and the trail already use this clock. Hold both displacement
+// and the rear foot steady at contact, then spring back before the reply.
+export function sweepStep(time, profile, span) {
+  const { windup, travel, recover } = profile
+  const hit = windup + travel
+  const takeoff = windup * 0.44
+  const landing = windup + travel * 0.64
+  const pushBack = hit + 0.034
+  const home = hit + recover - 0.018
+  const forward = Math.max(0, Math.min(1, (time - takeoff) / (landing - takeoff)))
+  const back = Math.max(0, Math.min(1, (time - pushBack) / (home - pushBack)))
+  const advance = 4 * forward * (1 - forward)
+  const retreat = 4 * back * (1 - back)
+  const strength = Math.min(1, span / 1.35)
+  const brace =
+    gesture(time, 0, takeoff, windup) +
+    gesture(time, landing, hit, hit + 0.068) +
+    0.42 * gesture(time, hit + 0.17, home - 0.028, hit + recover)
+  const fraction = ease(forward) - ease(back)
+  return {
+    fraction,
+    distance: span * fraction,
+    rise: strength * (0.102 * advance + 0.072 * retreat),
+    launch: strength * advance,
+    returnArc: strength * retreat,
+    sink: strength * 0.066 * brace,
+  }
+}
