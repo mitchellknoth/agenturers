@@ -6,7 +6,17 @@ import { performanceAt } from './actors/diction.mjs'
 // The thirteen eye lines span 1.79 to 1.84 above the court. Use a
 // common tripod height so changing speaker never tracks a head bob.
 const level = 1.81
+
+// Stage the speaker and listener once for the narrow two-shot. A raised
+// hand or a long ponytail needs extra space between the faces.
+function portraitOffsets(line) {
+  if (line.trailListener) return [line.speaker === 'Pathfinder' ? 0.226 : 0.21, 0.29]
+  if (line.response === 'delight') return [0.19, 0.29]
+  return [0.162, 0.226]
+}
+
 export function dialogueShot(line, other, side) {
+  const [foreground, background] = portraitOffsets(line)
   let previous,
     elapsed = 0
   // A listener blinks as they acknowledge the idea. Avoid closing both
@@ -26,8 +36,6 @@ export function dialogueShot(line, other, side) {
       const landscape = width / height >= 1.29
       // The ending may belong to the listener. Layer that face behind
       // the speaker on a phone while holding the established screen direction.
-      // Leave room for the speaker’s hand to reach their cheek in the puppy scene.
-      const pup = line.response === 'delight'
       const deep = !landscape && other && line.response && !line.close
       const two = other && (landscape || deep) && !line.close
       const distance = 5.4
@@ -45,9 +53,7 @@ export function dialogueShot(line, other, side) {
       const center = level - view * (height < 420 ? 0.2 : line.close ? 0.119 : 0.155)
       const zoom = (distance * 2 * Math.tan((fieldOfView * Math.PI) / 360)) / view
       const offset = deep
-        ? pup
-          ? 0.19
-          : 0.162
+        ? foreground
         : two
           ? 0.333
           : line.close && landscape
@@ -67,6 +73,8 @@ export function dialogueShot(line, other, side) {
           gaze: side * (focus.gaze + (two ? 0.038 : other ? 0.015 : 0)),
         },
       }
+      // The long gauntlet would pass over the listener’s eye on the right-hand cut.
+      if (deep && line.trailListener && side < 0 && line.speaker === 'Marshal') main.acting.beat *= 0.43
       // The reaction follows the first stress. An answering glance and
       // a breath share the same clock as the line, but never its vowels.
       const response = reduced
@@ -74,7 +82,7 @@ export function dialogueShot(line, other, side) {
         : Math.min(1, Math.max(0, (elapsed - line.accent - 0.08) * 2.74))
       const acknowledge = response === 1 ? 0 : Math.sin(Math.PI * response)
       const listening = {
-        x: side * (deep ? (pup ? 0.29 : 0.226) : 0.405),
+        x: side * (deep ? background : 0.405),
         z: deep ? -1.55 : -0.33,
         yaw: -side * (deep ? 0.358 : 0.559),
         acting: {

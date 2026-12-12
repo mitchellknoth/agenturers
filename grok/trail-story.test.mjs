@@ -20,6 +20,9 @@ test('trail talk uses the party on foot, with low health taking precedence over 
   assert.equal(first.title, 'Blink Twice')
   assert.equal(storyAtRest(win).title, 'The Far Bank')
   assert.equal(storyAtRest(hurt).title, 'One Minute')
+  // The exhausted captain gets the last look, even with four speakers.
+  assert.equal(storyAtRest(hurt).lines.at(-1).trailListener, hurt.self.name)
+  assert.equal(first.lines.at(-1).trailListener, fresh.party[2].name)
   assert.equal(storyAtRest(state(4, { hp: 31, kills: 1 })).title, 'The Far Bank')
   // Shared XP can land at the same revision. Re-check what was offered.
   assert.equal(stillAtStory(structuredClone(fresh), first), true)
@@ -84,7 +87,7 @@ test('one to four pilots speak in formation, with silent listeners and a still p
         for (const [i, line] of lines.entries()) {
           assert.equal(line.text.split(' ').length, line.sounds.split(' ').length, line.text)
           assert.match(line.sounds, /^[aeiouAEIOUmfsldtn ]+$/u)
-          const partner = lines[i - 1]?.speaker ?? lines[1].speaker
+          const partner = line.trailListener ?? lines[i - 1]?.speaker ?? lines[1].speaker
           const shot = dialogueShot(
             line,
             partner === line.speaker ? undefined : partner,

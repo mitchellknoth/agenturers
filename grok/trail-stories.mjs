@@ -149,14 +149,15 @@ export function storyAtRest(s) {
   if (!trail) return
   const { cast, story } = trail
   const script = cast.length === 1 ? story.solo : story.lines
-  return {
-    row: 3,
-    title: story.title,
-    cast,
-    lines: script.map((part, i) =>
-      scoreLine(cast.length === 1 ? cast[0] : (cast[i] ?? cast[i % 2]), ...part),
-    ),
+  const lines = script.map((part, i) =>
+    scoreLine(cast.length === 1 ? cast[0] : (cast[i] ?? cast[i % 2]), ...part),
+  )
+  // Turn back to the captain who needs a rest. Elsewhere let the pilot
+  // who just spoke react. A solo speaker continues to face the viewer.
+  if (cast.length > 1) {
+    lines.at(-1).trailListener = story === pause ? cast[0] : lines.at(-2).speaker
   }
+  return { row: 3, title: story.title, cast, lines }
 }
 
 // A different team or scene should end the reading even if the captain’s

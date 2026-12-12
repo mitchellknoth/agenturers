@@ -20,7 +20,7 @@ export function storyPanel(world, shieldRoadTransition) {
     const line = lines[cursor]
     // Cut back to the person being addressed, even if the one before
     // them has left the shot. A solo speaker looks into the camera.
-    const partner = lines[cursor - 1]?.speaker ?? lines[1]?.speaker
+    const partner = line.trailListener ?? lines[cursor - 1]?.speaker ?? lines[1]?.speaker
     const ready = world.dialogue(
       line,
       partner === line.speaker ? undefined : partner,
