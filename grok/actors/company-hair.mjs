@@ -21,7 +21,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
   const layered = ['runekeeper', 'glasswing', 'augur'].includes(alias)
   const shaped = scout || ['runekeeper', 'glasswing', 'goldveil'].includes(alias)
   const mass =
-    alias === 'runekeeper' ? 1.26 : alias === 'augur' ? 0.57 : long ? length * 1.32 : smith ? 0.126 : scout ? 0.19 : short ? 0.165 : 0.248
+    alias === 'runekeeper' ? 1.26 : alias === 'augur' ? 0.57 : long ? length * 1.32 : smith ? 0.126 : scout ? 0.168 : short ? 0.165 : 0.248
   // A single flowing mantle under the crown eliminates the gaps between
   // parallel strips at the nape. Its ends separate below the neckline.
   // The interior is a continuous scalloped hem. Only the free ends of a few
@@ -334,7 +334,8 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
         [s * 0.204, 0.132, 0.098],
         [s * 0.214, 0.037, 0.115],
         [s * 0.201, -0.046, 0.131],
-        [s * 0.228, -0.139, 0.139],
+        // Sweep the scout's temple curl forward of the rising storm flap.
+        scout ? [s * 0.228, -0.113, 0.157] : [s * 0.228, -0.139, 0.139],
       ],
       0.005,
       1.04,
