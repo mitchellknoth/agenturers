@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { pilots } from './pilots.mjs'
+import { expeditionPlan } from './expedition.mjs'
 import { turnOrder } from './orders.mjs'
 
 const url = new URL('/mcp?world=v1', process.env.WORLD_URL || 'http://127.0.0.1:4173')
@@ -30,9 +31,10 @@ async function create(member, party = []) {
   const auth = { token: joined.token, expectedHero: id }
   const inspect = () => call('inspect_world', auth)
   const watch = (captain) => call('watch_world', { id: captain, replay: true })
-  async function act(captain, action, extra) {
+  const wait = (baseline) => call('await_party_turn', { ...auth, ...baseline })
+  async function act(captain, action, extra, ready) {
     const owner = captain === id
-    const state = owner ? await inspect() : await watch(captain)
+    const state = ready ?? (owner ? await inspect() : await watch(captain))
     if (!owner) {
       assert.equal(state.party[state.battle.slot].name, name)
       assert.ok(turnOrder(state).includes(name))
@@ -40,6 +42,7 @@ async function create(member, party = []) {
     }
     await delay(state.tactics.cooldownMs + 20)
     const args = { ...auth, action, rev: state.self.rev, ...extra }
+    if (ready) args.expedition = ready.expedition
     if (!owner) args.captain = captain
     const tool = owner ? 'act_in_world' : 'companion_turn'
     const result = await call(tool, args)
@@ -51,7 +54,7 @@ async function create(member, party = []) {
     assert.deepEqual(retry.self, result.self)
     return result
   }
-  return { name, id, connect, inspect, watch, act }
+  return { name, id, connect, inspect, watch, act, wait }
 }
 
 try {
@@ -67,49 +70,137 @@ try {
     await play('assign', { member: p.name, controller: guest.id })
     seats.push(guest)
   }
-  const turns = []
-  async function fight(state) {
-    while (state.battle) {
-      assert.ok(turns.length < 24)
-      const bot = seats[state.battle.slot]
-      const target = state.battle.target
-      const action = bot.name === 'Glasswing' ? 'mark' : 'strike'
-      state = await bot.act(leader.id, action, { target })
-      turns.push([bot.name, action, target])
+  if (process.argv.includes('--concurrent')) {
+    const { captain, startRev, startKills } = expeditionPlan(await leader.inspect())
+    const baseline = { captain, startRev, startKills }
+    // No scheduler chooses who acts. Each independent client knows only the
+    // public start counters and its own save, and sees the others via the room.
+    const records = await Promise.all(seats.map((bot) => adventure(bot, baseline)))
+    const turns = records.flat().sort((a, b) => a.rev - b.rev)
+    const final = await leader.inspect()
+    assert.equal(final.self.kills, 2)
+    assert.equal(final.self.xp, 125)
+    assert.equal(final.self.rev, startRev + turns.length)
+    assert.ok(turns.length <= 24)
+    assert.deepEqual(
+      turns.map((t) => t.rev),
+      turns.map((_, i) => startRev + i),
+    )
+    assert.ok(records.every((actions) => actions.length))
+    for (const guest of seats.slice(1)) assert.equal((await guest.inspect()).self.rev, 0)
+    console.log(
+      JSON.stringify({
+        turns,
+        kills: final.self.kills,
+        xp: final.self.xp,
+        level: final.self.level,
+      }),
+    )
+  } else {
+    const turns = []
+    async function fight(state) {
+      while (state.battle) {
+        assert.ok(turns.length < 24)
+        const bot = seats[state.battle.slot]
+        const target = state.battle.target
+        const action = bot.name === 'Glasswing' ? 'mark' : 'strike'
+        state = await bot.act(leader.id, action, { target })
+        turns.push([bot.name, action, target])
+      }
+      return state
     }
-    return state
+    for (let i = 0; i < 3; i++) await play('move', { x: 0, z: -45 })
+    let state = await fight(await play('engage', { target: 'e-39' }))
+    assert.equal(state.self.xp, 100)
+    assert.equal(new Set(turns.map((t) => t[0])).size, 4)
+    for (const bot of seats) await bot.connect()
+    const saved = await leader.inspect()
+    assert.deepEqual(saved.self, state.self)
+    assert.equal(Object.keys(saved.tactics.controllers).length, 3)
+    await play('attune', { sigil: 'stone' })
+    for (let i = 0; !state.town && i < 5; i++) state = await play('move', { x: 0, z: 0 })
+    await play('train', { member: 'Glasswing', skill: 'trace' })
+    state = await fight(await play('engage', { target: 'e-0' }))
+    const final = await seats[2].watch(leader.id)
+    assert.equal(final.self.kills, 2)
+    assert.equal(final.self.xp, 125)
+    assert.deepEqual(final.self, state.self)
+    assert.equal(final.tactics.training, undefined)
+    for (const bot of seats.slice(1)) {
+      const { self } = await bot.inspect()
+      assert.equal(self.xp, 0)
+      assert.equal(self.rev, 0)
+    }
+    console.log(
+      JSON.stringify({
+        turns,
+        kills: final.self.kills,
+        level: final.self.level,
+        xp: final.self.xp,
+        verifiedRetries: final.self.rev,
+      }),
+    )
   }
-  for (let i = 0; i < 3; i++) await play('move', { x: 0, z: -45 })
-  let state = await fight(await play('engage', { target: 'e-39' }))
-  assert.equal(state.self.xp, 100)
-  assert.equal(new Set(turns.map((t) => t[0])).size, 4)
-  for (const bot of seats) await bot.connect()
-  const saved = await leader.inspect()
-  assert.deepEqual(saved.self, state.self)
-  assert.equal(Object.keys(saved.tactics.controllers).length, 3)
-  await play('attune', { sigil: 'stone' })
-  for (let i = 0; !state.town && i < 5; i++) state = await play('move', { x: 0, z: 0 })
-  await play('train', { member: 'Glasswing', skill: 'trace' })
-  state = await fight(await play('engage', { target: 'e-0' }))
-  const final = await seats[2].watch(leader.id)
-  assert.equal(final.self.kills, 2)
-  assert.equal(final.self.xp, 125)
-  assert.deepEqual(final.self, state.self)
-  assert.equal(final.tactics.training, undefined)
-  for (const bot of seats.slice(1)) {
-    const { self } = await bot.inspect()
-    assert.equal(self.xp, 0)
-    assert.equal(self.rev, 0)
-  }
-  console.log(
-    JSON.stringify({
-      turns,
-      kills: final.self.kills,
-      level: final.self.level,
-      xp: final.self.xp,
-      verifiedRetries: final.self.rev,
-    }),
-  )
 } finally {
   await Promise.all(clients.map((c) => c.close()))
+}
+
+// Reproduce one route with deterministic test policies. Only the Grok chat
+// supplies real player decisions. No game server action is automatic.
+async function adventure(bot, baseline) {
+  const { captain } = baseline
+  const actions = []
+  let idle = 0,
+    reconnected = false
+  for (let i = 0; i < 32; i++) {
+    const s = await bot.wait(baseline)
+    if (s.status === 'waiting') {
+      assert.ok(++idle < 4, 'Party stalled')
+      continue
+    }
+    idle = 0
+    assert.equal(s.self.id, captain)
+    assert.equal(s.token, undefined)
+    assert.equal(s.tactics.controllers, undefined)
+    assert.equal(s.tactics.training, undefined)
+    if (s.status === 'finished') {
+      assert.equal(s.reason, 'kill_limit')
+      assert.equal(s.self.kills, 2)
+      return actions
+    }
+    assert.equal(s.status, 'ready')
+    assert.deepEqual(s.expedition, {
+      startRev: baseline.startRev,
+      startKills: baseline.startKills,
+      battleTarget: s.battle?.target ?? null,
+    })
+    const actor = s.party[s.battle?.slot ?? 0]
+    assert.equal(actor.name, bot.name)
+    if (!reconnected && s.self.kills) {
+      await bot.connect()
+      reconnected = true
+    }
+    let action,
+      params = {}
+    if (s.battle) {
+      const foe = s.enemies.find((e) => e.id === s.battle.target)
+      action =
+        actor.role === 'seer' && !foe.markedMs && foe.hp > foe.forecast.strikeDamage
+          ? 'mark'
+          : 'strike'
+      params = { target: foe.id }
+    } else if (s.self.kills && !s.self.sigil) {
+      action = 'attune'
+      params = { sigil: 'stone' }
+    } else {
+      const target = s.self.kills ? 'e-0' : 'e-39'
+      const enemy = s.enemies.find((e) => e.id === target && e.hp && e.inRange)
+      action = enemy ? 'engage' : 'move'
+      params = enemy ? { target } : { x: 0, z: s.self.kills ? 0 : -45 }
+    }
+    assert.ok(s.tactics.afterCooldown.includes(action), action)
+    await bot.act(captain, action, params, s)
+    actions.push({ rev: s.self.rev, name: actor.name, action })
+  }
+  assert.fail('Wait budget reached')
 }

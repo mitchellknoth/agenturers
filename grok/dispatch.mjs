@@ -99,3 +99,68 @@ export function assignPanel(root, state, save, copy) {
   root.append(choices, form)
   select(members[0])
 }
+
+// Copying is a local action. Never infer that a recipient is running or that
+// a turn was sent from clipboard success.
+export function expeditionPanel(root, plan, watch) {
+  root.id = 'dispatch'
+  const progress = document.createElement('div')
+  progress.id = 'expeditionProgress'
+  progress.setAttribute('role', 'status')
+  progress.innerHTML = '<strong></strong><span></span>'
+  const message = document.createElement('p')
+  message.id = 'draftStatus'
+  message.setAttribute('role', 'status')
+  const manual = document.createElement('textarea')
+  manual.hidden = true
+  manual.readOnly = true
+  manual.rows = 4
+  manual.setAttribute('aria-label', 'Copy draft manually')
+  root.append(progress)
+  const lines = plan.orders.map(({ pilot, leader, text }) => {
+    const line = row(pilot, pilot.name, (leader ? 'Captain' : 'Companion') + ' · ' + pilot.role)
+    if (leader && !watch) {
+      const label = document.createElement('em')
+      label.textContent = 'You'
+      line.append(label)
+    } else {
+      const copy = button('Copy', async () => {
+        manual.hidden = true
+        try {
+          await navigator.clipboard.writeText(text)
+          if (copy.disabled || !root.isConnected) return
+          copy.textContent = 'Copied'
+          message.textContent = 'Draft copied for ' + pilot.name + '. Send it in the original chat.'
+        } catch {
+          if (copy.disabled || !root.isConnected) return
+          message.textContent = 'Copy this draft for ' + pilot.name + '.'
+          manual.value = text
+          manual.hidden = false
+          manual.focus()
+          manual.select()
+          manual.scrollIntoView({ block: 'center' })
+        }
+      })
+      copy.setAttribute('aria-label', 'Copy expedition for ' + pilot.name)
+      line.append(copy)
+    }
+    root.append(line)
+    return { line, name: pilot.name }
+  })
+  root.append(message, manual)
+  return ({ end, acting, wins, moves, xp }) => {
+    const title = end || acting + ' to act'
+    const details = wins + ' / 2 wins · ' + moves + ' / 24 actions · +' + xp + ' XP'
+    if (progress.firstChild.textContent !== title) progress.firstChild.textContent = title
+    if (progress.lastChild.textContent !== details) progress.lastChild.textContent = details
+    for (const { line, name } of lines) {
+      line.classList.toggle('due', !end && acting === name)
+      const copy = line.querySelector('button')
+      if (copy) copy.disabled = Boolean(end)
+    }
+    if (end) {
+      manual.hidden = true
+      message.textContent = 'These drafts have ended. Open Party for a new expedition.'
+    }
+  }
+}

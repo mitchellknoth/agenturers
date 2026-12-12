@@ -132,3 +132,47 @@
     justify-items: start;
   }
 }
+
+#expeditionProgress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  color: #abede2;
+}
+#expeditionProgress ~ .messenger button {
+  width: 100px;
+  margin: 0;
+}
+#expeditionProgress ~ .messenger em {
+  text-align: center;
+  color: var(--gold);
+  width: 100px;
+}
+#dispatch .due {
+  background: linear-gradient(90deg, transparent, #2a766988, transparent);
+}
+#dispatch .due .face {
+  outline: 2px solid #96fae0;
+  outline-offset: 2px;
+}
+#dispatch textarea {
+  width: 100%;
+  font: 16px system-ui;
+  resize: vertical;
+  color: #fef0d5;
+  background: #101a2d;
+  padding: 8px;
+}
+@media (max-width: 520px) {
+  #expeditionProgress {
+    font-size: 16px;
+    flex-direction: column;
+    align-items: start;
+  }
+  #expeditionProgress ~ .messenger :is(button, em) {
+    width: 74px;
+  }
+}
