@@ -5,7 +5,7 @@ import * as T from 'three'
 import { bakeDrape } from './drape.mjs'
 import { hairMaterial } from './hair-paint.mjs'
 
-export function hairBrush(loose, base, shine, silkEdges) {
+export function hairBrush(loose, base, shine) {
   const batches = new Map()
   const tailRanges = []
   let stroke = 31
@@ -66,7 +66,7 @@ export function hairBrush(loose, base, shine, silkEdges) {
     )
   }
   function finish() {
-    const material = hairMaterial(base, shine, silkEdges)
+    const material = hairMaterial(base, shine)
     for (const [joint, { p, uv, shade, ix }] of batches) {
       const g = new T.BufferGeometry()
       g.setAttribute('position', new T.Float32BufferAttribute(p, 3))

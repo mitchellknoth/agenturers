@@ -32,7 +32,7 @@ export function coiffure(w, head, alias, base, shine, length) {
   const [part, twist, brow, temple, flick, n] = styles[alias]
   const loose = joint(head, 'tresses', 0, 0, -0.005),
     lead = ['marshal', 'ironwright', 'pathfinder', 'runekeeper'].includes(alias),
-    brush = hairBrush(loose, base, shine, lead)
+    brush = hairBrush(loose, base, shine)
   const hand = Math.sign(twist)
   const smith = alias === 'ironwright'
   // Keep the widths continuous around the head, then separate each section
