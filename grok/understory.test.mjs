@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { test } from 'node:test'
+import { elevation } from './terrain-surface.mjs'
+import { groundCover, vegetationShapes } from './understory.mjs'
+
+function random(seed) {
+  return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+}
+
+test('ground cover keeps the planting layout, terrain contact and downstream random streams', () => {
+  const scatter = random(19), detail = random(7351)
+  const layout = createHash('sha256')
+  const shapes = vegetationShapes()
+  const roots = {}
+  for (const [name, shape] of Object.entries(shapes)) {
+    const p = shape.attributes.position
+    let lowest = 0
+    for (let i = 1; i < p.count; i++) if (p.getY(i) < p.getY(lowest)) lowest = i
+    roots[name] = [p.getX(lowest), p.getY(lowest), p.getZ(lowest)]
+  }
+  groundCover((type, color, x, y, z, w, h, d, a) => {
+    layout.update([type, ...[x,y,z,w,h,d,a].map(v => Math.round(v * 1000))].join(',') + '\n')
+    const [rx, ry, rz] = roots[type]
+    const u = x + rx*w*Math.cos(a) + rz*d*Math.sin(a)
+    const v = z - rx*w*Math.sin(a) + rz*d*Math.cos(a)
+    assert.ok(y + ry*h <= elevation(u,v), type + ' root above ground')
+  }, elevation, scatter, detail)
+  // Recorded from f4a5781 at millimetre precision. The next scatter draw
+  // is consumed by non-vegetation dressing; shifting it moves fixtures.
+  assert.equal(layout.digest('hex'), '04639d887f7cb157e72c0e7552bcb69b43732c10da3e3100b1360b70078e6c22')
+  assert.equal(scatter() * 4294967296, 2646417238)
+  assert.equal(detail() * 4294967296, 3896646465)
+  for (const shape of Object.values(shapes)) shape.dispose()
+})

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { canopyGeometry, spruceGeometry } from './canopy.mjs'
 import { landmarks } from './regions.mjs'
 const turn = Math.PI * 2
 const polar = (a, r, y) => [Math.sin(a) * r, y, Math.cos(a) * r]
@@ -9,18 +10,14 @@ function plant(draw) {
   const positions = [],
     colors = []
   const tint = new T.Color()
-  function triangle(a, b, c, ink) {
+  function triangle(a, b, c, ink, bInk = ink, cInk = ink) {
     positions.push(...a, ...b, ...c)
-    tint.setHex(ink)
-    for (let i = 0; i < 3; i++) colors.push(tint.r, tint.g, tint.b)
+    for (const shade of [ink, bInk, cInk]) {
+      tint.setHex(shade)
+      colors.push(tint.r, tint.g, tint.b)
+    }
   }
-  function leaf(root, left, ridge, right, tip, shade, light) {
-    triangle(root, left, ridge, shade)
-    triangle(left, tip, ridge, shade)
-    triangle(root, ridge, right, light)
-    triangle(ridge, tip, right, light)
-  }
-  draw(triangle, leaf)
+  draw(triangle)
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
   geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
@@ -29,66 +26,32 @@ function plant(draw) {
 }
 
 export function vegetationShapes() {
-  const spruce = plant((triangle, leaf) => {
-    for (let j = 0; j < 6; j++) {
-      const a = (j * turn) / 6,
-        b = ((j + 1) * turn) / 6
-      triangle(polar(a, 0.037, -0.035), polar(b, 0.037, -0.035), [0, 0.98, 0], 0x594b40)
-    }
-    for (let j = 0; j < 38; j++) {
-      const t = j / 38,
-        a = j * 2.4,
-        y = 0.2 + t * 0.77,
-        r = (1 - t) * (0.21 + 0.048 * Math.sin(j * 5)) + 0.023
-      const root = polar(a, 0, y + 0.1)
-      leaf(
-        root,
-        polar(a - 0.36, r * 0.76, y - 0.027),
-        polar(a, r * 0.59, y + 0.038),
-        polar(a + 0.39, r * 0.83, y - 0.04),
-        polar(a + 0.05, r, y - 0.07),
-        j % 3 ? 0x3d6059 : 0x517069,
-        0x699080,
-      )
-      // Forked sprays give the branch tips air between tiers.
-      for (const side of [-1, 1])
-        triangle(
-          polar(a, r * 0.35, y + 0.06),
-          polar(a + side * 0.18, r * 0.79, y),
-          polar(a + side * 0.49, r * 0.92, y - 0.105),
-          0x57756a,
-        )
-    }
-  })
-  const sedge = plant((triangle, leaf) => {
-    for (let j = 0; j < 9; j++) {
+  const spruce = spruceGeometry()
+  const sedge = plant((triangle) => {
+    // Broad at the soil, turning edge-on as each blade arches outwards.
+    for (let j = 0; j < 8; j++) {
       const a = j * 2.4,
-        h = 0.43 + 0.45 * (0.5 + 0.5 * Math.sin(j * 3.6)),
-        r = 0.25 + 0.18 * Math.cos(j)
-      leaf(
-        [0, -0.06, 0],
-        polar(a - 0.28, r * 0.46, h * 0.47),
-        polar(a, r * 0.49, h * 0.54),
-        polar(a + 0.28, r * 0.46, h * 0.47),
-        polar(a, r, h),
-        0x91a888,
-        0xd0d7a8,
-      )
-    }
-    for (let j = 0; j < 3; j++) {
-      const a = j * 2.1,
-        r = 0.12 + j * 0.055,
-        h = 0.78 + j * 0.1
-      triangle([0, -0.04, 0], polar(a + 0.19, r, h), polar(a, r, h), 0xc6b77d)
-      leaf(
-        polar(a, r, h - 0.16),
-        polar(a - 0.21, r + 0.018, h - 0.08),
-        polar(a, r + 0.035, h - 0.07),
-        polar(a + 0.2, r + 0.015, h - 0.08),
-        polar(a, r + 0.035, h + 0.065),
-        0xa98a52,
-        0xe5d092,
-      )
+        reach = 0.19 + 0.12 * Math.sin(j * 1.7),
+        height = 0.25 + 0.16 * Math.cos(j * 2.1)
+      const width = 0.021 + 0.013 * (j % 3)
+      const p = (t, s) => {
+        const r = 0.027 + reach * t * t
+        const edge = width * (1 - t) * s
+        return [
+          Math.sin(a) * r + Math.cos(a) * edge,
+          -0.045 + height * Math.sin(t * 2.12),
+          Math.cos(a) * r - Math.sin(a) * edge,
+        ]
+      }
+      const left = p(0.53, -1),
+        right = p(0.53, 1),
+        mid = p(0.53, 0)
+      mid[1] += 0.025
+      triangle(p(0, -1), left, mid, 0x535e54, 0x92a182, 0xa6b692)
+      triangle(p(0, -1), mid, p(0, 1), 0x768b72)
+      triangle(mid, right, p(0, 1), 0x93a585)
+      triangle(left, p(1, 0), mid, 0xabb78e, 0xd8cd9d, 0x9baa85)
+      triangle(mid, p(1, 0), right, 0x9ab499)
     }
   })
   const fern = plant((triangle) => {
@@ -111,88 +74,46 @@ export function vegetationShapes() {
       }
     }
   })
-  const rosette = plant((triangle, leaf) => {
-    for (let j = 0; j < 8; j++) {
+  const rosette = plant((triangle) => {
+    // Soft, spoon-shaped leaves turn back toward the ground at the tip.
+    for (let j = 0; j < 7; j++) {
       const a = j * 2.4,
-        r = 0.31 + 0.12 * Math.cos(j),
-        h = 0.18 + 0.22 * Math.sin(j) ** 2
-      leaf(
-        [0, -0.045, 0],
-        polar(a - 0.42, r * 0.65, h * 0.72),
-        polar(a, r * 0.67, h * 0.97),
-        polar(a + 0.42, r * 0.65, h * 0.72),
-        polar(a, r, h * 0.89),
-        0x819b98,
-        0xc3cebc,
-      )
+        r = 0.24 + 0.1 * Math.sin(j * 3.8),
+        h = 0.11 + 0.1 * Math.cos(j)
+      const root = polar(a, 0.016, -0.03),
+        left = polar(a - 0.26, r * 0.7, h * 0.88)
+      const vein = polar(a, r * 0.72, h * 1.1),
+        right = polar(a + 0.29, r * 0.71, h * 0.86)
+      const tip = polar(a + 0.09, r, h * 0.84)
+      triangle(root, left, vein, 0x596e6b, 0x899f87, 0xaab79c)
+      triangle(root, vein, right, 0x526865, 0xaab79c, 0x829981)
+      triangle(left, tip, vein, 0x899f87, 0xa8b59a, 0xafbca1)
+      triangle(vein, tip, right, 0xafbca1, 0xb2b698, 0x829981)
     }
   })
-  // Each bough is a closed scalloped mound. A cool underside, mossy middle
-  // and warm crest describe the volume even when individual leaves are subpixel.
-  const crown = plant((triangle, leaf) => {
-    const sides = 13
-    const rings = [[0.08, -0.48], [0.64, -0.38], [0.96, -0.07],
-      [0.84, 0.26], [0.49, 0.49], [0, 0.55]]
-    const shades = [0xb0a5b5, 0xc1bcc0, 0xd9d7c4, 0xe6e9bd, 0xfff1cf]
-    const point = (ring, i) => {
-      const a = (i % sides) * turn / sides
-      const [r, y] = rings[ring]
-      const scallop = Math.sin(a * 5 + ring * 0.4)
-      return polar(a + 0.09 * ring, r * (1 + scallop * 0.1), y + r * scallop * 0.105)
-    }
-    for (let i = 0; i < sides; i++) {
-      for (let j = 0; j < rings.length - 1; j++) {
-        const a = point(j, i), b = point(j, i + 1)
-        const c = point(j + 1, i), d = point(j + 1, i + 1)
-        triangle(a, b, c, shades[j])
-        if (j < rings.length - 2) triangle(b, d, c, shades[j])
-      }
-      triangle(point(0, i + 1), point(0, i), [0, -0.48, 0], shades[0])
-    }
-    // Follow the skin of the mound. Neighboring leaflets share a twig
-    // direction but drift in size, so clusters break up the large planes.
-    for (let i = 0; i < 76; i++) {
-      const a = i * 2.4, t = (i + 0.5) / 76
-      const ring = 1 + Math.floor(3.99 * t), blend = 3.99 * t % 1
-      const [r0, y0] = rings[ring], [r1, y1] = rings[ring + 1]
-      const r = r0 + (r1 - r0) * blend + 0.035
-      const y = y0 + (y1 - y0) * blend
-      for (let j = 0; j < 2; j++) {
-        const b = a + j * 0.16, tip = 0.13 + 0.07 * Math.sin(i * 3 + j)
-        leaf(polar(b, r - 0.12, y + 0.035), polar(b - 0.105, r, y + 0.04),
-          polar(b, r + 0.025, y + 0.08), polar(b + 0.09, r, y + 0.04),
-          polar(b + 0.12, r + tip, y - 0.08), 0xd8d6c0, i % 4 ? 0xf4efdb : 0xffefd1)
-      }
-    }
-  })
-  // Bias facet normals toward the rounded bough, including the tiny blades.
-  // This keeps a soft painted light gradient across each overlapping cluster.
-  const vertices = crown.attributes.position, normals = crown.attributes.normal
-  const normal = new T.Vector3(), radial = new T.Vector3()
-  for (let i = 0; i < vertices.count; i++) {
-    radial.fromBufferAttribute(vertices, i)
-    radial.y = radial.y * 1.4 + 0.25
-    radial.normalize()
-    normal.fromBufferAttribute(normals, i)
-    if (normal.dot(radial) < 0) normal.negate()
-    normal.lerp(radial, 0.78).normalize()
-    normals.setXYZ(i, normal.x, normal.y, normal.z)
-  }
+  const crown = canopyGeometry()
   const flowers = plant((triangle) => {
-    for (let i = 0; i < 4; i++) {
+    // A low spray with a shaded stem, nodding corollas and two basal leaves.
+    for (let i = 0; i < 3; i++) {
       const a = i * 2.4,
-        x = 0.24 * Math.sin(a),
-        z = 0.24 * Math.cos(a),
-        h = 0.72 + 0.2 * Math.cos(4 * i)
-      triangle([0, 0, 0], [x - 0.015, h, z], [x + 0.015, h, z], 0x70ae67)
-      for (let j = 0; j < 6; j++) {
-        const t = (j * turn) / 6
-        triangle(
-          [x, h, z],
-          [x + 0.11 * Math.cos(t), h + 0.1, z + 0.11 * Math.sin(t)],
-          [x + 0.13 * Math.cos(t + 0.94), h + 0.07, z + 0.13 * Math.sin(t + 0.94)],
-          j % 2 ? 0xfffaff : 0xffe6ef,
-        )
+        h = [0.48, 0.31, 0.57][i]
+      const base = polar(a, 0.035, -0.055)
+      const bend = polar(a, 0.054, h * 0.63)
+      const head = polar(a + 0.23, 0.158 + 0.035 * i, h)
+      triangle(base, bend, [bend[0] + 0.014, bend[1], bend[2] + 0.008], 0x60745a)
+      triangle(bend, head, [bend[0] + 0.014, bend[1], bend[2] + 0.008], 0x839074)
+      triangle(base, polar(a + 0.35, 0.12, 0.11), polar(a, 0.2, 0.12), 0x768862)
+      for (let j = 0; j < 5; j++) {
+        const b = (j * turn) / 5 + a
+        const rim = (angle, rise, y) => [
+          head[0] + Math.cos(angle) * rise,
+          h + y + 0.029 * Math.cos(angle - a),
+          head[2] + Math.sin(angle) * rise,
+        ]
+        const left = rim(b - 0.48, 0.049, 0.014),
+          right = rim(b + 0.48, 0.05, 0.019)
+        triangle(head, left, right, 0xc7a264, 0xf8dce3, 0xfce1d7)
+        triangle(left, rim(b + 0.14, 0.08, 0.033), right, j % 2 ? 0xfff1da : 0xf9e6e9)
       }
     }
   })
