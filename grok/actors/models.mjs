@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { buildAdventurer } from './adventurer.mjs'
+import { buildGolem } from './golems.mjs'
 import { buildWraith } from './wraith.mjs'
 import { buildEffigy } from './effigies.mjs'
 import { finishRegalia } from './regalia.mjs'
@@ -117,10 +118,10 @@ export function buildModel(kind, design, alias) {
   const chest = joint(body, 'chest', 0, 1.04, 0)
   const head = joint(chest, 'head', 0, 0.83, 0)
   const mantle = joint(chest, 'mantle', 0, 0.61, -0.1)
-  if (ghost || design?.effigy) {
-    const build = ghost ? buildWraith : buildEffigy
+  if (stone || ghost || design?.effigy) {
+    const build = stone ? buildGolem : ghost ? buildWraith : buildEffigy
     build(workshop, { body, chest, head, mantle }, design, { iron, steel, trim, cloth, rune })
-    model.scale.setScalar(design?.scale ?? (king ? 1.75 : 1))
+    model.scale.setScalar(design?.scale ?? (king ? 1.75 : stone ? 1.37 : 1))
     finish()
     return model
   }

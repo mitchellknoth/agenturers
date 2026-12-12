@@ -2,6 +2,7 @@
 // below are local to the unscaled skeleton; height is measured in world units.
 import * as T from 'three'
 import { hunts } from '../regions.mjs'
+import { iceShard } from './golems.mjs'
 import { joint } from './forge.mjs'
 
 const tau = 2 * Math.PI
@@ -234,9 +235,9 @@ function sexton(f) {
     const a = (tau * i) / 8
     f.gem(belfry, trim, [0.27 * Math.sin(a), 0.29, 0.27 * Math.cos(a)], [0.026, 0.047, 0.026])
   }
-  const clapper = joint(belfry, 'guardianMotif', 0, 0.14, 0.2)
+  const clapper = joint(belfry, 'guardianMotif', 0.17, 0.14, 0.20)
   f.rod(clapper, iron, [0, 0, 0], [0, -0.36, 0.04], 0.028)
-  f.gem(clapper, rune, [0, -0.38, 0.04], [0.079, 0.11, 0.071], null, true)
+  f.gem(clapper, rune, [0, -0.38, 0.04], [0.052, 0.075, 0.051], null, true)
   // Barnacled bell yoke and a processional anchor.
   tile(f, chest, iron, [0, 0.74, -0.12], [1.31, 0.13, 0.16])
   for (const s of sides) {
@@ -280,38 +281,9 @@ function kiln(f) {
   for (const s of sides) spike(f, head, trim, s * 0.15, 0.21, 0, [0.077, 0.25, 0.076], -s * 0.42)
 }
 function colossus(f) {
-  const { chest, head, iron, steel, trim, rune } = f
-  for (const s of sides) {
-    const arm = chest.getObjectByName('arm' + s)
-    for (let i = 0; i < 4; i++) {
-      const y = 0.32 - i * 0.038
-      spike(
-        f,
-        arm,
-        i % 2 ? trim : steel,
-        s * (0.16 + i * 0.115),
-        y,
-        -i * 0.054,
-        [0.13, 0.34 + i * 0.029, 0.135],
-        -s * (0.49 + i * 0.13),
-      )
-      spike(
-        f,
-        arm,
-        rune,
-        s * (0.17 + i * 0.115),
-        y,
-        0.075 - i * 0.054,
-        [0.027, 0.23, 0.028],
-        -s * (0.49 + i * 0.13),
-        true,
-      )
-    }
-    spike(f, head, iron, s * 0.17, 0.23, 0, [0.1, 0.31, 0.11], -s * 0.34)
-  }
-  const berg = joint(head, 'guardianMotif', 0, 0.57, 0)
-  spike(f, berg, trim, 0, 0, 0, [0.18, 0.26, 0.16])
-  spike(f, berg, rune, 0, 0, 0.105, [0.052, 0.18, 0.073], 0, true)
+  const berg = joint(f.head, 'guardianMotif', 0, 0.57, 0)
+  iceShard(f,berg,[-0.052,-0.23,0],0.094,0.45,0.093,0.074,f)
+  iceShard(f,berg,[0.079,-0.18,-0.037],0.071,0.28,0.094,0.062,f)
 }
 function sovereign(f) {
   const { chest, head, iron, steel, trim, rune } = f
@@ -419,6 +391,7 @@ const designs = {
     },
   },
   'e-42': {
+    element: 'bell',
     dress: sexton,
     surface: { metalness: 0.58, roughness: 0.47 },
     palette: [0x394848, 0x5c897b, 0xc39357, 0x274047, 0x9cf3cf],
@@ -435,6 +408,7 @@ const designs = {
     },
   },
   'e-44': {
+    element: 'rime',
     dress: colossus,
     surface: { metalness: 0.24, roughness: 0.19 },
     palette: [0x35475e, 0x73a5c4, 0xc1e4e9, 0x345170, 0x7ffbff],

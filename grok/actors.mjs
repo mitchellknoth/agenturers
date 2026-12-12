@@ -8,6 +8,7 @@ import { technique, timing } from './actors/combat.mjs'
 import { animateSigil, buildSigil, isSigil } from './actors/sigils.mjs'
 import { carryProps } from './actors/hand-poses.mjs'
 import { secondaryMotion } from './actors/drape.mjs'
+import { moveGolemHeart } from './actors/golems.mjs'
 import { buildEffects } from './actors/effects.mjs'
 
 const library = new Map()
@@ -208,6 +209,7 @@ export function createActor(kind, alias, id) {
       0.03 * Math.sin(age),
     )
     mantle.rotation.set(0.045 + 0.075 * stride + 0.06 * breathe, 0, -chest.rotation.z * 0.7)
+    if (bone.faultHeart && dt > 0 && death < 0) moveGolemHeart(bone.faultHeart, dt, draw, cut, guard, recoil)
     if (floating && dt > 0 && death < 0) {
       const wake = bone.spiritWake
       const twist = -0.36 * chest.rotation.y + 0.054 * Math.sin(age * 1.8)
