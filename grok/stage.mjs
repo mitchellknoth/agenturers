@@ -589,7 +589,7 @@ export function stage(canvas, labels, onPoint) {
         (a === player || p.distanceToSquared(player.root.position) < 1156 || preview)
       ) {
         a.root.visible = true
-        a.update(reduced ? 0 : dt, moving, reduced ? 0 : distance)
+        a.update(reduced ? 0 : dt, moving, reduced ? 0 : distance, !!battle && !preview)
       } else a.root.visible = false
       if (reduced && a.dead) a.root.visible = false
     }
