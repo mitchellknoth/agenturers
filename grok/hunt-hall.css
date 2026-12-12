@@ -1,0 +1,7 @@
+.hunt-hall section { border-left: 3px solid #c89455; padding-left: 1rem; }
+.hunt-hall h3 { color: var(--gold); margin: .5rem 0; }
+.hunt-hall section p { margin: .65rem 0; }
+@media (max-width: 480px) {
+  dialog:has(.hunt-hall) { padding: 1rem; }
+  .hunt-hall section p { font-size: 1rem; }
+}

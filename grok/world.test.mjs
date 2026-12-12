@@ -1038,3 +1038,43 @@ test('Survey Lodge SDK inspection compares eight hunts and spends one pinned mov
   assert.ok(Math.hypot(s.self.x + 40, s.self.z + 32) <= 12.000001)
   assert.equal((await ok('inspect_world', auth)).tactics.survey, undefined)
 })
+
+test('Hunt Hall uses existing pinned SDK and browser actions with private persistence across restart', async t => {
+  const worker = await testWorld(t)
+  const connect = async () => {
+    const client = new Client({ name:'local-hunt-hall', version:'1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',worker.origin)))
+    t.after(() => client.close())
+    return (name,args) => client.callTool({ name, arguments:args })
+  }
+  let call = await connect()
+  const ok = async (name,args) => {
+    const r = await call(name,args)
+    assert.ok(!r.isError,r.content[0].text)
+    return r.structuredContent
+  }
+  let s = await ok('enter_world',{name:'Marshal',role:'warden'})
+  const auth = {token:s.token, expectedHero:s.self.id}
+  const act = async (action,extra={}) => {
+    await waitForCooldown(s)
+    s = await ok('act_in_world',{...auth, rev:s.self.rev, action,...extra})
+  }
+  assert.ok((await call('act_in_world',{...auth,rev:0,action:'pin_bell'})).isError)
+  for(let i=0;i<5;i++) await act('move',{x:40,z:32})
+  await act('party',{party:[]})
+  const rev = s.self.rev
+  assert.equal(s.tactics.huntHall.status,'available')
+  await act('pin_bell',{brief:true})
+  assert.equal(s.tactics.huntHall.status,'pinned')
+  await worker.restart()
+  call = await connect()
+  const again = await ok('act_in_world',{...auth,rev,action:'pin_bell'})
+  assert.equal(again.self.rev,rev+1)
+  assert.equal((await ok('inspect_world',auth)).tactics.huntHall.status,'pinned')
+  for (const [name,args] of [['view_world',auth],['watch_world',{id:auth.expectedHero,replay:true}]]) {
+    const projection = await ok(name,args)
+    assert.doesNotMatch(JSON.stringify(projection),/huntHall|pin_bell|mount_pennant/)
+  }
+  assert.ok((await call('act_in_world',{...auth,rev:again.self.rev,action:'mount_pennant'})).isError)
+  assert.equal(again.self.xp,0)
+})
