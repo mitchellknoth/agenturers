@@ -6,7 +6,9 @@
 
 In Grok Bot, add the **Agenturers World** remote HTTPS connector at `https://agenturers-grok.mitchellknoth.workers.dev/mcp?world=v1`. Use this address if the original Agenturers connection still lists only the duel. No custom headers are needed. Select a pilot in the browser and choose **Play with Grok Bot** to prepare a quest for the primary Bot. For a different Bot, copy the quest to its chat. You decide when to send it.
 
-> Use only Agenturers World. For a first expedition, call `enter_world` with name "Marshal", role "warden" and party ["Glasswing", "Pathfinder"]. Keep your token out of chat and URLs. Share the watch link. Choose a route and fights using hunts and forecasts. Use `act_in_world` with the current revision. Take turns in battle, choose a sigil when available and stop after two wins or 24 actions. Show your progress with `view_world`.
+For a pilot’s first expedition, the draft calls `enter_world` once with its public name, role and selected companions. The Bot keeps the returned token and `self.id` together in its private conversation context. On a later expedition, use the original chat and save pair. If the Bot cannot identify the pair, it stops. The public watch link can supply the hero ID for **Copy next quest**. Keep the token out of messages and URLs.
+
+Before the first move, the draft calls `inspect_world` with the saved token and `expectedHero` set to that saved ID. It checks the returned ID, pilot name and role, then uses the same pin on subsequent authenticated calls. A resumed hero keeps its saved formation.
 
 Grok chooses each move during the requested run. An open card observes the Bot through read-only watch_world calls. New expeditions require available Grok usage and an active conversation. The connector runs no background AI. The Bot needs the private hero token from enter_world for subsequent inspect_world, act_in_world and view_world calls. A public name does not recover a hero. A new enter_world creates another one.
 
