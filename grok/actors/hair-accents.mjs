@@ -20,6 +20,7 @@ export function ornaments(w, head, loose, alias) {
     w.gem(head, pearl, [side * x, y + 0.002, z + 0.014], [0.005 * scale, 0.005 * scale, 0.005 * scale])
   }
   if (alias === 'marshal') {
+    w.ring(loose, 0x68454a, [0, -.132, -.218], .072, .009, [Math.PI / 2, 0, 0])
     // Folded brass laurel at the right temple, following the skull to its rear quarter.
     for (let i = 0; i < 6; i++) {
       const a = 1.06 + 0.237 * i,
