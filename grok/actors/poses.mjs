@@ -73,7 +73,7 @@ export function rosterPose(bone, alias, angle, age, seat) {
     broad ? -0.013 : -0.003, 0)
   // Counterbalance the raised elbow before solving either boot.
   if (gathered && (alias === 'thorn' || (alias === 'pathfinder' && seat === 0)))
-    body.position.x -= 0.029
+    body.position.x -= alias === 'thorn' ? 0.016 : 0.029
   for (const s of [-1, 1]) {
     const loaded = s === support
     plant(bone, s, s * (loaded ? 0.023 : broad ? 0.087 : 0.043),
@@ -101,7 +101,7 @@ export function rosterPose(bone, alias, angle, age, seat) {
     bone.arm1.rotation.set(-0.19, 0.22, gathered ? 0.257 : 0.31)
     bone.hand1.rotation.set(-1.52, -0.05, -0.58)
     bone.wrist1.rotation.set(-0.12, 0.23, -0.12)
-    bone['arm-1'].rotation.set(0.14, 0.09, -0.20)
+    bone['arm-1'].rotation.set(0.14, 0.09, gathered ? -0.26 : -0.20)
   } else if (pose === 'lapel') {
     bone.arm1.rotation.set(-0.12, 0.21, 0.34)
     bone.hand1.rotation.set(-1.41, -0.13, -0.77)
@@ -122,7 +122,7 @@ export function rosterPose(bone, alias, angle, age, seat) {
       bone['arm-1'].rotation.set(0.346, 1.032, -1.397)
       bone['wrist-1'].rotation.set(0.195, -0.367, -0.345)
     } else bone['arm-1'].rotation.set(-0.077, 0.566, -0.953)
-    bone['hand-1'].rotation.set(-2.161, 0.198, 1.271)
+    bone['hand-1'].rotation.set(gathered ? -2.148 : -2.161, 0.198, 1.271)
     bone.arm1.rotation.set(0.065, 0.16, 0.22)
     bone.hand1.rotation.set(-0.29, -0.30, -0.10)
   } else if (alias === 'pathfinder' && seat > 0) {
@@ -150,7 +150,7 @@ export function rosterPose(bone, alias, angle, age, seat) {
   } else if (broad) {
     bone['arm-1'].rotation.set(-0.19, -0.28, gathered ? -0.189 : -0.36)
     bone['hand-1'].rotation.set(-1.08, 0.23, 0.55)
-    bone.arm1.rotation.set(0.16, -0.11, gathered ? 0.176 : 0.24)
+    bone.arm1.rotation.set(0.16, -0.11, gathered ? 0.22 : 0.24)
     if (alias === 'watchtower') {
       // The front view used to see four fingertip ends in a row.
       bone['hand-1'].rotation.set(-0.94, 0.51, 0.68)
@@ -176,11 +176,16 @@ export function rosterPose(bone, alias, angle, age, seat) {
     bone.arm1.rotation.set(-0.123, 0.272, 0.691)
     bone.hand1.rotation.set(-0.03, 0.101, -1.425)
     bone.wrist1.rotation.set(0.042, 0.003, -0.183)
-    bone['arm-1'].rotation.z = gathered ? -0.251 : -0.24
+    bone['arm-1'].rotation.z = gathered ? -0.27 : -0.24
   } else if (alias === 'glasswing') {
     // Fold the forearm up toward the collar, clear of the captain's belt.
-    bone['arm-1'].rotation.set(-0.132, 0.649, -0.26)
-    bone['hand-1'].rotation.set(-2.025, -1.853, 0.233)
+    if (gathered) {
+      bone['arm-1'].rotation.set(-0.192, 0.509, -0.30)
+      bone['hand-1'].rotation.set(-1.825, -1.913, 0.153)
+    } else {
+      bone['arm-1'].rotation.set(-0.132, 0.649, -0.26)
+      bone['hand-1'].rotation.set(-2.025, -1.853, 0.233)
+    }
     bone['wrist-1'].rotation.set(0.686, 0.117, 0.361)
     bone.arm1.rotation.set(gathered ? -0.083 : 0.06, 0.12, 0.23)
     bone.hand1.rotation.set(-0.42, -0.41, -0.22)
@@ -198,7 +203,7 @@ export function rosterPose(bone, alias, angle, age, seat) {
       bone['arm-1'].rotation.set(-0.12, -0.27, -0.41)
       bone['hand-1'].rotation.set(-0.68, 0.81, 0.12)
     }
-    bone.arm1.rotation.set(0.06, 0.12, gathered ? 0.239 : 0.23)
+    bone.arm1.rotation.set(0.06, 0.12, gathered ? 0.26 : 0.23)
     bone.hand1.rotation.set(-0.45, -0.48, -0.23)
   }
   return seat == null ? 1 : stature
