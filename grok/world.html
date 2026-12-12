@@ -22,12 +22,12 @@
           >Agenturers
         </div>
         <div class="tools">
+          <button id="inspect" hidden><span id="keyArt" aria-hidden="true"></span>Inspect</button>
           <button id="roster">Leader</button><a href="/duel">Duel</a
           ><button id="help" aria-label="How to play">?</button>
         </div>
       </header>
       <section id="select">
-        <div id="keyArt" aria-hidden="true"></div>
         <button class="company" id="lineup" aria-haspopup="dialog"></button>
         <div class="title">
           <small>Grok Bot</small>
@@ -45,6 +45,27 @@
             <button class="gold" id="launch">✦ &nbsp; Play with Grok Bot</button
             ><button id="join">Enter world</button>
           </div>
+        </div>
+      </section>
+      <section id="studio" aria-label="Inspect adventurer" hidden>
+        <button id="leaveStudio">‹ &nbsp; Back</button>
+        <div id="lenses" role="group" aria-label="Camera distance">
+          <button data-detail="face" aria-pressed="false">Face</button>
+          <button data-detail="outfit" aria-pressed="true">Outfit</button>
+          <button data-detail="full" aria-pressed="false">Full</button>
+        </div>
+        <div id="folio">
+          <small id="discipline"></small>
+          <div class="pick">
+            <button id="previousModel" aria-label="Previous model">‹</button>
+            <h2 id="model" aria-live="polite"></h2>
+            <button id="nextModel" aria-label="Next model">›</button>
+          </div>
+        </div>
+        <div id="angles" role="group" aria-label="Rotate adventurer">
+          <button id="turnLeft" aria-label="Rotate left">↶</button>
+          <button id="straight">Front</button>
+          <button id="turnRight" aria-label="Rotate right">↷</button>
         </div>
       </section>
       <section id="game" hidden>
@@ -104,7 +125,10 @@
             </div>
           </section>
         </div>
-        <div id="nav"><button id="share">Watch link</button><button id="exit">Roster</button></div>
+        <div id="nav">
+          <button id="share">Watch link</button><button id="exit">Roster</button>
+          <button id="lens" hidden>Wide view</button>
+        </div>
       </section>
       <div id="notice" role="status" hidden></div>
       <dialog id="panel" aria-labelledby="heading">

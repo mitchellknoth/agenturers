@@ -1,0 +1,131 @@
+"""Check the playable roster cameras with synthetic names on local workerd."""
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
+from playwright.sync_api import expect, sync_playwright
+
+url = os.getenv('WORLD_URL', 'http://127.0.0.1:4173')
+if urlsplit(url).hostname not in ('127.0.0.1', 'localhost'):
+    raise ValueError('Use the local world')
+out = Path(os.environ['STUDIO_PROOF']) if os.getenv('STUDIO_PROOF') else None
+if out:
+    out.mkdir(exist_ok=True, parents=True)
+errors, posts = [], []
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN'),
+                                 args=['--enable-unsafe-swiftshader'])
+    page = browser.new_page(viewport=dict(width=1280, height=720),
+                            reduced_motion='reduce', has_touch=True)
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('console', lambda e: errors.append(e.text[:300]) if e.type == 'error' else None)
+    page.on('request', lambda r: posts.append(r.url) if r.method == 'POST' else None)
+    find = page.locator
+
+    def capture(name, wait=260):
+        page.wait_for_timeout(wait)
+        assert not errors, errors
+        if out:
+            page.screenshot(path=out / (name + '.jpg'), quality=93)
+        print(name)
+
+    def resize(w, h):
+        page.set_viewport_size(dict(width=w, height=h))
+
+    def angle(key):
+        page.keyboard.press(key)
+        page.wait_for_timeout(150)
+
+    page.goto(url)
+    expect(find('#lineup .face')).to_have_count(4)
+    capture('roster', 1200)
+    find('#inspect').click()
+    expect(find('#leaveStudio')).to_be_focused()
+    expect(find('#join')).to_be_hidden()
+    expect(find('#model')).to_have_text('Marshal')
+    capture('outfit')
+    find('#nextModel').tap()
+    find('#nextModel').tap()
+    expect(find('#model')).to_have_text('Pathfinder')
+    find('[data-detail=face]').tap()
+    capture('face')
+    angle('ArrowRight')
+    angle('ArrowRight')
+    capture('angle')
+    find('[data-detail=full]').tap()
+    capture('full')
+    angle('Home')
+    page.mouse.move(470, 352)
+    page.mouse.down()
+    page.mouse.move(727, 352, steps=4)
+    page.mouse.up()
+    capture('back')
+    find('#straight').tap()
+    resize(390, 844)
+    capture('phone-full')
+    find('#nextModel').tap()
+    expect(find('#model')).to_have_text('Runekeeper')
+    find('[data-detail=face]').tap()
+    find('#turnLeft').tap()
+    capture('phone-face')
+    find('#turnRight').tap()
+    find('[data-detail=outfit]').tap()
+    capture('phone-outfit')
+    resize(320, 568)
+    capture('compact')
+    angle('Escape')
+    expect(find('#inspect')).to_be_focused()
+    expect(find('#name')).to_have_text('Runekeeper')
+    capture('compact-roster')
+    resize(844, 390)
+    capture('landscape')
+    find('#inspect').tap()
+    find('[data-detail=full]').tap()
+    capture('landscape-full')
+    find('#leaveStudio').tap()
+    assert not posts, posts
+    resize(1280, 720)
+    find('#roster').click()
+    find('#copy .seat').first.click()
+    with page.expect_response('**/world/join') as reply:
+        find('#join').click()
+    assert reply.value.ok and reply.value.json()['self']['name'] == 'Marshal'
+    expect(find('#lens')).to_be_visible(timeout=15000)
+    capture('leader', 700)
+    for i in range(4):
+        page.mouse.move(620, 338)
+        page.mouse.down()
+        page.mouse.move(620 + 196.35, 338, steps=3)
+        page.mouse.up()
+        capture('quarter-' + str(i + 1))
+    find('#lens').click()
+    expect(find('#lens')).to_have_text('Close view')
+    capture('wide')
+    find('#lens').tap()
+    resize(390, 844)
+    capture('phone-leader')
+    find('#lens').tap()
+    capture('phone-wide')
+    resize(320, 568)
+    find('#lens').tap()
+    capture('small-leader')
+    resize(844, 390)
+    capture('road-landscape')
+    expect(find('#engage')).to_be_in_viewport(ratio=1)
+    assert all(not u.endswith('/world/act') for u in posts)
+    find('#engage').tap()
+    expect(find('#flee')).to_be_visible(timeout=20000)
+    expect(find('#flee')).to_be_in_viewport(ratio=1)
+    expect(find('#lens')).to_be_hidden()
+    expect(find('[data-act=strike]')).to_be_in_viewport(ratio=1)
+    capture('encounter-landscape')
+    resize(640, 320)
+    capture('small-encounter')
+    expect(find('[data-act=rest]')).to_be_in_viewport(ratio=1)
+    expect(find('#flee')).to_be_in_viewport(ratio=1)
+    resize(1280, 720)
+    find('#exit').click()
+    expect(find('#inspect')).to_be_visible()
+    expect(find('#lineup .face')).to_have_count(4)
+    assert not errors, errors
+    browser.close()
+    print('Local inspection, turn, selection, responsive framing and gameplay cameras passed')

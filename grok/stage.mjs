@@ -21,6 +21,7 @@ import {
   travelPitch,
 } from './framing.mjs'
 import { companyStride, exchangeReady } from './travel.mjs'
+import { blocksLeader, portraitLens, roadLens } from './lenses.mjs'
 import {
   company,
   turnSlots,
@@ -40,9 +41,11 @@ const motion = matchMedia('(prefers-reduced-motion:reduce)')
 export function stage(canvas, labels, onPoint) {
   // Reuse the landscape texture during startup and without WebGL. An inline
   // CSS URL would ship the full panorama a second time in the MCP card.
-  canvas.style.backgroundImage = 'url("' + horizon + '")'
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: true })
-  if (!gl) return null
+  if (!gl) {
+    canvas.style.backgroundImage = 'url("' + horizon + '")'
+    return null
+  }
   const renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: true })
   renderer.shadowMap.enabled = true
   const scene = new T.Scene(),
@@ -92,6 +95,9 @@ export function stage(canvas, labels, onPoint) {
   document.fonts.ready.then(invalidate)
   T.DefaultLoadingManager.onLoad = invalidate
   let preview = true,
+    detail = '',
+    follow = true,
+    magnification = 1,
     hero = '',
     target = '',
     yaw = 0,
@@ -121,6 +127,16 @@ export function stage(canvas, labels, onPoint) {
     last = 0,
     shake = 0,
     turn = 0
+  const crown = V(),
+    companion = V()
+  const closeView = () =>
+    follow &&
+    !preview &&
+    !battle &&
+    !watchingHistory &&
+    !formation &&
+    !route &&
+    actors.get(hero)?.data.hp
   function resize() {
     dirty = true
     const w = canvas.clientWidth,
@@ -152,10 +168,10 @@ export function stage(canvas, labels, onPoint) {
     a.dispose()
     actors.delete(id)
   }
-  function entity(data) {
+  function entity(data, prepared) {
     if (actors.get(data.id)?.dead && data.hp) remove(data.id)
     if (!actors.has(data.id)) {
-      const a = createActor(data.kind || data.role, data.name, data.id)
+      const a = prepared ?? createActor(data.kind || data.role, data.name, data.id)
       a.root.traverse((part) => {
         if (part.isMesh && part.material.isMeshStandardMaterial) part.castShadow = true
       })
@@ -181,6 +197,8 @@ export function stage(canvas, labels, onPoint) {
     cut = false
   function resetScene(history) {
     dirty = true
+    drag = start = null
+    detail = ''
     route = null
     pitch = orbit
     manualOrbit = false
@@ -206,18 +224,21 @@ export function stage(canvas, labels, onPoint) {
     lift = pan = pullback = 0
   }
   function roster(role, name, companions) {
-    resetScene(false)
-    preview = true
-    camera.zoom = 1.8
-    camera.updateProjectionMatrix()
-    hero = 'main'
-    turn = 0
     const others =
       companions ?? ['warden', 'seer', 'ranger'].filter((r) => r !== role).map((role) => ({ role }))
     const lineup = [
       { role, name },
       ...others.filter((p) => p.name !== name || p.role !== role).slice(0, 3),
     ]
+    // Clone before retiring the previous lineup. When only a seat changes,
+    // the other pilots retain their geometry, material and baked hair mask.
+    const rigs = lineup.map((p) => createActor(p.role, p.name))
+    resetScene(false)
+    preview = true
+    camera.zoom = 1.8
+    camera.updateProjectionMatrix()
+    hero = 'main'
+    turn = 0
     lineup.forEach(({ role, name }, i) => {
       const x = (
         lineup.length === 4
@@ -226,14 +247,17 @@ export function stage(canvas, labels, onPoint) {
             ? [-0.72, 0.83]
             : [0, -1.63, 1.63]
       )[i]
-      const a = entity({
-        id: i ? 'seat/' + i : hero,
-        role,
-        name,
-        x,
-        z: i === 3 ? -0.92 : i === 2 ? -1.28 : i ? -0.87 : 0.42,
-        hp: 1,
-      })
+      const a = entity(
+        {
+          id: i ? 'seat/' + i : hero,
+          role,
+          name,
+          x,
+          z: i === 3 ? -0.92 : i === 2 ? -1.28 : i ? -0.87 : 0.42,
+          hp: 1,
+        },
+        rigs[i],
+      )
       a.root.rotation.y = i ? -x * 0.125 : 0
       for (const side of [-1, 1]) a.root.getObjectByName('grip' + side).visible = false
     })
@@ -242,7 +266,8 @@ export function stage(canvas, labels, onPoint) {
     onImpact = notifyImpact
     dirty = true
     if (preview) {
-      for (const k of actors.keys()) remove(k)
+      detail = ''
+      drag = start = null
       yaw = desiredYaw = -0.52
       lift = pan = pullback = 0
       preview = false
@@ -297,11 +322,10 @@ export function stage(canvas, labels, onPoint) {
     const arrivals = stageParty(s.self, s.players, formation?.axis)
     const companions = members.slice(1).map((d, i) => ({
       ...d,
-      ...stagePosition(s.self, town ? desiredYaw : roadAxis, i + 1, false, false),
+      ...stagePosition(s.self, town && !follow ? desiredYaw : roadAxis, i + 1, false, false),
     }))
     const entries = [s.self, ...companions, ...arrivals, ...s.enemies]
     const keep = new Set(entries.map((d) => d.id))
-    for (const k of actors.keys()) if (!keep.has(k)) remove(k)
     for (const d of entries) {
       const slot = d.id === hero ? 0 : d.partySlot
       const inEncounter = battle && (slot != null || d.id === target)
@@ -312,6 +336,15 @@ export function stage(canvas, labels, onPoint) {
           : d
       const entering = !actors.has(d.id) || (actors.get(d.id).dead && d.hp)
       const a = entity(d)
+      // Travel poses have open hands. Bring the class gear out with the
+      // encounter and keep it through the last hit, including a replay.
+      if (d.role) {
+        const equipped = !!battle || !s.party
+        if (a.equipped !== equipped) {
+          for (const side of [-1, 1]) a.root.getObjectByName('grip' + side).visible = equipped
+          a.equipped = equipped
+        }
+      }
       a.destination = pos
       a.root.scale.setScalar(inEncounter && d.kind ? (eliteNames.has(d.id) ? 1.28 : 1.12) : 1)
       if (entering || (changed && (slot != null || d.kind)))
@@ -327,6 +360,8 @@ export function stage(canvas, labels, onPoint) {
         a.faced = true
       }
     }
+    // The equipped field rigs now own their references to the pilot assets.
+    for (const k of actors.keys()) if (!keep.has(k)) remove(k)
     if (battle) {
       const enemy = actors.get(target)
       for (const d of members) {
@@ -494,7 +529,13 @@ export function stage(canvas, labels, onPoint) {
       const p = a.root.position,
         d = a.data
       if (town && !battle && d.partySlot != null)
-        a.destination = stagePosition(player.destination, desiredYaw, d.partySlot, false, false)
+        a.destination = stagePosition(
+          player.destination,
+          follow ? roadAxis : desiredYaw,
+          d.partySlot,
+          false,
+          false,
+        )
       const point = a.destination ?? d
       const dx = point.x - p.x,
         dz = point.z - p.z,
@@ -537,7 +578,9 @@ export function stage(canvas, labels, onPoint) {
         a.dying = false
         a.shade.visible = false
       }
-      const onField = !battle || a === player || d.partySlot != null || d.id === target
+      const onField = detail
+        ? a === player
+        : !battle || a === player || d.partySlot != null || d.id === target
       a.shade.visible = onField && !a.dead
       if (
         onField &&
@@ -548,7 +591,19 @@ export function stage(canvas, labels, onPoint) {
       } else a.root.visible = false
       if (reduced && a.dead) a.root.visible = false
     }
-    if (preview) {
+    if (preview && detail) {
+      const lens = portraitLens(detail, canvas.clientWidth, canvas.clientHeight)
+      if (camera.zoom !== lens.zoom) {
+        camera.zoom = lens.zoom
+        camera.updateProjectionMatrix()
+      }
+      camera.position.set(0, lens.center, lens.distance)
+      camera.lookAt(0, lens.center, 0)
+      player.root.position.set(0, 0.1, 0)
+      player.shade.position.set(0, 0.11, 0)
+      player.root.rotation.y = turn
+      player.poseForRoster()
+    } else if (preview) {
       const aspect = camera.aspect
       // Give the lead a half step of depth. Keep the shoulder line clear
       // of the name and party controls on wide and narrow canvases.
@@ -557,7 +612,16 @@ export function stage(canvas, labels, onPoint) {
       const height = narrow
         ? Math.max(2.26, (actors.size === 4 ? 1.42 : 1.23) / aspect)
         : Math.max(canvas.clientWidth <= 900 ? 2.02 : 1.58, span / aspect)
-      const center = narrow ? 1.386 : 1.546
+      // Portrait seats use a horizontal strip just above the leader. Reserve
+      // that space in the plane of the lead, who stands in front of the rest.
+      const strip = canvas.clientWidth <= 900 && aspect < 1.2
+      const leadDepth = narrow ? 0.89 : 0.24
+      const leadSpan =
+        height - (leadDepth * 2 * Math.tan((fieldOfView * Math.PI) / 360)) / camera.zoom
+      const center = Math.max(
+        narrow ? 1.386 : 1.546,
+        strip ? 2.01 - (canvas.clientHeight <= 685 ? 0.19 : 0.23) * leadSpan : 0,
+      )
       camera.position.set(
         0,
         center,
@@ -568,7 +632,7 @@ export function stage(canvas, labels, onPoint) {
       for (const a of actors.values()) {
         a.poseForRoster()
         a.root.position.x = a.data.x * (narrow ? 0.305 : 0.445)
-        a.root.position.z = a === player ? (narrow ? 0.89 : 0.24) : a.data.z * (narrow ? 0.6 : 0.33)
+        a.root.position.z = a === player ? leadDepth : a.data.z * (narrow ? 0.6 : 0.33)
         a.shade.position.x = a.root.position.x
         a.shade.position.z = a.root.position.z
       }
@@ -600,7 +664,9 @@ export function stage(canvas, labels, onPoint) {
         height: canvas.clientHeight,
         bar,
       })
-      if (members.length > 1 && !formation) {
+      if (closeView()) {
+        view = roadLens(canvas.clientWidth, canvas.clientHeight, bar, magnification)
+      } else if (members.length > 1 && !formation) {
         const fit = partyView(
           camera,
           field,
@@ -664,6 +730,20 @@ export function stage(canvas, labels, onPoint) {
       camera,
     )
     camera.updateMatrixWorld()
+    // A companion can step directly between the chase camera and the hero
+    // during an orbit. Hide only that local costume until it clears the shot.
+    if (closeView()) {
+      crown.copy(player.root.position)
+      crown.y += 1.22
+      crown.applyMatrix4(camera.matrixWorldInverse)
+      for (const a of field) {
+        if (a === player || !a.root.visible) continue
+        companion.copy(a.root.position)
+        companion.y += 1.14
+        companion.applyMatrix4(camera.matrixWorldInverse)
+        if (blocksLeader(crown, companion)) a.root.visible = a.shade.visible = false
+      }
+    }
     shake = damp(shake, 0, 12, dt)
     light.intensity = damp(light.intensity, 0, 10, dt)
     fx.update(
@@ -771,12 +851,33 @@ export function stage(canvas, labels, onPoint) {
     if (preview || battle || window.parent !== window) return
     e.preventDefault()
     dirty = true
-    zoom = clamp(zoom + e.deltaY * 0.012, 5, 20)
+    if (closeView()) magnification = clamp(magnification + e.deltaY * 0.002, 0.74, 1.85)
+    else zoom = clamp(zoom + e.deltaY * 0.012, 5, 20)
   }
   return {
     setWorld,
     roster,
     resetScene,
+    inspect(mode) {
+      if (!preview) return
+      if (!detail || !mode) turn = 0
+      detail = mode
+      if (!mode) {
+        camera.zoom = 1.8
+        camera.updateProjectionMatrix()
+      }
+      invalidate()
+    },
+    rotate(amount) {
+      if (!detail) return
+      turn = amount ? turn + amount : 0
+      invalidate()
+    },
+    followLeader(value) {
+      follow = value
+      magnification = 1
+      invalidate()
+    },
     freeze(value) {
       frozen = value
       invalidate()
