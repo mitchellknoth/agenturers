@@ -144,6 +144,10 @@ test('spectators find the active opponent on arrival, guard and fresh Mark', () 
   const guard = { actor: hero, target: hero, action: 'guard' }
   const history = [mark, hit, guard, peer]
   assert.equal(watchedOpponent(hero, history, [regent]), regent)
+  // An ally can wound the next incarnation before the viewer joins.
+  const hunt = { id: regent.id, contributors: 1, creditMs: 0 }
+  assert.equal(watchedOpponent(hero, history, [regent], [hunt]), undefined)
+  assert.equal(watchedOpponent(hero, history, [regent], [{ ...hunt, creditMs: 1 }]), regent)
   assert.equal(watchedOpponent(hero, [guard, peer], [regent]), undefined)
   assert.equal(watchedOpponent(hero, [peer, mark, hit], [regent]), regent)
   assert.equal(watchedOpponent(hero, [...history, { ...guard, action: 'move' }], [regent]), undefined)

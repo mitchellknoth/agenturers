@@ -104,11 +104,14 @@ export function watchedRally(before, own, hunts) {
 
 // Watch links can open in the middle of a fight. Skip counters, allies and
 // self buffs. A later move or a full-health respawn ends the old framing.
-export function watchedOpponent(hero, events, foes) {
+export function watchedOpponent(hero, events, foes, hunts = []) {
   const last = events.findLast(
     (e) => e.actor === hero && ['strike', 'mark', 'move'].includes(e.action),
   )
   if (!last || last.action === 'move') return
+  // Guardian IDs survive respawn, but personal contribution credit never does.
+  const hunt = hunts.find((h) => h.id === last.target)
+  if (hunt && !(hunt.creditMs > 0)) return
   return foes.find((e) => e.id === last.target && e.inRange && e.hp > 0 && e.hp < e.maxHp)
 }
 

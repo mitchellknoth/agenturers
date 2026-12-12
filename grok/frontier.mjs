@@ -340,7 +340,7 @@ function update(s) {
       ? 'Tap to travel · Drag to look · Map to explore'
       : 'Rest to revive at Cinderwatch'
   // History can guide initial framing without reanimating previous turns.
-  const aimed = watch && watchedOpponent(self.id, before ? fresh : events, foes)
+  const aimed = watch && watchedOpponent(self.id, before ? fresh : events, foes, snapshot.hunts)
   const quarry = tracked && foes.find((e) => e.id === tracked.id)
   // Elites orbit their home by one unit. Stop inside that margin, even while
   // the quarry is respawning, so it cannot walk out of reach before the next turn.
