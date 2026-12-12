@@ -142,13 +142,31 @@ try {
   await capture('spectator',cap.self.id)
   const beforeRollback = await guestReady()
   const risk = s => s.enemies.find(e=>e.id===s.battle.target).forecast
-  const f = risk(beforeRollback)
+  // A Watchfire reader adds a confirmation for Guard to this charge.
+  // Validate that addition independently of the older Mark forecast.
+  async function chargedForecast(state) {
+    const {tools} = await client.listTools()
+    const supports = name => Object.hasOwn(tools.find(t=>t.name===name).inputSchema.properties,'signal')
+    const canQuote = supports('act_in_world')
+    assert.equal(supports('companion_turn'),canQuote)
+    const forecast = risk(state)
+    assert.deepEqual(risk(await watch(cap)),forecast)
+    assert.equal(Object.hasOwn(forecast,'guardBasis'),canQuote)
+    const {guardBasis,...shared} = forecast
+    if (canQuote) {
+      const {binding,...facts} = guardBasis
+      assert.match(binding,/^[0-9a-f]{64}$/)
+      assert.deepEqual(facts,{captain:cap.self.id,rev:6,target:lantern,hp:27,cost:3})
+    }
+    return shared
+  }
+  const f = await chargedForecast(beforeRollback)
   assert.deepEqual([f.incomingDamage,f.markCounterDamage,f.guardedDamage],[12,9,3])
   const lanternView = beforeRollback.enemies.find(e=>e.id===beforeRollback.battle.target)
   assert.match(oldWarning(lanternView,12,false).text,/−12 HP · Lethal/)
   await boot(1)
   await owner(dusk)
-  assert.deepEqual(risk(await guestReady()),f)
+  assert.deepEqual(await chargedForecast(await guestReady()),f)
   // Decide from the pre-rollback public advice. No fresh version nonce is required.
   const decision = {action:f.markCounterDamage < beforeRollback.self.hp && f.incomingDamage >= beforeRollback.self.hp ? 'mark':'guard'}
   if (decision.action === 'mark') decision.target = beforeRollback.battle.target
