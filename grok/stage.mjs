@@ -881,9 +881,9 @@ export function stage(canvas, labels, onPoint, onBeat) {
     fx.update(
       dt,
       valid,
-      (b, pos, color, amount) => {
+      (b, pos, color, amount, style) => {
         watchfire.contact(b)
-        b.play('hit')
+        b.play('hit', style)
         sampleActor(b, 0)
         light.color.setHex(color)
         light.position.copy(pos)

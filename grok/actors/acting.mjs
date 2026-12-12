@@ -49,10 +49,72 @@ export function actStrike(style, time, timing, chest, head, arms, hands) {
   }
 }
 
-export function reactToHit(kind, time, recoil, body, chest, head, arms) {
+const kneeDepth = { sweep: 0.05, flight: 0.069, spell: 0.078, brand: 0.137 }
+
+// Let the torso take the blow before the legs catch up. The screen hit,
+// creature pose and next counter all use the original contact clock.
+export function yieldAtKnees(style, time) {
+  if (time >= 0.32) return 0
+  const catchBeat =
+    style === 'spell' ? gesture(time, 0.126, 0.217, 0.32) : gesture(time, 0.015, 0.126, 0.32)
+  return (kneeDepth[style] ?? 0) * catchBeat
+}
+
+export function reactToHit(kind, style, time, recoil, body, chest, head, arms) {
   // A delayed muscular catch follows the immediate contact recoil.
   const catchBeat = gesture(time, 0.035, 0.13, 0.32)
-  if (kind === 'wraith') {
+  const spirit = kind === 'wraith'
+  const king = kind === 'king'
+  const loose = spirit ? 1 : king ? 0.72 : 0.63
+  const drag = loose * catchBeat
+  const snap = loose * recoil
+  if (king) {
+    // Brace the long props away from the crown and hips as the chest turns.
+    arms[0].rotation.x -= 0.82 * recoil
+    arms[1].rotation.x -= 0.44 * recoil
+  }
+  if (style === 'sweep') {
+    // Let the cut turn the shoulders. The trailing arm opens late.
+    chest.rotation.y += 0.61 * snap - 0.32 * drag
+    chest.rotation.z += 0.367 * snap
+    arms[1].rotation.z += (king ? 0.65 : 1.14) * drag
+    arms[0].rotation.x -= 0.75 * drag
+    head.rotation.y -= 0.51 * snap
+    if (spirit) {
+      body.position.x += 0.084 * catchBeat
+      body.rotation.x += 0.094 * recoil
+      body.position.y += 0.086 * recoil
+    }
+  } else if (style === 'flight') {
+    // Fold around the narrow impact, one shoulder higher than the other.
+    chest.rotation.x += 0.62 * recoil + 0.11 * drag
+    chest.rotation.y -= 0.37 * snap
+    chest.rotation.z -= 0.153 * snap
+    head.rotation.x += 0.35 * recoil
+    arms[0].rotation.x -= 0.82 * drag
+    arms[1].rotation.z += 0.22 * recoil
+    if (!king) arms[1].rotation.x -= 0.77 * drag
+    if (spirit) {
+      body.position.z -= 0.105 * catchBeat
+      body.position.y += 0.035 * recoil
+    }
+  } else if (style === 'spell') {
+    // Lift both elbows and leave them suspended through the crest.
+    arms[0].rotation.z -= (king ? 0.23 : 1.44) * drag
+    if (king) arms[0].rotation.x -= 0.81 * drag
+    arms[1].rotation.z += (king ? 0.99 : 1.61) * drag
+    arms[1].rotation.x -= 0.42 * drag
+    chest.rotation.x += 0.43 * drag + 0.13 * recoil
+    head.rotation.x -= 0.062 * snap
+    if (spirit) body.position.y += 0.112 * catchBeat
+  } else if (style === 'brand') {
+    // The seal pins the shoulders down until the mark catches.
+    chest.rotation.x += 0.32 * recoil + 0.235 * drag
+    head.rotation.x += 0.44 * recoil + 0.32 * drag
+    arms[0].rotation.z -= (king ? 0.06 : 0.45) * snap
+    arms[1].rotation.z += 0.45 * snap
+    if (spirit) body.position.y -= 0.012 * catchBeat
+  } else if (spirit) {
     body.position.y += 0.14 * catchBeat
     chest.rotation.z += 0.35 * recoil - 0.22 * catchBeat
     arms[1].rotation.z += 0.67 * catchBeat

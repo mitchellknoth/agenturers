@@ -3,7 +3,7 @@ import { buildModel, kinds, runeColor, trimColor } from './actors/models.mjs'
 import { guardianFor } from './actors/guardians.mjs'
 import { battleCarriage, fieldCarriage, rosterPose } from './actors/poses.mjs'
 import { pilotFor } from './actors/pilots.mjs'
-import { actStrike, reactToHit } from './actors/acting.mjs'
+import { actStrike, reactToHit, yieldAtKnees } from './actors/acting.mjs'
 import { technique, timing } from './actors/combat.mjs'
 import { animateSigil, buildSigil, isSigil } from './actors/sigils.mjs'
 import { carryProps } from './actors/hand-poses.mjs'
@@ -84,7 +84,8 @@ export function createActor(kind, alias, id) {
     run = 0,
     action = '',
     elapsed = 0
-  let hurt = 1,
+  let impactStyle,
+    hurt = 1,
     level = 2,
     death = -1,
     moveTime = 0,
@@ -116,7 +117,7 @@ export function createActor(kind, alias, id) {
     animateSigil(motif, type, age, 0)
   }
 
-  function play(next) {
+  function play(next, delivered) {
     if (disposed || death >= 0) return
     if (next === 'die') {
       death = 0
@@ -124,8 +125,10 @@ export function createActor(kind, alias, id) {
       level = 2
       hurt = 1
     } else if (next === 'move') moveTime = 0.32
-    else if (next === 'hit') hurt = 0
-    else if (next === 'level') level = 0
+    else if (next === 'hit') {
+      hurt = 0
+      impactStyle = delivered
+    } else if (next === 'level') level = 0
     else if (Object.hasOwn(duration, next)) {
       action = next
       attackStyle = technique(kind, next)
@@ -237,6 +240,7 @@ export function createActor(kind, alias, id) {
       )
       hands[i].rotation.x = -0.2 - 0.16 * Math.max(0, -leg) - 0.89 * guard - 0.41 * cast
     }
+    const sink = canEquip || floating ? 0 : yieldAtKnees(impactStyle, hurt)
     if (!floating && death < 0) {
       const driving = style === 'sweep' || style === 'rend'
       let transfer = 0.055 * cut
@@ -253,7 +257,8 @@ export function createActor(kind, alias, id) {
         0.034 * sprint +
         0.18 * rest +
         0.12 * guard +
-        0.055 * recoil
+        0.055 * recoil +
+        sink
       // Extend the settled pilot stance. Fade back to the combat and stride
       // height before loading a planted leg into a lunge or a full step.
       const upright = canEquip ? 0.042 * (1 - stride) *
@@ -345,7 +350,14 @@ export function createActor(kind, alias, id) {
     }
     if (style === 'sweep' || style === 'flight' || style === 'spell')
       actStrike(style, elapsed, profile, chest, head, arms, hands)
-    if (recoil && !canEquip) reactToHit(kind, hurt, recoil, body, chest, head, arms)
+    if (recoil && !canEquip) reactToHit(kind, impactStyle, hurt, recoil, body, chest, head, arms)
+    if (kind === 'king') {
+      // Gather the long hem as the knees bend. Counter the torso roll
+      // so it clears the terrace on both the hit and the reply.
+      mantle.scale.y = 0.985 - 0.146 * draw - 0.149 * recoil - 0.52 * sink
+      mantle.rotation.x += (0.22 - 0.88 * chest.rotation.x) * recoil
+      mantle.rotation.z -= chest.rotation.z * 0.78
+    }
     chest.rotation.x += 0.24 * rest + 0.24 * guard - 0.34 * recoil
     head.rotation.x -= 0.17 * guard + 0.19 * recoil
     arms[1].rotation.x -= 0.86 * guard + 0.48 * rest
