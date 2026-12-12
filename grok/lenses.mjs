@@ -80,14 +80,15 @@ export function partyPortrait(count, width, height, turn = 0) {
   const seats = count === 4 ? [1, 0, 2, 3] : count === 3 ? [1, 0, 2] : count === 2 ? [0, 1] : [0]
   const offsets = seats.map((place, i) => {
     const x = (place - (count - 1) * 0.5) * space
-    const z = i === 0 ? 0.085 : i === 2 ? -0.18 : -0.054
-    return { x, z, yaw: i === 0 ? 0 : -0.16 * x }
+    const z = i === 0 ? 0.1 : i === 2 ? -0.225 : -0.068
+    const yaw = count === 1 ? 0 : i === 0 ? 0.07 : i === 3 ? -0.39 : -Math.sign(x) * 0.22
+    return { x, z, yaw }
   })
   // As the outer elbow turns toward the lens it projects farther sideways.
   // Ease to the full orbit allowance by the first 30-degree inspection step.
-  const straightMargin = count <= 2 ? 1.05 : count === 4 && upright ? 1.18 : 0.95
+  const straightMargin = count === 4 && upright ? 1.18 : count === 2 ? 1.14 : 1.07
   const turnWeight = Math.min(1, Math.abs(Math.sin(turn / 2)) / Math.sin(Math.PI / 12))
-  const margin = straightMargin + (1.18 - straightMargin) * turnWeight
+  const margin = straightMargin + (1.23 - straightMargin) * turnWeight
   const actorWidth = (count - 1) * space + margin
   const top = Math.min(0.2, Math.max(0.11, 78 / height))
   const view = Math.max(1.49, actorWidth / aspect)

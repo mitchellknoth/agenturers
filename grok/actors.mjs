@@ -131,6 +131,7 @@ export function createActor(kind, alias, id) {
   function update(dt, moving = false, distance, inBattle = false) {
     if (disposed || death >= 0.82 || !Number.isFinite(dt) || dt < 0) return
     if (posedForRoster) {
+      root.scale.setScalar(1)
       for (let i = 0; i < 2; i++) {
         hips[i].rotation.set(0, 0, 0, 'XYZ')
         bone['ankle' + (i ? 1 : -1)].rotation.set(0, 0, 0)
@@ -465,9 +466,9 @@ export function createActor(kind, alias, id) {
   // Apply the selection pose after the animation sample. Preview instances
   // are discarded when entering the world, so field grips remain equipped.
   const pilot = design && canEquip ? alias.trim().toLowerCase() : 'marshal'
-  function poseForRoster() {
+  function poseForRoster(seat) {
     relaxHands()
-    rosterPose(bone, pilot, root.rotation.y, age)
+    root.scale.setScalar(rosterPose(bone, pilot, root.rotation.y, age, seat))
     posedForRoster = true
   }
   function dispose() {
