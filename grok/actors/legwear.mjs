@@ -144,16 +144,42 @@ export function pilotLegwear(w, hip, knee, side, { order, slim }) {
     (u, v) => upper(0.5 + side * (0.237 + 0.012 * u), 0.13 + 0.85 * v, 0.0014),
     true,
   )
+  if (order === 0 && side === -1) {
+    // A riding reinforcement follows the outer thigh, with the bias seam
+    // sweeping forward toward the knee. Its bound edge shares the same cut.
+    const facingPoint = (u, t, extra = 0) => upper(
+      side * (-0.055 + 0.31 * u + 0.085 * t),
+      0.40 + t * (0.34 + 0.11 * u),
+      0.0045 + extra,
+    )
+    w.shell(hip, (u, t) => shade.setHex(0x502733).lerp(bindingDye,
+      0.17 + 0.29 * u + 0.12 * Math.sin(Math.PI * t)).getHex(), 12, 8, facingPoint, true)
+    w.shell(hip, 0x683a43, 12, 1, (u, t) => facingPoint(u, 0.96 + 0.04 * t, 0.0015), true)
+    w.shell(hip, 0xc5a780, 2, 8, (u, t) => facingPoint(0.27 + 0.035 * u, t, 0.0016), true)
+  }
   if (work) {
     // The folded pocket is sewn flat against the outer leg above the knee.
-    const flap = (u, v, offset) =>
-      upper(
+    const fieldPocket = order === 1 && side === 1
+    // The smith's work pocket is sewn to the trousers below the hip crease.
+    const pocket = (u, t, offset) => upper(
+      -0.085 + 0.30 * u,
+      0.28 + 0.038 * u + (0.41 - 0.065 * Math.abs(2 * u - 1)) * t,
+      offset,
+    )
+    if (fieldPocket) {
+      const face = (u, t, lift = 0) => pocket(u, t, 0.004 + 0.004 * Math.sin(Math.PI * u) + lift)
+      w.shell(hip, 0x373842, 12, 8, face, true)
+      w.shell(hip, 0x58535a, 12, 1, (u, t) => face(u, 0.94 + 0.03 * t, 0.0016), true)
+    }
+    const flap = (u, v, offset) => fieldPocket
+      ? pocket(u, 0.04 + 0.28 * v + 0.065 * Math.sin(Math.PI * u) * v, 0.008 + offset)
+      : upper(
         side * (0.085 + 0.19 * u),
         0.49 + 0.028 * u + 0.16 * v - 0.055 * v * Math.abs(2 * u - 1),
         offset,
       )
     w.shell(hip, 0x42454c, 8, 4, (u, v) => flap(u, v, 0.004 + 0.003 * Math.sin(Math.PI * u)), true)
-    w.shell(hip, facing, 8, 1, (u, v) => flap(u, 0.87 + 0.13 * v, 0.008), true)
+    w.shell(hip, fieldPocket ? 0x807562 : facing, 8, 1, (u, v) => flap(u, 0.87 + 0.13 * v, 0.008), true)
     w.shell(hip, trim, 2, 2, (u, v) => flap(0.63 + 0.07 * u, 0.65 + 0.18 * v, 0.01), true)
   }
   function shin(u, y, extra = 0) {

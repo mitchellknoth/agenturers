@@ -63,8 +63,20 @@ export function fitSash(w, chest, tile, shell) {
     const relief = 0.0005 + (0.005 + pleat) * front + lift - tuck - 0.24 * Math.max(0, y - 0.104)
     return [x + s * relief, y, z + f * relief]
   }
+  const pressed = tile <= 4 || tile === 10
   const face = (u, t) => {
     const a = tau * (u - 0.5)
+    if (pressed) {
+      // Bias folds gather into the fastening and open across the far hip.
+      const across = Math.sin(a - seat)
+      const ridge = 0.43 + 0.29 * across
+      const dart = Math.exp(-(((t - ridge) / 0.21) ** 2))
+      const depth = Math.exp(-(((t - ridge - 0.26) / 0.25) ** 2))
+      return mix.copy(dye)
+        .lerp(light, 0.1 + 0.42 * dart + 0.12 * (1 - t))
+        .multiplyScalar(0.9 + 0.1 * Math.cos(a) - 0.24 * depth)
+        .getHex()
+    }
     const folded = 0.5 + 0.5 * Math.cos(tau * (1.3 * t + 0.25 * Math.sin(a - seat)))
     return mix
       .copy(dye)
@@ -93,11 +105,20 @@ export function fitSash(w, chest, tile, shell) {
   // A stitched overlap travels from the keeper diagonally across the
   // front. It narrows to a tucked point well before the hand at the hip.
   const angleSpan = cut === 'slide' ? 0.86 : cut === 'frog' ? 1.65 : 1.9
+  function turnback(u, t) {
+    const arch = Math.sin(Math.PI * u)
+    const lip = Math.exp(-((t - 0.17) ** 2) * 50)
+    const shadow = Math.exp(-((t - 0.78) ** 2) * 19)
+    return mix.copy(dye)
+      .lerp(light, 0.41 + 0.47 * lip + 0.1 * arch)
+      .multiplyScalar(1 - 0.3 * shadow)
+      .getHex()
+  }
   w.shell(
     chest,
-    facing,
+    pressed ? turnback : facing,
     13,
-    2,
+    pressed ? 4 : 2,
     (u, t) => {
       const arc = Math.sin(Math.PI * u)
       const breadth = cut === 'slide' ? 0.14 : cut === 'wing' ? 0.68 : 0.4
@@ -178,7 +199,9 @@ export function fitSash(w, chest, tile, shell) {
 
   // The free tab grows from the fastening. Sample a quiet piece of each
   // pilot's existing printed cloth. All layers acquire the skirt's four bends.
-  if (tile === 2 || tile === 3) return [] // Existing satchel webbing and long two-color wrap.
+  // The wardens' lower facings are fitted to the moving thigh. The scout
+  // and seer retain their existing satchel webbing and long wrap.
+  if (tile <= 3) return []
   const span = cut === 'slide' ? 0.8 : cut === 'wing' ? 1.03 : cut === 'crescent' ? 0.85 : 0.66
   const swatch = [0.92, 0.77, 0.13, 0.25, 0.79, 0.57, 0.28, 0.77, 0.21, 0.77, 0.19, 0.81, 0.8][tile]
   function tab(u, t) {
@@ -199,7 +222,7 @@ export function fitSash(w, chest, tile, shell) {
       front = Math.cos(a)
     const spread = 0.006 + flow * (0.018 + 0.006 * Math.cos(tau * u)) + 0.02 * t
     const y = root[1] - down
-    const isShort = tile === 0 || tile === 1 || tile === 5 || tile === 12
+    const isShort = tile === 5 || tile === 12
     const support = isShort ? root : shell(a, MathUtils.clamp((0.104 - y) / (0.104 - shell(a, 1)[1]), 0, 1))
     const ease = (isShort ? spread : 0.0035 + 0.006 * flow + 0.003 * t) * MathUtils.smoothstep(t, 0, 0.12)
     return [
