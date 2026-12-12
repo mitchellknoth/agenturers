@@ -7,6 +7,7 @@ const companions = new Map(pilots.map(({ name, role }) => [name, { name, role }]
 export const lessons = {
   Glasswing: ['trace', 'wellspring'],
   Ironwright: ['cover', 'challenge'],
+  Pathfinder: ['quarry', 'volley'],
 }
 
 export const partySchema = z

@@ -133,9 +133,10 @@ function forecast(hero, enemy, phase, activeRole, setup, skill) {
   const marked = enemy.markedMs > 0
   const markedStrike = activeRole === 'ranger' ? 8 : 4
   const spring = setup === 'wellspring' ? 6 : 0
-  const strikeBase = strike + spring + (setup === 'challenge' ? 6 : 0)
+  const quarry = skill === 'quarry' && enemy.hp * 2 <= enemy.maxHp ? 4 : 0
+  const strikeBase = strike + quarry + spring + (setup === 'challenge' ? 6 : 0)
   const strikeWithoutMark = strikeBase + (setup === 'trace' ? markedStrike : 0)
-  const markWithoutMark = mark + spring
+  const markWithoutMark = mark + spring + (setup === 'volley' ? 8 : 0)
   const incoming = enemy.level * (charged ? 8 : 4)
   const guarded = charged ? Math.ceil(incoming / 4) : Math.max(1, incoming - 6)
   const ward = hero.sigil === 'stone' ? 3 : 0
@@ -163,6 +164,8 @@ function forecast(hero, enemy, phase, activeRole, setup, skill) {
   const attackCounter = prediction.attackCounterDamage ?? (hero.guard ? prediction.guardedDamage : prediction.incomingDamage)
   if ((skill === 'trace' || skill === 'challenge') && enemy.hp > prediction.markDamage && hero.hp > attackCounter)
     prediction.prepares = { mark: skill }
+  if (skill === 'volley' && (marked || setup === 'trace') && enemy.hp > prediction.strikeDamage && hero.hp > attackCounter)
+    prediction.prepares = { strike: skill }
   if (skill === 'cover' && hero.hp > prediction.guardedDamage)
     prediction.prepares = { guard: skill }
   if (skill === 'wellspring' && hero.hp + restHp(hero) > prediction.restCounterDamage)
@@ -414,7 +417,7 @@ export class WorldRoom {
     const mode = publicParty(
       hero,
       this.first(
-        'SELECT p.companions,p.turn,p.glasswing,p.ironwright,p.setup,e.id AS target FROM parties p LEFT JOIN enemies e ON e.id=p.target AND e.life=p.life WHERE p.player=?',
+        'SELECT p.companions,p.turn,p.glasswing,p.ironwright,p.pathfinder,p.setup,e.id AS target FROM parties p LEFT JOIN enemies e ON e.id=p.target AND e.life=p.life WHERE p.player=?',
         hero.id
       )
     )
@@ -472,13 +475,13 @@ export class WorldRoom {
         })
       }
       const range = distance(enemy)
-      if (range <= 48)
-        enemies.push({
-          ...enemy,
-          distance: range,
-          inRange: mode?.battle ? mode.battle.target === enemy.id : range <= reach,
-          forecast: enemy.hp ? forecast(hero, enemy, row.phase, actor?.role, mode?.battle?.target === enemy.id ? mode.battle.setup : null, mode?.battle?.target === enemy.id ? training?.[actor.name] : null) : null
-        })
+      if (range > 48) continue
+      const target = mode?.battle?.target === enemy.id
+      const prediction = enemy.hp ? forecast(hero, enemy, row.phase, actor?.role,
+        target ? mode.battle.setup : null, target ? training[actor.name] : null) : null
+      // Unplayed training choices are private. Everyone sees actual damage and committed setups.
+      if (!owner && prediction) delete prediction.prepares
+      enemies.push({ ...enemy, distance: range, inRange: mode?.battle ? target : range <= reach, forecast: prediction })
     }
     const earned = new Set(
       this.rows('SELECT enemy FROM trophies WHERE player=?', id).map((t) => t.enemy)
@@ -787,7 +790,7 @@ export class WorldRoom {
       )
       this.event(p.id, e.id, a.action, hit, e.x, e.z)
     }
-    const protectedHp = raisingGuard && next.guardedDamage < next.incomingDamage
+    const protectedHp = raisingGuard && next.guardedDamage < (next.attackCounterDamage ?? next.incomingDamage)
     if (guest && (hit > 0 || heal > 0 || protectedHp)) {
       // row.life is the life on entry, including when this turn dealt the finishing hit.
       this.sql.exec('DELETE FROM companion_credit WHERE enemy=? AND (life<>? OR time<?)',
@@ -802,8 +805,19 @@ export class WorldRoom {
     const prepared = next.prepares?.[a.action]
     const record = { foe, damage: hit, counter: 0, ...(prepared && { setup: prepared }) }
     if (setup && !defensive) {
-      const base = forecast(p, e, row.phase, activeRole)
+      const base = forecast(p, e, row.phase, activeRole, null, skill)
       if (hit > (mark ? base.markDamage : base.strikeDamage)) record.applied = setup
+    }
+    const ordinary = p.guard ? next.guardedDamage : next.incomingDamage
+    const damage = defensive
+      ? (a.action === 'rest' ? next.restCounterDamage : next.guardedDamage)
+      : next.attackCounterDamage ?? ordinary
+    if (!defensive && hp && damage < ordinary) record.applied = 'cover'
+    const quarryApplied = skill === 'quarry' && a.action === 'strike' &&
+      hit > forecast(p, e, row.phase, activeRole, setup).strikeDamage
+    if (quarryApplied) {
+      if (record.applied) record.passive = 'quarry'
+      else record.applied = 'quarry'
     }
     if (hp) {
       if (hunt)
@@ -812,10 +826,6 @@ export class WorldRoom {
           e.id,
           (row.phase + 1) % 3
         )
-      const ordinary = p.guard ? next.guardedDamage : next.incomingDamage
-      const damage = defensive ? (a.action === 'rest' ? next.restCounterDamage : next.guardedDamage)
-        : next.attackCounterDamage ?? ordinary
-      if (!defensive && damage < ordinary) record.applied = 'cover'
       p.guard = 0
       p.hp -= damage
       this.event(e.id, p.id, 'strike', damage, p.x, p.z)

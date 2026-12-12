@@ -433,13 +433,13 @@ test('a pre-training party upgrades in workerd and exposes its benched build thr
   sdk = await connect()
   const inspect = async () => (await call('inspect_world', { token })).structuredContent
   const initial = await inspect()
-  assert.deepEqual(initial.tactics.training, { Glasswing: null, Ironwright: null })
+  assert.deepEqual(initial.tactics.training, { Glasswing: null, Ironwright: null, Pathfinder: null })
   assert.ok(initial.tactics.legalActions.includes('train'))
   const args = { action: 'train', token, rev: 0, member: 'Glasswing', skill: 'trace', brief: true }
   for (const invalid of [{ member: 'Pathfinder' }, { skill: 'echo' }, { action: 'guard' }, { skill: undefined }])
     assert.ok((await call('act_in_world', { ...args, ...invalid })).isError)
   const brief = (await call('act_in_world', args)).structuredContent
-  assert.deepEqual(brief.tactics.training, { Glasswing: 'trace', Ironwright: null })
+  assert.deepEqual(brief.tactics.training, { Glasswing: 'trace', Ironwright: null, Pathfinder: null })
   assert.ok(!('events' in brief))
   assert.equal((await call('act_in_world', args)).structuredContent.self.rev, 1)
   await worker.restart()
@@ -641,4 +641,75 @@ test('independent workerd SDK sessions wait for committed party turns and revoca
   assert.equal(backInField.self.rev, 9)
   assert.equal(backInField.self.kills, 1)
   assert.equal(backInField.battle, null)
+})
+
+test('release-16 room upgrades, then two assigned Bots pass Volley to Challenge on the captain ledger', async t => {
+  const worker = await testWorld(t)
+  async function chat() {
+    const c = new Client({ name: 'formation-trial', version: '1' })
+    await c.connect(new StreamableHTTPClientTransport(new URL('/mcp', worker.origin)))
+    t.after(() => c.close())
+    return async (name, args) => {
+      const r = await c.callTool({ name, arguments: args })
+      assert.ok(!r.isError, JSON.stringify(r.content))
+      return r.structuredContent
+    }
+  }
+  let lead = await chat()
+  const glass = await lead('enter_world', { name: 'Glasswing', role: 'seer', party: ['Pathfinder', 'Ironwright'] })
+  const ranger = await lead('enter_world', { name: 'Pathfinder', role: 'ranger' })
+  const warden = await lead('enter_world', { name: 'Ironwright', role: 'warden' })
+  await worker.stop()
+  const file = (await readdir(worker.stateDirectory, { recursive: true })).find(f => f.endsWith('.sqlite') && f.includes('WorldRoom'))
+  const db = new DatabaseSync(join(worker.stateDirectory, file))
+  try {
+    db.exec("ALTER TABLE parties DROP COLUMN ironwright; ALTER TABLE parties DROP COLUMN pathfinder; UPDATE parties SET glasswing='trace'; UPDATE enemies SET hp=120,maxHp=120,life=7 WHERE id='e-0'")
+    db.prepare("UPDATE players SET xp=100,level=3 WHERE id=?").run(glass.self.id)
+  } finally { db.close() }
+  await worker.restart()
+  lead = await chat()
+  const [path, iron] = await Promise.all([chat(), chat()])
+  const auth = g => ({ token: g.token, expectedHero: g.self.id })
+  const captain = glass.self.id
+  const target = { target: 'e-0' }
+  let rev = 0
+  async function turn(send, name, args) {
+    await delay(320)
+    const body = { ...args, rev: rev++ }
+    const r = await send(name, body)
+    assert.equal((await send(name, body)).self.rev, rev)
+    return r
+  }
+  const act = (action, extra) => turn(lead, 'act_in_world', { ...auth(glass), action, ...extra })
+  const guest = (send, g, action) => turn(send, 'companion_turn', { ...auth(g), captain, action, ...target })
+  const inspect = () => lead('inspect_world', auth(glass))
+  const training = (await inspect()).tactics.training
+  assert.deepEqual(training, { Glasswing: 'trace', Ironwright: null, Pathfinder: null })
+  for (const [member, skill, g] of [['Pathfinder','volley',ranger], ['Ironwright','challenge',warden]]) {
+    await act('assign', { member, controller: g.self.id })
+    assert.equal((await act('train', {member, skill, brief:true})).tactics.training[member], skill)
+  }
+  await act('engage', target)
+  const primed = await act('mark', target)
+  assert.equal(primed.battle.setup,'trace')
+  const strike = await guest(path, ranger, 'strike')
+  assert.equal(strike.battle.setup,'volley')
+  const enemy = s => s.enemies.find(e => e.id === target.target)
+  assert.equal(enemy(primed).hp - enemy(strike).hp,19)
+  assert.equal(enemy(strike).forecast.markDamage,17)
+  const mark = await guest(iron, warden, 'mark')
+  assert.equal(mark.battle.setup,'challenge')
+  assert.equal(enemy(strike).hp - enemy(mark).hp,17)
+  const last = await act('strike', target)
+  assert.equal(enemy(mark).hp - enemy(last).hp,22)
+  const watched = await lead('watch_world', { id: captain, replay:true })
+  for (const s of [strike,mark,watched]) {
+    assert.ok(!('training' in s.tactics || 'controllers' in s.tactics))
+    assert.ok(!('prepares' in enemy(s).forecast))
+    assert.ok(!JSON.stringify(s.replay ?? []).includes(ranger.self.id))
+  }
+  assert.deepEqual(watched.replay.slice(-3).map(r => [r.applied, r.setup]), [
+    [undefined,'volley'], ['volley','challenge'], ['challenge',undefined]
+  ])
+  assert.equal((await path('inspect_world',auth(ranger))).self.rev,0)
 })
