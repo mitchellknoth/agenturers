@@ -21,7 +21,7 @@ export function createActor(kind, alias, id) {
   const key = design ?? kind
   let entry = library.get(key)
   if (!entry) {
-    const template = buildModel(kind, design)
+    const template = buildModel(kind, design, alias)
     // Measure before adding combat FX. Include the floating idle offset and
     // room for the moving headdress above the standing silhouette.
     const idleClearance = guardian?.idleClearance ?? (kind === 'wraith' ? 0.25 : 0.16)
@@ -144,7 +144,8 @@ export function createActor(kind, alias, id) {
     body.rotation.set(-0.06 * stride + 0.15 * cut - 0.22 * recoil, 0, -1.39 * easeFall)
     // Lift the pelvis as it turns onto its side so the fallen shoulder rests on the floor.
     body.position.y += 0.68 * easeFall
-    chest.position.z = (style === 'sweep' || style === 'rend' ? 0.19 * cut - 0.1 * wind : 0) - 0.1 * recoil
+    chest.position.z =
+      (style === 'sweep' || style === 'rend' ? 0.19 * cut - 0.1 * wind : 0) - 0.1 * recoil
     chest.rotation.set(
       0.024 * breathe + 0.16 * rest + 0.17 * sprint,
       0.1 * step * stride + 0.62 * wind - 0.78 * cut,
@@ -192,7 +193,11 @@ export function createActor(kind, alias, id) {
         }
         const down = 0.99 + body.position.y - 0.115 - lift
         const bend = Math.acos(
-          clamp((down * down + reach * reach - thigh * thigh - shin * shin) / (2 * thigh * shin), -1, 1),
+          clamp(
+            (down * down + reach * reach - thigh * thigh - shin * shin) / (2 * thigh * shin),
+            -1,
+            1,
+          ),
         )
         hips[i].rotation.x =
           kneeOffset -
@@ -239,8 +244,24 @@ export function createActor(kind, alias, id) {
       seal.rotation.set(-0.18, 0.24, p * 3.8)
       seal.scale.setScalar(0.22 + cast)
     }
+    if (canEquip) {
+      const breath = Math.sin(age * 1.8)
+      const sway = Math.sin(age * 1.28 + 0.7)
+      // The planted legs stay on the IK chain. Upper-body counterweight and
+      // lagging ribbons carry the recoil through softer overlapping arcs.
+      chest.rotation.z += 0.025 * sway * (1 - stride) + 0.095 * draw - 0.065 * cut
+      head.rotation.y += 0.095 * sway * (1 - stride) * (1 - pulse)
+      bone.tresses.rotation.x = 0.035 * breath + 0.2 * stride + 0.12 * recoil
+      bone.tresses.rotation.z = 0.035 * sway - 0.12 * chest.rotation.y
+      mantle.rotation.x += 0.14 * stride + 0.14 * wind + 0.05 * breath
+      mantle.rotation.y = -0.26 * chest.rotation.y + 0.045 * sway
+      const blink = T.MathUtils.euclideanModulo(age, 4.3)
+      bone.lashes.scale.y = blink < 0.16 ? Math.max(0.08, Math.abs(blink - 0.08) / 0.08) : 1
+      arms[1].rotation.y += 0.09 * sway + 0.2 * wind
+    }
     if (motif && dt > 0 && death < 0) {
-      const power = equipped === 'ember' ? cut : equipped === 'stone' ? Math.max(guard, recoil) : rest
+      const power =
+        equipped === 'ember' ? cut : equipped === 'stone' ? Math.max(guard, recoil) : rest
       animateSigil(motif, equipped, age, power)
     }
     sparks.visible = hurt < 0.27

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { buildAdventurer } from './adventurer.mjs'
 import { finishRegalia } from './regalia.mjs'
 import { forge, joint } from './forge.mjs'
 
@@ -14,7 +15,94 @@ export const kinds = Object.keys(palettes)
 export const trimColor = (kind) => palettes[kind][2]
 export const runeColor = (kind) => palettes[kind][4]
 
-export function buildModel(kind, design) {
+function armament(
+  { gem, rod, plate, ring },
+  palm,
+  kind,
+  s,
+  design,
+  [iron, steel, trim, cloth, rune],
+) {
+  const king = kind === 'king'
+  if (kind === 'warden' && s === 1 && !design?.replaceShield) {
+    const face = [
+      [-0.21, 0.27],
+      [0, 0.36],
+      [0.21, 0.27],
+      [0.19, -0.12],
+      [0, -0.41],
+      [-0.19, -0.12],
+    ]
+    plate(palm, trim, face, 0.1, 0.08)
+    plate(
+      palm,
+      iron,
+      face.map(([x, y]) => [x * 0.83, y * 0.88]),
+      0.137,
+      0.1,
+    )
+    rod(palm, rune, [0, -0.22, 0.205], [0, 0.22, 0.2], 0.018, 0.018, true)
+    for (const sign of [-1, 1])
+      rod(palm, trim, [0, 0.005, 0.248], [sign * 0.13, 0.13, 0.175], 0.025, 0.011)
+  }
+  if ((kind === 'warden' || king) && s === -1 && !design?.replaceWeapon) {
+    // Sword held point-up on the outside of the silhouette.
+    const blade = joint(palm, 'sword', -0.06, 0, 0.11)
+    blade.rotation.z = 0.22
+    rod(blade, iron, [0, -0.13, 0], [0, 0.15, 0], 0.037)
+    rod(blade, trim, [-0.18, 0.08, 0], [0.18, 0.08, 0], 0.027)
+    plate(
+      blade,
+      steel,
+      [
+        [-0.068, 0.11],
+        [0.068, 0.11],
+        [0.045, 0.84],
+        [0, 1.06],
+        [-0.045, 0.84],
+      ],
+      0,
+      0.043,
+    )
+    rod(blade, rune, [0, 0.16, 0.04], [0, 0.79, 0.04], 0.011, 0.004, true)
+  }
+  if (kind === 'seer' && s === -1 && !design?.replaceWeapon) {
+    rod(palm, trim, [0, -0.78, 0], [0, 1.13, 0], 0.035, 0.022)
+    ring(palm, trim, [0, 1.3, 0], 0.18, 0.027)
+    ring(palm, rune, [0, 1.3, 0], 0.11, 0.013, [0, 0.7, 0], true)
+    gem(palm, rune, [0, 1.3, 0], [0.054, 0.095, 0.054], null, true)
+    for (const sign of [-1, 1]) rod(palm, steel, [0, 1.04, 0], [sign * 0.19, 1.51, 0], 0.047, 0)
+  }
+  if (kind === 'ranger' && s === -1 && !design?.replaceWeapon) {
+    rod(palm, trim, [-0.08, 0.03, 0.08], [0.08, 0.03, 0.08], 0.016)
+    plate(
+      palm,
+      steel,
+      [
+        [-0.045, 0.03],
+        [0.045, 0.03],
+        [0.045, 0.24],
+        [-0.085, 0.43],
+        [-0.052, 0.19],
+      ],
+      0.08,
+      0.035,
+    )
+  }
+  if (kind === 'ranger' && s === 1) {
+    for (const sign of [-1, 1]) {
+      const elbow = [0.15, sign * 0.34, 0.08],
+        tip = [0.04, sign * 0.57, -0.03]
+      rod(palm, trim, [0.04, 0, 0.12], elbow, 0.043, 0.032)
+      rod(palm, cloth, elbow, tip, 0.032, 0.012)
+      rod(palm, rune, tip, [0.04, 0, -0.16], 0.006, 0.006, true)
+    }
+  }
+}
+
+export function buildModel(kind, design, alias) {
+  if (['warden', 'ranger', 'seer'].includes(kind))
+    return buildAdventurer(kind, design, alias, design?.palette ?? palettes[kind], armament)
   const [iron, steel, trim, cloth, rune] = design?.palette ?? palettes[kind]
   const workshop = forge(design?.surface)
   const { gem, rod, ring, plate, finish } = workshop
@@ -139,7 +227,13 @@ export function buildModel(kind, design) {
           [-0.464, 0.223, 0.388, trim],
           [-0.428, 0.208, 0.36, steel],
         ]) {
-          workshop.add(ankle, new T.BoxGeometry(1, 1, 1), color, [0, height + 0.438, 0.09], [width, 0.046, depth])
+          workshop.add(
+            ankle,
+            new T.BoxGeometry(1, 1, 1),
+            color,
+            [0, height + 0.438, 0.09],
+            [width, 0.046, depth],
+          )
         }
         for (let i = 0; i < 3; i++)
           rod(
@@ -185,80 +279,7 @@ export function buildModel(kind, design) {
       [stone ? 0.245 : 0.094, stone ? 0.22 : 0.105, stone ? 0.21 : 0.095],
     )
     const palm = joint(hand, 'grip' + s, 0, -0.26, 0.03)
-    if (kind === 'warden' && s === 1 && !design?.replaceShield) {
-      const face = [
-        [-0.21, 0.27],
-        [0, 0.36],
-        [0.21, 0.27],
-        [0.19, -0.12],
-        [0, -0.41],
-        [-0.19, -0.12],
-      ]
-      plate(palm, trim, face, 0.1, 0.08)
-      plate(
-        palm,
-        iron,
-        face.map(([x, y]) => [x * 0.83, y * 0.88]),
-        0.137,
-        0.1,
-      )
-      rod(palm, rune, [0, -0.22, 0.205], [0, 0.22, 0.2], 0.018, 0.018, true)
-      for (const sign of [-1, 1])
-        rod(palm, trim, [0, 0.005, 0.248], [sign * 0.13, 0.13, 0.175], 0.025, 0.011)
-    }
-    if ((kind === 'warden' || king) && s === -1 && !design?.replaceWeapon) {
-      // Sword held point-up on the outside of the silhouette.
-      const blade = joint(palm, 'sword', -0.06, 0, 0.11)
-      blade.rotation.z = 0.22
-      rod(blade, iron, [0, -0.13, 0], [0, 0.15, 0], 0.037)
-      rod(blade, trim, [-0.18, 0.08, 0], [0.18, 0.08, 0], 0.027)
-      plate(
-        blade,
-        steel,
-        [
-          [-0.068, 0.11],
-          [0.068, 0.11],
-          [0.045, 0.84],
-          [0, 1.06],
-          [-0.045, 0.84],
-        ],
-        0,
-        0.043,
-      )
-      rod(blade, rune, [0, 0.16, 0.04], [0, 0.79, 0.04], 0.011, 0.004, true)
-    }
-    if (kind === 'seer' && s === -1 && !design?.replaceWeapon) {
-      rod(palm, trim, [0, -0.78, 0], [0, 1.13, 0], 0.035, 0.022)
-      ring(palm, trim, [0, 1.3, 0], 0.18, 0.027)
-      ring(palm, rune, [0, 1.3, 0], 0.11, 0.013, [0, 0.7, 0], true)
-      gem(palm, rune, [0, 1.3, 0], [0.054, 0.095, 0.054], null, true)
-      for (const sign of [-1, 1]) rod(palm, steel, [0, 1.04, 0], [sign * 0.19, 1.51, 0], 0.047, 0)
-    }
-    if (kind === 'ranger' && s === -1 && !design?.replaceWeapon) {
-      rod(palm, trim, [-0.08, 0.03, 0.08], [0.08, 0.03, 0.08], 0.016)
-      plate(
-        palm,
-        steel,
-        [
-          [-0.045, 0.03],
-          [0.045, 0.03],
-          [0.045, 0.24],
-          [-0.085, 0.43],
-          [-0.052, 0.19],
-        ],
-        0.08,
-        0.035,
-      )
-    }
-    if (kind === 'ranger' && s === 1) {
-      for (const sign of [-1, 1]) {
-        const elbow = [0.15, sign * 0.34, 0.08],
-          tip = [0.04, sign * 0.57, -0.03]
-        rod(palm, trim, [0.04, 0, 0.12], elbow, 0.043, 0.032)
-        rod(palm, cloth, elbow, tip, 0.032, 0.012)
-        rod(palm, rune, tip, [0.04, 0, -0.16], 0.006, 0.006, true)
-      }
-    }
+    armament(workshop, palm, kind, s, design, [iron, steel, trim, cloth, rune])
     if (ghost) {
       for (let i = 0; i < 3; i++)
         rod(hand, steel, [(i - 1) * 0.044, -0.28, 0.04], [(i - 1) * 0.075, -0.51, 0.12], 0.023, 0)
@@ -342,7 +363,14 @@ export function buildModel(kind, design) {
       const a = (i * Math.PI) / 10,
         x = Math.cos(a),
         y = Math.sin(a)
-      rod(head, trim, [x * 0.395, 0.15 + y * 0.395, -0.19], [x * 0.47, 0.15 + y * 0.49, -0.19], 0.027, 0)
+      rod(
+        head,
+        trim,
+        [x * 0.395, 0.15 + y * 0.395, -0.19],
+        [x * 0.47, 0.15 + y * 0.49, -0.19],
+        0.027,
+        0,
+      )
     }
     rod(head, trim, [0, 0.21, 0.02], [0, 0.48, 0.02], 0.078, 0)
   }

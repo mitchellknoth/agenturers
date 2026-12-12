@@ -25,8 +25,8 @@ function marshal({ gem, rod, plate, head, mantle, trim, cloth }) {
 }
 
 function ironwright({ rod, gem, head, left, chest, iron, steel, trim, rune }) {
-  const hammer = joint(left, '', -0.08, 0, 0.12)
-  hammer.rotation.z = 0.25
+  const hammer = joint(left, '', -0.13, -.035, 0.08)
+  hammer.rotation.z = 0.46
   rod(hammer, trim, [0, -0.24, 0], [0, 0.79, 0], 0.042, 0.044)
   rod(hammer, iron, [-0.25, 0.7, 0], [0.21, 0.7, 0], 0.175, 0.175, false, 4)
   for (const s of [-1, 1]) {
