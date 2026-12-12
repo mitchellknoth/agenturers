@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { coiffure } from './coiffure.mjs'
 import { joint } from './forge.mjs'
 
 const tau = Math.PI * 2
@@ -18,90 +19,58 @@ const looks = {
   goldveil: [0xb17e3d, 0xfce49e, 0xe7b48d, 0.5, 0.57],
   herald: [0x383749, 0x8c90bb, 0xc9886a, -0.55, 0.22],
 }
-const profile = [
-  [-0.16, 0.026, 0.064],
-  [-0.137, 0.062, 0.105],
-  [-0.1, 0.115, 0.141],
-  [-0.045, 0.173, 0.165],
-  [0.06, 0.209, 0.186],
-  [0.15, 0.212, 0.19],
-  [0.24, 0.193, 0.17],
-  [0.31, 0.144, 0.14],
-  [0.35, 0.034, 0.05],
-]
-function radii(y) {
-  let i = 1
-  while (i < profile.length - 1 && profile[i][0] < y) i++
-  const a = profile[i - 1],
-    b = profile[i],
-    t = T.MathUtils.clamp((y - a[0]) / (b[0] - a[0]), 0, 1)
-  return [T.MathUtils.lerp(a[1], b[1], t), T.MathUtils.lerp(a[2], b[2], t)]
+// Radii and longitudinal center of horizontal sections, from chin to crown.
+const sections = new T.CatmullRomCurve3(
+  [
+    [-0.161, 0.007, 0.033],
+    [-0.142, 0.046, 0.077],
+    [-0.111, 0.085, 0.116],
+    [-0.072, 0.127, 0.144],
+    [-0.017, 0.161, 0.161],
+    [0.041, 0.18, 0.173],
+    [0.106, 0.184, 0.179],
+    [0.183, 0.181, 0.169],
+    [0.25, 0.164, 0.141],
+    [0.307, 0.12, 0.109],
+    [0.345, 0.038, 0.046],
+  ].map(([y, x, z]) => new T.Vector3(x, y, z)),
+)
+const gaussian = (x, y, cx, cy, rx, ry) => Math.exp(-(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2))
+const rings = Array.from({ length: 193 }, (_, i) => sections.getPoint(i / 192))
+function section(y) {
+  let low = 0,
+    high = rings.length - 1
+  while (high - low > 1) {
+    const mid = (low + high) >> 1
+    if (rings[mid].y < y) low = mid
+    else high = mid
+  }
+  const a = rings[low],
+    b = rings[high]
+  return a.clone().lerp(b, T.MathUtils.clamp((y - a.y) / (b.y - a.y), 0, 1))
 }
 function patch(w, bone, color, points, lit = false) {
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(points.flat(), 3))
   w.add(bone, geo, color, [0, 0, 0], [1, 1, 1], null, lit)
 }
-// Tapered curved locks with a ridged cross section. A narrow off-center
-// highlight follows the bend, rather than reflecting like metal.
-function lock(w, bone, path, width, hair, shine, angle) {
-  const c = new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)))
-  const across = new T.Vector3(Math.cos(angle), 0, -Math.sin(angle))
-  const normal = new T.Vector3(Math.sin(angle), 0, Math.cos(angle))
-  const at = (t, u) => {
-    const r = width * (0.18 + 0.94 * Math.sin(Math.PI * t)) * (1 - t ** 3)
-    return c
-      .getPoint(t)
-      .addScaledVector(across, r * u)
-      .addScaledVector(normal, r * 0.42 * (1 - u * u))
-      .toArray()
-  }
-  const tint = new T.Color(hair),
-    highlight = new T.Color(shine)
-  w.shell(
-    bone,
-    (u, t) =>
-      tint
-        .setHex(hair)
-        .lerp(
-          highlight,
-          0.018 + 0.28 * Math.sin((0.09 + 0.82 * t) * Math.PI) ** 4 * (1 - Math.abs(u * 2 - 1)),
-        )
-        .getHex(),
-    3,
-    7,
-    (u, t) => at(t, u * 2 - 1),
-    true,
-  )
-  w.shell(
-    bone,
-    new T.Color(hair).lerp(new T.Color(shine), 0.68).getHex(),
-    1,
-    5,
-    (u, t) => {
-      const p = at(0.18 + t * 0.47, -0.48 + 0.17 * t + u * 0.12 * Math.sin(t * Math.PI))
-      p[2] += 0.0015 * Math.cos(angle)
-      p[0] += 0.0015 * Math.sin(angle)
-      return p
-    },
-    true,
-  )
-}
-
 export function portrait(w, head, kind, alias, iris) {
-  const [hair, shine, skin, sweep, length] =
-    looks[alias] ?? looks[{ warden: 'marshal', seer: 'runekeeper', ranger: 'pathfinder' }[kind]]
-  // Sculpt the jaw and cheeks beneath the common hair and equipment sockets.
-  // Sample those same contours for the eye paint, brows and lips.
-  const cheekWidth = kind === 'warden' ? 1.08 : kind === 'seer' ? 0.95 : 1.0
-  const contour = (y) => {
-    const [w, d] = radii(y)
-    const lower = 1 - T.MathUtils.smoothstep(y, -0.12, 0.1)
-    return [w * (1 + (cheekWidth - 1 + 0.035 * sweep) * lower), d * (1 + 0.04 * lower)]
-  }
+  if (!Object.hasOwn(looks, alias))
+    alias = { warden: 'marshal', seer: 'runekeeper', ranger: 'pathfinder' }[kind]
+  const [hair, shine, skin, sweep, length] = looks[alias]
+  const breadth = ['ironwright', 'watchtower', 'marshal'].includes(alias) ? 1.045 : 0.978
+  const center = (y) => 0.084 * Math.exp(-(((y + 0.16) / 0.085) ** 2))
+  const relief = (x, y) =>
+    0.026 * gaussian(x, y, 0, 0.054, 0.022, 0.075) +
+    0.033 * gaussian(x, y, 0, 0.005, 0.024, 0.026) +
+    0.011 * gaussian(Math.abs(x), y, 0.017, -0.002, 0.011, 0.011) +
+    0.012 * gaussian(Math.abs(x), y, 0.102, 0.025, 0.049, 0.035) -
+    0.008 * gaussian(Math.abs(x), y, 0.087, 0.087, 0.05, 0.03) +
+    0.009 * gaussian(x, y, 0, -0.064, 0.053, 0.031)
   const front = (x, y) => {
-    const [w, d] = contour(y)
-    return d * Math.sqrt(Math.max(0.045, 1 - (x / w) ** 2))
+    const r = section(y),
+      c = Math.sqrt(Math.max(0.001, 1 - (x / (r.x * breadth)) ** 2))
+    return center(y) + r.z * c + relief(x, y) * c
   }
   const ink = 0x302736
   const pigment = (a, b, t) => new T.Color(a).lerp(new T.Color(b), t).getHex()
@@ -111,7 +80,7 @@ export function portrait(w, head, kind, alias, iris) {
   w.shell(
     head,
     (u, v) => {
-      const a = Math.min(u, 1 - u) * tau,
+      const a = Math.abs(u - 0.5) * tau,
         y = -0.16 + 0.51 * v
       const cheek = Math.exp(-((a - 0.77) ** 2 / 0.12 + (y - 0.026) ** 2 / 0.0014))
       const socket = Math.exp(-((a - 0.49) ** 2 / 0.085 + (y - 0.109) ** 2 / 0.00058))
@@ -123,23 +92,30 @@ export function portrait(w, head, kind, alias, iris) {
         .lerp(shade, hairline * 0.28 + 0.12 * (1 - v) ** 3 + 0.23 * socket + 0.13 * jaw)
         .getHex()
     },
-    36,
-    24,
+    72,
+    48,
     (u, v) => {
-      const y = -0.16 + 0.51 * v,
-        [x, z] = contour(y)
-      return [x * Math.sin(tau * u), y, z * Math.cos(tau * u)]
+      const y = -0.161 + 0.506 * v,
+        r = section(y),
+        c = Math.cos(tau * (u - 0.5))
+      const x = r.x * breadth * Math.sin(tau * (u - 0.5))
+      return [x, y, center(y) + r.z * c + relief(x, y) * Math.max(0, c)]
     },
     true,
   )
   const lashes = joint(head, 'lashes', 0, 0.077, 0.002)
   for (const side of [-1, 1]) {
-    w.gem(head, skin, [side * 0.2, 0.043, -0.002], [0.036, 0.061, 0.031], null, 'textile')
-    w.rod(head, iris, [side * 0.21, 0.002, 0.012], [side * 0.21, -0.068, 0.015], 0.009, 0.005, true)
+    w.gem(head, skin, [side * 0.177, 0.043, -0.002], [0.026, 0.047, 0.022], null, 'textile')
+    const metal = ['seer', 'ranger'].includes(kind) ? 0xd6b87c : 0xbac6d2
+    w.ring(head, metal, [side * 0.19, 0.004, 0.016], 0.016, 0.0027, [0, side * 0.5, 0])
+    if (side === Math.sign(sweep) || length > 0.39) {
+      w.rod(head, metal, [side * 0.19, -0.009, 0.016], [side * 0.193, -0.045, 0.015], 0.0025)
+      w.gem(head, iris, [side * 0.193, -0.052, 0.015], [0.007, 0.016, 0.005])
+    }
     // Both almond-shaped eyes lie on the cheek surface, including their liner.
     const eye = (u, v, offset = 0.004) => {
-      const x = side * (0.093 + u * 0.068),
-        y = 0.079 + (kind === 'ranger' ? 0.015 : 0.01) * u + v * (kind === 'seer' ? 0.034 : 0.029)
+      const x = side * (0.081 + u * 0.058),
+        y = 0.079 + (kind === 'ranger' ? 0.015 : 0.01) * u + v * (kind === 'seer' ? 0.025 : 0.022)
       return [x, y - 0.077, front(x, y) + offset]
     }
     const edge = (u, upper) => Math.sqrt(Math.max(0, 1 - u * u)) * (upper ? 1 : -0.73)
@@ -222,8 +198,8 @@ export function portrait(w, head, kind, alias, iris) {
     const brow = []
     for (let i = 0; i < 6; i++) {
       const point = (t, v) => {
-        const x = side * (0.04 + 0.127 * t),
-          y = 0.129 + 0.024 * Math.sin(t * 2) + 0.011 * t + v * 0.013 * (1 - t * 0.75)
+        const x = side * (0.033 + 0.118 * t),
+          y = 0.115 + 0.021 * Math.sin(t * 2) + 0.008 * t + v * 0.008 * (1 - t * 0.75)
         return [x, y, front(x, y) + 0.006]
       }
       const t = i / 6,
@@ -232,243 +208,52 @@ export function portrait(w, head, kind, alias, iris) {
     }
     patch(w, head, pigment(hair, 0x3b2b36, 0.4), brow, true)
   }
-  const nose = [0, 0.002, 0.207]
-  patch(
-    w,
-    head,
-    skin,
-    [
-      [-0.018, 0.018, 0.185],
-      [0, 0.072, 0.183],
-      nose,
-      nose,
-      [0, 0.072, 0.183],
-      [0.019, 0.012, 0.183],
-    ],
-    false,
-  )
-  patch(
-    w,
-    head,
-    pigment(skin, 0xb57871, 0.23),
-    [nose, [0.019, 0.012, 0.183], [0.006, -0.005, 0.182]],
-    true,
-  )
   for (const side of [-1, 1]) {
-    const lip = (x, y, z = 0) => [side * x, y, front(x, y) + 0.004 + z]
-    // A curved mouth opening and raised lower lip survive the roster camera's distance.
-    w.shell(head, 0x733e46, 8, 2, (u, v) => {
-      const y = -0.061 + (0.003 + 0.002 * sweep) * u * u - (1 - u * u) * v * 0.008
-      return lip(0.052 * u, y, 0.005 + 0.004 * Math.sin(Math.PI * v))
-    })
+    const ink = pigment(skin, 0x734442, 0.66)
     w.shell(
       head,
-      pigment(skin, 0xc88280, 0.65),
-      8,
-      2,
-      (u, v) =>
-        lip(
-          0.052 * u,
-          -0.075 + 0.013 * u * u - 0.009 * v * (1 - u),
-          0.006 + 0.007 * Math.sin(Math.PI * v),
-        ),
+      ink,
+      6,
+      1,
+      (u, v) => {
+        const x = side * (0.009 + 0.013 * u),
+          y = -0.007 + 0.003 * Math.sin(Math.PI * u) + v * 0.0018
+        return [x, y, front(x, y) + 0.0015]
+      },
       true,
     )
-    for (let j = 0; j < 3; j++) {
-      const x = 0.116 + j * 0.012,
-        y = 0.021 + 0.005 * j
-      patch(
-        w,
-        head,
-        pigment(skin, 0xd98683, 0.29),
-        [lip(x, y), lip(x + 0.01, y + 0.008), lip(x + 0.002, y - 0.0015)],
-        true,
-      )
-    }
+  }
+  const mouth = (u) => -0.066 + 0.0018 * Math.abs(u) ** 1.6 - 0.00085 * Math.cos(2 * Math.PI * u)
+  for (const upper of [true, false]) {
+    w.shell(
+      head,
+      (u, v) => pigment(skin, upper ? 0x995660 : 0xcc7e80, 0.23 + 0.44 * (1 - v)),
+      24,
+      4,
+      (s, v) => {
+        const u = 2 * s - 1,
+          x = 0.041 * u,
+          envelope = 1 - u * u
+        const h = upper ? 0.008 + 0.003 * Math.sin(Math.abs(u) * Math.PI * 2) : -0.009
+        const y = mouth(u) + v * h * envelope
+        return [x, y, front(x, y) + 0.0018 + 0.0035 * Math.sin(Math.PI * v) * envelope]
+      },
+      true,
+    )
   }
   w.shell(
     head,
-    hair,
-    30,
-    13,
-    (u, v) => {
-      const a = u * tau,
-        end = 1.17 + 0.78 * (1 - Math.cos(a))
-      const lat = 0.015 + v * end
-      const y = 0.11 + 0.263 * Math.cos(lat)
-      const [faceWidth, faceDepth] = radii(Math.min(y, 0.35))
-      const crown = Math.min(1, Math.max(0, (0.373 - y) / 0.023))
-      return [
-        Math.max(0.225 * Math.sin(lat), (faceWidth + 0.012) * crown) * Math.sin(a),
-        y,
-        Math.max(0.218 * Math.sin(lat), (faceDepth + 0.016) * crown) * Math.cos(a) - 0.004,
-      ]
+    0x733f48,
+    24,
+    1,
+    (s, v) => {
+      const u = s * 2 - 1,
+        x = 0.042 * u,
+        y = mouth(u) - v * 0.0024 * (1 - u * u)
+      return [x, y, front(x, y) + 0.003]
     },
     true,
   )
-  const tresses = joint(head, 'tresses', 0, 0, -0.005)
-  for (let i = 0; i < 15; i++) {
-    const a = 0.91 + ((tau - 1.82) * i) / 14,
-      x = Math.sin(a),
-      z = Math.cos(a),
-      l = length * (0.7 + 0.25 * Math.cos(i * 2.4))
-    lock(
-      w,
-      tresses,
-      [
-        [x * 0.12, 0.32, z * 0.12],
-        [x * 0.215, 0.2, z * 0.191],
-        [x * 0.222, 0.02, z * 0.198],
-        [x * (0.204 + 0.06 * Math.sin(i)) + 0.045 * sweep, -l * 0.81, z * 0.18 - 0.053],
-      ],
-      0.054,
-      hair,
-      shine,
-      a,
-    )
-  }
-  // Two fans diverge at the part, follow the crown and break at different
-  // lengths. Outer wisps cross the contour and retain the head's dark outline.
-  const part = -0.057 * sweep
-  for (const side of [-1, 1]) {
-    for (let j = 0; j < 7; j++) {
-      const f = j / 6
-      const angle = side * (0.18 + f * 1.8) + sweep * 0.18
-      const sx = Math.sin(angle),
-        cz = Math.cos(angle)
-      const temple = f > 0.64
-      const endY = temple
-        ? 0.1 - (f - 0.64) * 0.52 - length * 0.11
-        : 0.148 + 0.04 * Math.sin(j * 2.64 + sweep) + (side * sweep < 0 ? 0.026 : -0.018)
-      const tipX = temple
-        ? sx * (0.225 + 0.052 * f) + 0.024 * sweep
-        : sx * (0.19 + 0.018 * f) + side * 0.03
-      const tipZ = temple ? cz * 0.2 + 0.044 : cz * 0.2 + 0.027
-      lock(
-        w,
-        head,
-        [
-          [part + 0.024 * sx, 0.358 + 0.014 * (1 - f), -0.074 + 0.027 * cz],
-          [part * 0.64 + sx * 0.118, 0.365 - 0.03 * f, 0.064 + 0.042 * cz],
-          [sx * 0.189, 0.307 - 0.037 * f, 0.185 * cz + 0.033],
-          [sx * 0.222, 0.235 - 0.049 * f, 0.201 * cz + 0.03],
-          [tipX, endY, tipZ],
-        ],
-        0.047 - 0.012 * f,
-        hair,
-        shine,
-        angle,
-      )
-    }
-    // Short wisps over the ear sweep against the longer lower layer.
-    for (let j = 0; j < 3; j++) {
-      const z = 0.105 - j * 0.069
-      lock(
-        w,
-        tresses,
-        [
-          [side * 0.153, 0.273, z * 0.46],
-          [side * 0.22, 0.202, z + 0.016],
-          [side * (0.239 + 0.008 * j), 0.1, z - 0.003],
-          [side * (0.264 + 0.023 * j), 0.028 + 0.041 * j, z - 0.069],
-        ],
-        0.028,
-        hair,
-        shine,
-        side * 1.32,
-      )
-    }
-  }
-  for (let j = 0; j < 8; j++) {
-    const a = 1.68 + j * 0.41
-    const x = Math.sin(a),
-      z = Math.cos(a)
-    lock(
-      w,
-      tresses,
-      [
-        [part * 0.63, 0.357, -0.034],
-        [x * 0.115, 0.354, z * 0.103],
-        [x * 0.202, 0.277, z * 0.173],
-        [x * 0.232, 0.169, z * 0.212],
-        [
-          x * 0.248 + sweep * 0.051,
-          0.03 - length * 0.26 + 0.051 * Math.sin(j * 1.8),
-          z * 0.217 - 0.038,
-        ],
-      ],
-      0.046,
-      hair,
-      shine,
-      a,
-    )
-  }
-  // A short reverse sweep lifts the part away from the scalp silhouette.
-  // Framing locks separate again below the cheek at different lengths.
-  const dir = Math.sign(sweep)
-  for (let i = 0; i < 3; i++) {
-    lock(
-      w,
-      head,
-      [
-        [part - dir * 0.065, 0.349, -0.081 + i * 0.017],
-        [part + dir * (0.016 + i * 0.014), 0.39 + i * 0.007, 0.022],
-        [part + dir * (0.104 + i * 0.024), 0.329, 0.126 - i * 0.014],
-        [part + dir * (0.122 + i * 0.038), 0.24 - i * 0.015, 0.193 - i * 0.02],
-        [part + dir * (0.093 + i * 0.057), 0.114 + i * 0.024, 0.214 - i * 0.021],
-      ],
-      0.035 - i * 0.004,
-      hair,
-      shine,
-      dir * 0.35,
-    )
-  }
-  for (const side of [-1, 1]) {
-    const x = side * 0.204
-    lock(
-      w,
-      tresses,
-      [
-        [x * 0.87, 0.226, 0.115],
-        [x, 0.158, 0.135],
-        [x * 1.08, 0.064, 0.138],
-        [x * 0.96, -0.049, 0.158],
-        [x * 1.13 + dir * 0.032, -0.105 - length * 0.19, 0.144],
-      ],
-      0.025,
-      hair,
-      shine,
-      side * 0.94,
-    )
-  }
-  const long = length > 0.39
-  const sides = alias === 'glasswing' || alias === 'augur' ? [-1, 1] : [sweep > 0 ? 1 : -1]
-  for (const side of sides) {
-    const y = long ? 0.14 : 0.23,
-      x = side * (sides.length === 1 ? 0.093 : 0.16)
-    w.gem(tresses, hair, [x, y, -0.19], [0.088, 0.105, 0.087], null, 'textile')
-    w.ring(tresses, iris, [x, y - 0.016, -0.224], 0.073, 0.008, [Math.PI / 2, 0.14, 0])
-    for (let i = 0; i < 4; i++) {
-      const a = i * 1.57
-      lock(
-        w,
-        tresses,
-        [
-          [x, y, -0.22],
-          [x + 0.061 * Math.cos(a), y - 0.12, -0.27 + 0.046 * Math.sin(a)],
-          [
-            x + side * 0.067 + 0.049 * Math.cos(a),
-            y - (long ? 0.36 : 0.21),
-            -0.24 + 0.048 * Math.sin(a),
-          ],
-          [x + side * 0.12 + 0.05 * Math.cos(a), y - (long ? 0.55 : 0.32) + 0.04 * i, -0.29],
-        ],
-        0.043,
-        hair,
-        pigment(shine, hair, 0.35),
-        2.4 * side + i * 0.2,
-      )
-    }
-  }
+  coiffure(w, head, alias, hair, shine, length)
   return skin
 }
