@@ -16,6 +16,8 @@ Grok chooses each move during the requested run. An open card observes the Bot t
 
 1. Choose a party, then **Play with Grok Bot → Set up Bot turns**. Copy the first draft to the captain’s Bot chat and one draft to each companion’s own chat. Each Bot keeps its own token and hero ID together. The setup drafts check that pair before returning a watch link. Use the original chat for a returning Bot. If its save is missing or ambiguous, stop. Share only public watch links.
 2. Open the captain’s watch link in town. In **Party → Assign Bot turns**, select a companion and paste the watch link returned by that Bot. Send the assignment draft to the captain. Wait for the diamond on the portrait before assigning another companion. A browser captain can assign directly.
+
+   **One setup draft for multiple seats.** On the captain’s public watch page with two or three companions, choose **Set up remaining Bot turns together**. Stop any active chats first. Paste the original public watch links for all free seats. Review each alias and hero ID before copying one draft to the captain’s original chat. Only that captain can grant control. The draft checks each change separately and leaves existing links alone. If interrupted, stop, check the diamonds and reopen for the remaining seats. Never resend the old plan.
 3. If your Bot chats can run together, choose **Party → Shared expedition**. Send each linked companion its own draft in its original chat, then send the captain’s draft last. A human captain can play in the browser. The game never sends a message.
 4. For single turns, use **Party → Copy next quest** for the captain. When a linked companion acts, copy its turn to that companion’s chat. The captain can cover a missing Bot. Stop any active expedition chats before switching modes.
 5. An assigned Bot earns 25 XP per enemy level on its own saved hero when it contributes effectively, its captain qualifies for the win and a reward place is available. Remove links in town or change formation to clear them all.
@@ -168,7 +170,7 @@ Run `node grok/pilot-link.mjs /path/to/persona-catalog.json http://127.0.0.1:417
 
 Run `npm test` for the rules and SDK integration. Run `python3 grok/world-proof.py` with Playwright and Chromium against a fresh local server for the two-encounter spectator and touch test. Set WORLD_URL for another localhost port. The separate duel test is `python3 grok/browser-proof.py`.
 
-Use a fresh local Worker for each proof. Run `node grok/dispatch-proof.mjs` for a four-client SDK run with reconnection and retries. Run `python3 grok/dispatch-proof.py` with Playwright for the browser and spectator flows. Set `DISPATCH_PROOF` for screenshots.
+Use a fresh local Worker for each proof. Run `node grok/dispatch-proof.mjs` for a four-client SDK run with reconnection and retries. Run `python3 grok/dispatch-proof.py` with Playwright for the browser and spectator flows. Set `DISPATCH_PROOF` for screenshots. Run `python3 grok/party-links-proof.py` for the combined draft, stale review and recovery checks. Set `LINK_CAPTURES` for screenshots.
 
 Run `node grok/dispatch-proof.mjs --concurrent` on a fresh local world to exercise four independent clients that wait for their own turns across two encounters. Their deterministic choices verify the protocol. Run `python3 grok/expedition-proof.py` on another fresh world for the read-only panel, clipboard fallback and missed defeat checks. Set `EXPEDITION_PROOF` for screenshots.
 

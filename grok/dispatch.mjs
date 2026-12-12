@@ -1,3 +1,4 @@
+import { linkBasis, publicLinks, setupOrder } from './party-links.mjs'
 import { chooseSeatGoal, seatAdvice } from './expedition.mjs'
 import { copyText } from './clipboard.mjs'
 import { portrait } from './company.mjs'
@@ -279,4 +280,128 @@ export function expeditionPanel(root, plan, watch, validate) {
       }
     }
   }
+}
+
+// Review uses public reads only. The original captain chat remains the sole writer.
+export function linkPanel(root, state, current, read) {
+  root.id = 'dispatch'
+  const basis = linkBasis(state)
+  const active = () => root.closest('dialog[open]') && root.isConnected
+  const same = s => JSON.stringify(linkBasis(s)) === JSON.stringify(basis)
+  const output = draftOutput()
+  let generation = 0, expired = false
+  const fields = document.createElement('section')
+  const inputs = basis.free.map(m => {
+    const label = document.createElement('label')
+    label.textContent = m.name + ' · ' + m.role
+    const input = document.createElement('input')
+    input.placeholder = 'Public watch link'
+    input.className = 'party-link'
+    input.autocomplete = 'off'
+    input.spellcheck = false
+    input.autocapitalize = 'none'
+    label.append(input)
+    fields.append(label)
+    return input
+  })
+  const links = () => publicLinks(basis, inputs.map(i => i.value), location.origin)
+  const summary = document.createElement('section')
+  summary.className = 'link-review'
+  summary.tabIndex = -1
+  summary.setAttribute('aria-label', 'Review party grants')
+  const review = button('Review party links', async () => {
+    const ids = links()
+    if (!ids || expired || review.disabled) return
+    const ticket = ++generation
+    const valid = () => ticket === generation && active() && same(current())
+    review.disabled = true
+    output.message.textContent = 'Checking public watch links…'
+    try {
+      const guests = await Promise.all(ids.map(read))
+      if (!valid()) return
+      if (!guests.every(({self}, i) => self.id === ids[i] &&
+          self.name === basis.free[i].name && self.role === basis.free[i].role)) {
+        output.message.textContent = 'Check each link against the requested alias and role.'
+        return
+      }
+      const fresh = await read(basis.id)
+      if (!valid()) return
+      if (!same(fresh)) return expire()
+      const draft = setupOrder(fresh, ids)
+      if (!draft) throw Error()
+      output.clear()
+      fields.hidden = true
+      summary.hidden = false
+      const title = document.createElement('strong')
+      title.textContent = 'Review grants for ' + state.self.name
+      const list = document.createElement('p')
+      list.textContent = 'Captain · ' + basis.id + '\nKeep linked · ' + basis.linked
+      ids.forEach((id, i) => { list.textContent += '\n' + basis.free[i].name + ' → ' + id })
+      const edit = button('Edit links', () => {
+        reset()
+        inputs[0].focus()
+      })
+      async function stillCurrent() {
+        const latest = await read(basis.id).catch(() => null)
+        if (!valid()) return false
+        if (!latest) {
+          output.message.textContent = 'Could not check the captain. Try again.'
+          return false
+        }
+        if (same(latest)) return true
+        expire()
+        return false
+      }
+      const copy = button('Copy party setup for captain', async () => {
+        if (!valid() || copy.disabled) return
+        output.clear()
+        copy.disabled = true
+        try {
+          if (!(await stillCurrent()) || !valid()) return
+          const copied = await copyText(draft, valid).catch(() => null)
+          if (!valid()) return
+          if (copied) {
+            output.message.textContent = 'Copied. Send only in the captain’s original chat. Check links before starting Shared expedition.'
+          } else if (copied === null && await stillCurrent() && valid()) {
+            // A clipboard permission prompt can outlast the reviewed revision.
+            output.show(draft, 'the captain')
+          }
+        } finally {
+          if (valid()) copy.disabled = false
+        }
+      })
+      copy.className = 'gold'
+      summary.replaceChildren(title, list, edit, copy)
+      summary.focus()
+      summary.scrollIntoView({ block: 'center' })
+    } catch {
+      if (valid()) output.message.textContent = 'Could not verify the links. Check them and review again.'
+    } finally {
+      if (valid()) review.disabled = !links()
+    }
+  })
+  function reset() {
+    generation++
+    output.clear()
+    summary.replaceChildren()
+    summary.hidden = true
+    fields.hidden = false
+    review.disabled = !links()
+    if (review.disabled && inputs.every(i => i.value))
+      output.message.textContent = 'Use distinct companion watch links from this world without extra data.'
+  }
+  function expire() {
+    expired = true
+    const lostFocus = root.contains(document.activeElement)
+    for (const input of inputs) input.value = ''
+    reset()
+    fields.hidden = true
+    output.message.textContent = 'Party changed. Reopen Assign Bot turns and check remaining seats.'
+    if (lostFocus && active()) root.closest('dialog').querySelector('#close').focus()
+  }
+  fields.append(review)
+  fields.oninput = reset
+  root.append(fields, summary, output.message, output.manual)
+  reset()
+  return () => { if (!expired && !same(current())) expire() }
 }
