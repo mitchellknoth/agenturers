@@ -28,5 +28,7 @@ export function turnTrack(beat, time) {
   // The signs point toward the party on the left and the guardian on
   // the right. Both sides of the cut agree on the outgoing composition.
   const gaze = counter ? 1 - 1.82 * travel : -1 + 2 * travel
-  return { actor: beat.a, amount, gaze }
+  // Keep the captain to one side of the fourth seat through the landing.
+  const follow = style === 'sweep' ? -1 + 2 * ease(elapsed, impact, duration) : gaze
+  return { actor: beat.a, amount, gaze, follow }
 }

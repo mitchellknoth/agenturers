@@ -80,6 +80,44 @@ export function offset(center, axis, right, forward) {
     z: center.z - right * Math.sin(axis) - forward * Math.cos(axis),
   }
 }
+// The camera and the world keep their original anchors. Move only the
+// attacking model, and leave a clear landing in front of each occupied seat.
+export function sweepRoom(actor, field, axis, portrait) {
+  const { x, z } = actor.root.position
+  const foe = field.at(-1)
+  const dx = foe.root.position.x - x
+  const dz = foe.root.position.z - z
+  const distance = Math.hypot(dx, dz)
+  const buffer = foe.data.kind === 'king' ? 2.32 : 1.68
+  let space = Math.min(2.65, distance * 0.52, distance - buffer)
+  if (space <= 0) return 0
+  const cos = Math.cos(axis),
+    sin = Math.sin(axis)
+  const across = (dx * cos - dz * sin) / distance
+  const radius = portrait ? 1.84 : 1.53
+  for (const ally of field) {
+    if (ally === actor || ally === foe) continue
+    const ax = ally.root.position.x - x,
+      az = ally.root.position.z - z
+    const along = (ax * dx + az * dz) / distance
+    const side = (ax * dz - az * dx) / distance
+    // On a low landscape camera, even a clear physical lane can place the
+    // leading shoulder over a companion. Reserve projected room for both
+    // the torso and the forward lean at contact.
+    const lane = ax * cos - az * sin
+    if (!portrait && lane > 0 && across > 0.01) {
+      // A pilot in the foreground takes up more of a rear seat's lane.
+      const nearer = Math.max(0, ax * sin + az * cos)
+      const landing = (lane - 0.84 - 0.18 * nearer) / across - 0.61
+      space = Math.min(space, Math.max(nearer > 0.01 ? 0.23 : 0.46, landing))
+    }
+    // Stop at the near intersection of the path and the seat's clearance circle.
+    if (along > 0 && Math.abs(side) < radius)
+      space = Math.min(space, along - Math.sqrt(radius * radius - side * side))
+  }
+  return Math.max(0, space)
+}
+
 const road = [
   [0, 0],
   [-2.25, 1.0],
@@ -227,7 +265,8 @@ export function encounterCamera(
   // Change the camera, not the stage. The distant vista and the sun
   // remain anchored to the original axis and pitch for the whole exchange.
   const amount = shot?.amount ?? 0
-  const steer = (shot?.gaze ?? 0) * amount
+  const hold = width / height >= 0.9 && field.length === 5 && shot?.actor === field[0]
+  const steer = ((hold && shot.follow != null ? shot.follow : shot?.gaze) ?? 0) * amount
   const zoom = 1 + 0.14 * amount
   if (zoom !== camera.zoom) {
     camera.zoom = zoom
@@ -376,7 +415,7 @@ export function encounterEffects(scene, canvas) {
     }
     seal.visible = !!fighter
     if (!fighter) return
-    seal.position.copy(fighter.root.position).y += 0.026
+    seal.position.copy(fighter.shade.position).y = fighter.root.position.y + 0.026
     seal.material.uniforms.clock.value += dt * 0.22
   }
   return {

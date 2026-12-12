@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Matrix3, Matrix4, Object3D, PerspectiveCamera, Vector3 } from 'three'
 import { createActor } from './actors.mjs'
 import { beatLength, timing } from './actors/combat.mjs'
-import { encounterCamera, encounterSeats, stagePosition } from './encounter.mjs'
+import { encounterCamera, encounterSeats, stagePosition, sweepRoom } from './encounter.mjs'
 import { vistaProjection } from './sky-projection.mjs'
 import { turnTrack } from './turn-track.mjs'
 
@@ -260,3 +260,80 @@ for (const [id, name, parts] of [
     }
   })
 }
+
+test('a Warden can pass the camera to the enemy without crossing the next portrait or the sky edge', (t) => {
+  t.mock.method(Math, 'random', () => 0.37)
+  const pilot = createActor('warden', 'Marshal')
+  const head = pilot.root.getObjectByName('head')
+  t.after(() => pilot.dispose())
+  for (const [w, h, bar, warning, company] of sizes.filter(([w]) => [390, 560, 1280].includes(w))) {
+    for (const kind of ['king', 'wraith']) {
+      const camera = new PerspectiveCamera(45, w / h, 0.08, 300)
+      const foe = {
+        data: { kind },
+        root: new Object3D(),
+        height: kind === 'king' ? 4.9 : 3.3,
+        reach: kind === 'king' ? 2.29 : 1.41,
+      }
+      foe.root.scale.setScalar(1.28)
+      const field = formation(w, h, foe)
+      const pitch = encounterCamera(camera, field, axis, w, h, bar, { warning, company })
+      const vista = vistaProjection(new Matrix3(), axis, pitch, 45, w / h, 1672 / 941)
+      for (const actor of field.slice(0, -1)) {
+        const span = sweepRoom(actor, field, axis, w / h < 0.9)
+        assert.ok(span > 0)
+        const toward = foe.root.position.clone().sub(actor.root.position)
+        pilot.root.position.copy(actor.root.position)
+        pilot.root.rotation.y = Math.atan2(toward.x, toward.z)
+        const turn = beat(actor, 'sweep', 'strike', true)
+        pilot.play('strike')
+        for (let frame = 0; frame <= 36; frame++) {
+          pilot.update(frame ? 0.02 : 0, false, 0, true, span)
+          encounterCamera(
+            camera,
+            field,
+            axis,
+            w,
+            h,
+            bar,
+            { warning, company },
+            turnTrack(turn, 0.02 * frame),
+          )
+          camera.updateMatrixWorld()
+          const face = head.getWorldPosition(new Vector3()).project(camera)
+          const label = [w, kind, field.indexOf(actor), frame].join('/')
+          assert.ok(
+            (1 - face.x) * w * 0.5 > company &&
+              (1 - face.y) * h * 0.5 > warning &&
+              (1 + face.y) * h * 0.5 > bar,
+            label,
+          )
+          for (const ally of field.slice(0, -1)) {
+            if (ally === actor) continue
+            // Compare with the vertical line from the ally's waist to eyes.
+            const at = (y) =>
+              ally.root.position
+                .clone()
+                .add(new Vector3(0, y, 0))
+                .project(camera)
+            const top = at(1.62),
+              bottom = at(0.92)
+            const y = Math.max(bottom.y, Math.min(face.y, top.y))
+            assert.ok(
+              Math.hypot(((face.x - top.x) * w) / h, face.y - y) > 0.44 * (top.y - bottom.y),
+              label,
+            )
+          }
+          for (const x of [-1, 1])
+            for (const y of [-1, 1]) {
+              const ray = new Vector3(x, y, 0.5)
+                .unproject(camera)
+                .sub(camera.position)
+                .applyMatrix3(vista)
+              assert.ok(Math.max(Math.abs(ray.x / ray.z), Math.abs(ray.y / ray.z)) < 0.5, label)
+            }
+        }
+      }
+    }
+  }
+})
