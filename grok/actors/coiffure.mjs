@@ -1,6 +1,7 @@
 // Swept sections grow from an offset part. Ribbons follow the surface normal
 // around the skull so their width turns naturally from crown to cheek.
 import * as T from 'three'
+import { hairBrush } from './hair-brush.mjs'
 import { companyHair } from './company-hair.mjs'
 import { joint } from './forge.mjs'
 
@@ -29,41 +30,15 @@ export function coiffure(w, head, alias, base, light, length) {
   const short = ['crop', 'wave', 'shag', 'swept'].includes(cut)
   const part = hand * (cut === 'cascade' ? 0.016 : 0.064)
   const curl = cut === 'wave' || cut === 'cascade' ? 0.043 : 0.016
-  function ribbon(parent, path, width, color, glint = false) {
-    const curve = new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)))
-    function vertex(u, t, raised = 0) {
-      const p = curve.getPoint(t)
-      const radial = new T.Vector3(p.x, (p.y - 0.13) * 0.78, p.z + 0.012).normalize()
-      const across = curve.getTangent(t).cross(radial).normalize()
-      const radius = width * (0.25 + 0.82 * Math.sin(Math.PI * t) ** 0.62) * (1 - t ** 5)
-      return p
-        .addScaledVector(across, u * radius)
-        .addScaledVector(radial, raised + radius * 0.41 * (1 - Math.abs(u + 0.12) ** 1.5))
-        .toArray()
-    }
-    w.shell(
-      parent,
-      (u, t) => mix(color, light, (0.035 + 0.18 * Math.sin(Math.PI * t) ** 2) * (1 - u) ** 2),
-      4,
-      10,
-      (u, t) => vertex(2 * u - 1, t),
-      true,
-    )
-    if (glint)
-      w.shell(
-        parent,
-        mix(color, light, 0.53),
-        1,
-        6,
-        (u, t) =>
-          vertex(-0.52 + 0.18 * t + u * 0.115 * Math.sin(Math.PI * t), 0.24 + t * 0.43, 0.0011),
-        true,
-      )
-  }
+  const ribbon = hairBrush(w, light)
   w.shell(
     head,
-    dark,
-    28,
+    (u, t) => {
+      const a = u * tau
+      const wind = Math.cos(a * 11 + t * 5 + 0.7 * Math.sin(3 * a))
+      return mix(dark, base, 0.26 + 0.43 * (1 - t) + 0.12 * wind)
+    },
+    40,
     12,
     (u, t) => {
       const a = u * tau,
@@ -76,38 +51,7 @@ export function coiffure(w, head, alias, base, light, length) {
     },
     true,
   )
-  if (companyHair(w, head, loose, alias, ribbon, base, dark)) {
-    // Layer the nape for the travel camera. Leave the long curtain and
-    // side ponytail free to swing, with shorter cuts tapering into the neck.
-    if (alias !== 'runekeeper') {
-      const cropped = alias === 'ironwright'
-      for (let i = 0; i < 16; i++) {
-        const a = 1.63 + i * 0.201,
-          x = Math.sin(a),
-          z = Math.cos(a),
-          wave = Math.sin(i * 2.17),
-          flick = cropped ? 0.008 : 0.026 + 0.019 * wave
-        ribbon(
-          cropped ? head : loose,
-          [
-            [0.022, 0.365, -0.045],
-            [0.152 * x, 0.305, 0.147 * z - 0.016],
-            [0.221 * x, 0.176, 0.219 * z - 0.018],
-            [0.216 * x, 0.067, 0.224 * z - 0.022],
-            [
-              (0.141 + flick) * x + 0.019 * wave,
-              (cropped ? -0.049 : -0.135) + 0.03 * wave,
-              (0.163 + flick) * z - 0.03,
-            ],
-          ],
-          cropped ? 0.031 : 0.042,
-          i % 3 ? base : dark,
-          i % 4 === 1,
-        )
-      }
-    }
-    return
-  }
+  if (companyHair(w, head, loose, alias, ribbon, base, dark)) return
   // Overlapping sections spiral away from the part; irregular lengths break the contour.
   for (let i = 0; i < 22; i++) {
     const a = 0.97 + ((tau - 1.94) * i) / 21,
@@ -211,8 +155,7 @@ export function coiffure(w, head, alias, base, light, length) {
       )
     }
   }
-  if (cut === 'bun')
-    w.gem(head, base, [-0.077, 0.245, -0.15], [0.131, 0.12, 0.113], null, 'textile')
+  if (cut === 'bun') w.gem(head, base, [-0.077, 0.245, -0.15], [0.131, 0.12, 0.113], null, 'textile')
   if (cut === 'braid' || cut === 'plait') {
     for (const side of cut === 'braid' ? [-1, 1] : [hand]) {
       for (let strand = 0; strand < 3; strand++) {
