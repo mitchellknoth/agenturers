@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { pilots } from './pilots.mjs'
-import { expeditionPlan } from './expedition.mjs'
+import { expeditionPlan, expeditionProgress, chooseSeatGoal } from './expedition.mjs'
 import { turnOrder } from './orders.mjs'
 
 const url = new URL('/mcp?world=v1', process.env.WORLD_URL || 'http://127.0.0.1:4173')
@@ -71,13 +71,22 @@ try {
     seats.push(guest)
   }
   if (process.argv.includes('--concurrent')) {
-    const { captain, startRev, startKills } = expeditionPlan(await leader.inspect())
+    const plan = expeditionPlan(await leader.inspect())
+    chooseSeatGoal(plan, true)
+    const { captain, startRev, startKills } = plan
     const baseline = { captain, startRev, startKills }
     // No scheduler chooses who acts. Each independent client knows only the
     // public start counters and its own save, and sees the others via the room.
     const records = await Promise.all(seats.map((bot) => adventure(bot, baseline)))
     const turns = records.flat().sort((a, b) => a.rev - b.rev)
     const final = await leader.inspect()
+    const observed = await seats[1].watch(captain)
+    const progress = expeditionProgress(plan, observed)
+    assert.equal(progress.end, 'Two victories')
+    assert.deepEqual(progress.seats, { used: 3, total: 3, unused: [] })
+    // An interrupted reader cannot fill a missing action from seat rotation.
+    const interrupted = observed.replay.filter(entry => entry.after.rev !== startRev + 2)
+    assert.equal(expeditionProgress(plan, { ...observed, replay: interrupted }).seats, undefined)
     assert.equal(final.self.kills, 2)
     assert.equal(final.self.xp, 125)
     assert.equal(final.self.rev, startRev + turns.length)

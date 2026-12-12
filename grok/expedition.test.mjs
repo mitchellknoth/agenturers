@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { expeditionPlan, expeditionProgress, observedReturn, returnDraft } from './expedition.mjs'
+import { chooseSeatGoal, seatAdvice, expeditionPlan, expeditionProgress, observedReturn, returnDraft } from './expedition.mjs'
 import { pilots } from './pilots.mjs'
 
 const id = 'p-52a05e65-fadd-4cb1-9632-ce35f033b378'
@@ -26,6 +26,17 @@ test('draft only for linked seats and captain, using catalog data and one immuta
       .map(linked)
     const plan = expeditionPlan({ self: hero, party: [hero, ...group] })
     assert.equal(plan.orders.length, 4)
+    const original = plan.orders.map(o => o.text)
+    const normal = 'Weigh safe wins vs guest turns.'
+    assert.ok(original.at(-1).includes(normal))
+    chooseSeatGoal(plan, true)
+    assert.deepEqual(plan.orders.map(o => o.text), original.map(t => t.replace(normal, seatAdvice)))
+    chooseSeatGoal(plan, false)
+    assert.deepEqual(plan.orders.map(o => o.text), original)
+    chooseSeatGoal(plan, true)
+    plan.locked = true
+    chooseSeatGoal(plan, false)
+    assert.ok(plan.orders.at(-1).text.includes(seatAdvice))
     assert.ok(!JSON.stringify(plan).includes('PRIVATE'))
     for (const { pilot, leader, text } of plan.orders) {
       assert.ok(text.length <= 1000, pilot.name + ' ' + text.length)
@@ -162,4 +173,39 @@ test('captain training expires only drafts older than the public change, even if
   assert.equal(expeditionProgress(noEvents, {...later,self:{...later.self,rev:17},
     events:[event],replay:[train,{action:'rest',after:{rev:17,hp:80}}]}).end,'')
   assert.equal(progress({replay:[{...train,after:{rev:self.rev,hp:80}}]}),'')
+})
+
+test('only complete observed combat seats count, including captain cover and a shared finish', () => {
+  const plan = expeditionPlan(state)
+  const replay = ['move', 'strike', 'guard', 'rest', 'mark', 'rest'].map((action, i) => {
+    const member = state.party[[null, 1, 1, null, 2, 3][i]]
+    const foe = { name: 'Wraith' }
+    const opponent = ['guard', 'rest'].includes(action) ? { response: { foe } } : { foe }
+    return {
+      action,
+      before: { rev: 13 + i, hp: 80, kills: 2 },
+      after: { rev: 14 + i, hp: 80, kills: 2 },
+      ...(member && { member, turn: i, ...opponent }),
+    }
+  })
+  const seats = (entries, extra = {}, party = state.party) => expeditionProgress(plan, {
+    self: { ...self, rev: 13 + (entries?.length ?? 0), ...extra }, party, replay: entries,
+  }).seats
+  assert.deepEqual(seats(replay.slice(0, 5)), { used: 1, total: 2, unused: ['Runekeeper'] })
+  assert.deepEqual(seats(replay, { kills: 4 }), { used: 2, total: 2, unused: [] })
+  assert.equal(seats([], { kills: 4 }).used, 0)
+  assert.equal(seats(undefined, { kills: 4 }), undefined)
+  assert.equal(seats(replay.slice(1), { rev: 19 }), undefined)
+  assert.equal(seats(replay, { rev: 39 }), undefined)
+  assert.equal(seats(replay, { id: 'p-52a05e65-fadd-4cb1-9632-ce35f033b379' }), undefined)
+  assert.equal(seats(replay, {}, [self, pilots[1], ...state.party.slice(2)]), undefined)
+  for (const change of [
+    { action: 'assign' }, { action: 'train' }, { action: 'party' },
+    { member: pilots[1] }, { member: undefined }, { ...replay[2] },
+    { before: { ...replay[1].before, kills: 4 } },
+  ]) {
+    const copy = replay.slice()
+    copy[1] = { ...copy[1], ...change }
+    assert.equal(seats(copy, { kills: 4 }), undefined)
+  }
 })

@@ -38,6 +38,7 @@ with sync_playwright() as pw:
     page.on("pageerror",lambda e: errors.append(str(e)))
     page.on("request",lambda r:errors.append("Watcher attempted a write") if r.method!="GET" and not r.url.endswith("/world/watch") else None)
     page.add_init_script("""Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{
+      if(window.holdCopy) await new Promise((_, reject)=>window.rejectCopy=()=>reject(Error('Dismissed')))
       if(window.deny) throw Error('Unavailable')
       window.draft=text
     }}})""")
@@ -64,8 +65,23 @@ with sync_playwright() as pw:
 
     open_panel()
     expect(find("#dispatch .messenger")).to_have_count(4)
+    goal = page.get_by_role("checkbox", name="Try for every linked seat")
+    expect(goal).not_to_be_checked()
+    goal.press("Space")
+    expect(goal).to_be_checked()
+    expect(find("#seatHelp")).to_contain_text("Never stall")
     capture("party")
+    page.evaluate("window.holdCopy=true")
+    page.get_by_role("button",name="Copy expedition for Ironwright").click()
+    page.wait_for_function("typeof window.rejectCopy === 'function'")
+    page.keyboard.press("Escape")
+    open_panel()
+    expect(goal).to_be_disabled()
+    expect(goal).to_be_checked()
+    page.evaluate("window.holdCopy=false; window.rejectCopy()")
+    expect(find("#dispatch textarea")).to_be_hidden()
     copy("Ironwright")
+    expect(goal).to_be_disabled()
     first=page.evaluate("window.draft")
     check(first)
     assert "companion_turn" in first and "act_in_world" not in first
@@ -76,9 +92,12 @@ with sync_playwright() as pw:
     capture("turn")
     page.keyboard.press("Escape")
     open_panel()
+    expect(goal).to_be_checked()
+    expect(goal).to_be_disabled()
     copy("Marshal")
     captain=page.evaluate("window.draft")
     check(captain)
+    assert "Seek safe fights reaching all linked seats" in captain
     assert "act_in_world" in captain and "companion_turn" not in captain
     page.evaluate("window.deny=true")
     copy("Pathfinder")
@@ -88,6 +107,8 @@ with sync_playwright() as pw:
     act("strike",target="e-0")
     act("strike",target="e-0")
     expect(find("#expeditionProgress")).to_contain_text("+25 XP",timeout=12000)
+    expect(find("#expeditionProgress")).to_contain_text("Linked seats used · 2 of 3")
+    expect(find("#expeditionProgress")).to_contain_text("No turn · Runekeeper")
     assert state["town"] and not state["battle"]
     act("assign",member="Ironwright",controller=None)
     expect(find("#expeditionProgress")).to_contain_text("Party changed",timeout=12000)
@@ -96,6 +117,12 @@ with sync_playwright() as pw:
     open_panel()
     expect(find("#dispatch .messenger")).to_have_count(3)
     expect(find("#expeditionProgress")).to_contain_text("0 / 24")
+    expect(goal).not_to_be_checked()
+    expect(goal).to_be_enabled()
+    goal.press("Space")
+    copy("Marshal")
+    expect(goal).to_be_disabled()
+    assert "Never stall" in find("#dispatch textarea").input_value()
     # Freeze the watcher on a real live sample while a defeat and revival both
     # occur. On return the current HP alone would appear to allow stale drafts.
     sample = api.post("/world/watch",data=dict(id=hero,replay=True))

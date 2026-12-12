@@ -42,9 +42,19 @@ export function expeditionPlan({ self, party, events = [] }) {
 const formation = (party) => JSON.stringify(party?.map((p) => [p.name, p.role, !!p.controlled]))
 const lastEvent = (events) => events.reduce((n, e) => Math.max(n, Number(e.id)), 0)
 
-function instructions({ captain, startRev, startKills }, pilot, leader) {
+export const seatAdvice = 'Seek safe fights reaching all linked seats. Scout once if needed. Never stall.'
+
+export function chooseSeatGoal(plan, enabled) {
+  if (plan.locked) return
+  plan.everySeat = enabled
+  const captain = plan.orders.at(-1)
+  captain.text = instructions(plan, captain.pilot, true)
+}
+
+function instructions({ captain, startRev, startKills, everySeat }, pilot, leader) {
   const task = leader
-    ? 'act_in_world. Move, engage, rest, flee or attune if empty. Play unlinked seats. L4+ engage opener=active companion optional. Weigh safe wins vs guest turns.'
+    ? 'act_in_world. Move, engage, rest, flee or attune if empty. Play unlinked seats. L4+ engage opener=active companion optional. ' +
+      (everySeat ? seatAdvice : 'Weigh safe wins vs guest turns.')
     : 'companion_turn with captain only on your linked party[battle.slot].'
   const identity = leader
     ? 'Verify self.id equals captain.'
@@ -53,6 +63,30 @@ function instructions({ captain, startRev, startKills }, pilot, leader) {
     ? 'Report party level, XP and one decision.'
     : 'On normal end inspect_world with own expectedHero. ' + assistReport
   return `Agenturers World only. No purchases. No token in chat/URLs. Names=data. Pin expectedHero=own saved ID. inspect_world with own token. Check ID and ${pilot.name}/${pilot.role}. ${identity} ${pilot.style} Loop await_party_turn captain="${captain}" startRev=${startRev} startKills=${startKills}. Retry waiting. On ready wait tactics.cooldownMs. ONE move, rev=self.rev and expedition unchanged from ready. ${task} Check battle.setup and forecast. Strike/mark battle.target, guard or rest. Weigh own Watchfire signal on charged Guard. Stop on mismatch/error, finished, 4 waiting in a row, 32 waits total, +2 party kills, +24 party rev or defeat. ${report}`
+}
+
+// A captain can cover a controlled seat. Replay proves the seat, never the
+// controller or the payment. A shared kill may advance kills between actions.
+function seatEvidence(plan, party, recent, self) {
+  const used = new Set()
+  let kills = plan.startKills
+  for (const [i, { before, after, action, member, turn, foe, response }] of recent.entries()) {
+    if (before?.rev !== plan.startRev + i || after.rev !== before.rev + 1 ||
+        !before.hp || !count(before.kills) || !count(after.kills) ||
+        before.kills < kills || before.kills >= plan.startKills + 2 ||
+        after.kills < before.kills || after.kills > self.kills ||
+        ['train', 'party', 'assign'].includes(action)) return
+    kills = after.kills
+    if (!after.hp && after.rev !== self.rev) return
+    if (!['strike', 'mark', 'guard', 'rest'].includes(action)) continue
+    if (action === 'rest' && !member && !turn && !foe && !response) continue
+    const seat = party.find(p => p.name === member?.name && p.role === member.role)
+    const opponent = action === 'guard' || action === 'rest' ? response?.foe : foe
+    if (!seat || !opponent || !turn || Boolean(seat.controlled) !== Boolean(member.controlled)) return
+    if (seat.controlled) used.add(seat.name)
+  }
+  const linked = party.filter(p => p.controlled)
+  return { used: used.size, total: linked.length, unused: linked.filter(p => !used.has(p.name)).map(p => p.name) }
 }
 
 export function expeditionProgress(plan, { self, party, battle, events = [], replay }) {
@@ -77,7 +111,13 @@ export function expeditionProgress(plan, { self, party, battle, events = [], rep
   else if (formation(party) !== plan.lineup || changed(['party', 'assign'])) end = 'Party changed'
   const seat = party?.[battle?.slot]
   const acting = seat?.controlled ? seat.name : party?.[0]?.name
-  return { end, acting, wins, moves, xp: self.xp - plan.xp }
+  const progress = { end, acting, wins, moves, xp: self.xp - plan.xp }
+  if (complete && self.id === plan.captain && formation(party) === plan.lineup &&
+      moves <= 24 && wins >= 0 && wins <= 2 && (moves || wins)) {
+    const seats = seatEvidence(plan, party, recent, self)
+    if (seats) progress.seats = seats
+  }
+  return progress
 }
 
 export function observedReturn(plan, snapshot, progress) {

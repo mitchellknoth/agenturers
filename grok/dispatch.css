@@ -184,3 +184,18 @@
     width: 74px;
   }
 }
+
+#dispatch .seat-goal:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--gold);
+}
+#dispatch .seat-goal input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: #abede2;
+}
