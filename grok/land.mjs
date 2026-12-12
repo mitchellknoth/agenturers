@@ -10,6 +10,7 @@ import horizon from './art/highlands.jpg'
 import { observatory } from './observatory.mjs'
 import { paintedSky, settlements } from './dawn.mjs'
 import { overlook } from './overlook.mjs'
+import { townInstruments } from './town-instruments.mjs'
 import { towns } from './settlements.mjs'
 import { furnish, hearth } from './ornaments.mjs'
 import { landmarks } from './regions.mjs'
@@ -320,6 +321,7 @@ export function landscape(scene, dial) {
   settlements(add, elevation, towns, (x, y, z, h, radius = 2.5) =>
     append.bind(null, roadFixture(x, y, z, radius, h)),
   )
+  const instruments = townInstruments(scene, towns, elevation)
   furnish(add, rand, elevation, brazier, column)
   const hidden = new T.Matrix4().makeScale(0, 0, 0)
   const sight = visibility()
@@ -465,6 +467,7 @@ export function landscape(scene, dial) {
           sphere.center.distanceToSquared(camera.position) <
             (sphere.radius + batch.userData.viewDistance) ** 2
       }
+      instruments.update(camera, dt, !preview && !battle, sight)
       for (const fixture of fixtures) {
         const visible = !preview && !battle && !sight.obstructs(fixture.bounds)
         if (visible !== fixture.visible) {
