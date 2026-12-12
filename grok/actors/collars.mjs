@@ -132,18 +132,17 @@ export function collar(w, chest, tile, neck, wrap, front) {
 
   // Turn the two corners of a dress shirt over the lining. Each folded
   // tip is anchored to the actual front surface on both sides.
-  if (tile === 0 || tile === 9 || tile === 10) {
+  if (tile === 0 || tile === 9) {
     for (const side of [-1, 1]) {
       const folded = (u, t, lift = 0) => {
-        const base = tile === 0 ? 0.078 : tile === 10 ? 0.072 : 0.058
+        const base = tile === 0 ? 0.078 : 0.058
         const x = side * lerp(0.009 + 0.044 * u, base + 0.007 * u, t)
         const y = neck - lerp(0.007 + 0.01 * u, (tile === 0 ? 0.061 : 0.078) + 0.014 * (1 - u), t)
         return front(x, y, 0.008 + 0.005 * u + 0.014 * Math.sin(t * pi) + lift)
       }
-      const lining = tile === 10 ? 0xa97938 : bone
       w.shell(
         chest,
-        (u, t) => tint(lining, 0x653f49, 0.05 + 0.35 * u + 0.13 * t),
+        (u, t) => tint(bone, 0x653f49, 0.05 + 0.35 * u + 0.13 * t),
         5,
         8,
         (u, t) => folded(u, t),

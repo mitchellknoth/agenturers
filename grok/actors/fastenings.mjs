@@ -1,3 +1,4 @@
+import { fittedYoke } from './yokes.mjs'
 import { collar } from './collars.mjs'
 import { Color, MathUtils } from 'three'
 
@@ -152,28 +153,19 @@ export function fastenings(w, chest, tile, neck, { front, wrap }) {
     )
   }
   const strapTop = collar(w, chest, tile, neck, wrap, front)
+  const hasYoke = [2, 3, 4, 10].includes(tile)
+  if (hasYoke) fittedYoke(w, chest, tile, wrap)
   if (open) {
     piping(tile === 4 ? 0x5698a6 : tile === 11 ? 0xa86673 : ink, 0.024, 0.0045)
     piping([2, 8, 10].includes(tile) ? brass : silver, 0.004, 0.006)
+  }
+  if (open && !hasYoke) {
     // Return the free ends to the collar. The one-sided wrap has a
     // contrasting facing on the right, the other side stays bare.
     const ties = {
-      2: [[0.088, 0.054, 0.023, ink, brass]],
-      3: [
-        [0.116, 0.04, 0.036, bone, 0x957870],
-        [-0.136, -0.05, 0.018, ink, silver],
-      ],
-      4: [
-        [-0.08, -0.041, 0.016, 0xc0f1ed, silver],
-        [0.08, 0.041, 0.016, 0xc0f1ed, silver],
-      ],
       8: [
         [-0.112, -0.055, 0.062, 0x502c70, brass],
         [0.104, 0.043, 0.045, 0x45215b, brass],
-      ],
-      10: [
-        [-0.081, -0.056, 0.046, 0x344541, brass],
-        [0.081, 0.056, 0.046, 0x344541, brass],
       ],
       11: [
         [-0.087, -0.061, 0.021, 0xab6278, bone],
@@ -244,43 +236,11 @@ export function fastenings(w, chest, tile, neck, { front, wrap }) {
     enamel(-0.002, 0.444, 0.037, 0.036, 0x2b3344, silver, 6, 0.014)
     enamel(-0.002, 0.444, 0.018, 0.019, 0x3edce8, 0x68647b, 6, 0.028)
   } else if (tile === 2) {
-    for (let i = 0; i < 3; i++) {
-      const at = (u, t, offset = 0) => {
-        const x = -0.045 - 0.092 * t + 0.02 * i * t
-        const y = 0.488 + 0.02 * t - 0.04 * i * t + 0.046 * Math.sin(t * Math.PI) * (u - 0.5)
-        return front(x, y, 0.009 + 0.006 * i + 0.006 * Math.sin(u * Math.PI) + offset)
-      }
-      w.shell(chest, i === 1 ? 0x506855 : 0x99ab58, 4, 10, (u, t) => at(u, t), true)
-      w.shell(chest, gold, 1, 10, (u, t) => at(0.47 + 0.06 * u, t, 0.001))
-    }
-    enamel(-0.05, 0.483, 0.019, 0.021, 0x96da83, gold, 6, 0.03)
-    ribbon(brass, (t) => [0.006 * t, 0.55 - 0.064 * t], 0.003)
-    enamel(0.006, 0.48, 0.007, 0.014, 0xbbdd70, gold, 4)
+    enamel(-0.044, 0.483, 0.018, 0.023, 0x8b9e60, brass, 8, 0.02)
   } else if (tile === 3) {
-    enamel(0, 0.51, 0.009, 0.017, 0x9172bc, silver, 4, 0.013)
-    for (const i of [0, 1]) {
-      const path = (t) => [
-        (t - 0.5) * (0.25 + 0.004 * i),
-        0.456 - (0.018 + 0.019 * i) * Math.sin(Math.PI * t) + 0.03 * t ** 3,
-      ]
-      ribbon(silver, path, 0.0035, 0.007, 28)
-      for (let j = 1; j < 8; j += 2)
-        enamel(...path(j / 8), 0.0045, 0.0055, 0xc3a1ec, silver, 6, 0.008)
-    }
-    enamel(0, 0.426, 0.015, 0.026, 0x9957c2, silver, 6)
+    enamel(0, 0.513, 0.01, 0.023, 0x9475b0, silver, 4, 0.014)
   } else if (tile === 4) {
-    for (const s of [-1, 1]) {
-      for (const large of [0, 1]) {
-        w.shell(chest, large ? 0x85e8ec : 0x347e9d, 4, 10, (u, t) =>
-          front(
-            s * t * (0.055 + 0.015 * large),
-            0.48 + (-0.019 + 0.063 * large) * t + 0.033 * (u - 0.5) * Math.sin(Math.PI * t),
-            0.009 + 0.009 * t + 0.003 * Math.sin(Math.PI * u),
-          ),
-        )
-      }
-    }
-    enamel(0, 0.475, 0.01, 0.027, 0x58ddea, gold, 6, 0.021)
+    enamel(0, 0.45, 0.009, 0.025, 0x68bfc2, silver, 6, 0.014)
   } else if (tile === 5) {
     enamel(0, 0.498, 0.036, 0.042, 0xba581c, brass, 8)
   } else if (tile === 6) {
@@ -302,8 +262,7 @@ export function fastenings(w, chest, tile, neck, { front, wrap }) {
   } else if (tile === 9) {
     enamel(0, 0.473, 0.022, 0.037, 0xaa6bc6, gold, 8)
   } else if (tile === 10) {
-    ribbon(brass, (t) => [(t - 0.5) * 0.151, 0.497 - 0.033 * Math.sin(Math.PI * t)], 0.004)
-    enamel(0, 0.458, 0.016, 0.033, 0x23ab8c, gold, 6)
+    enamel(-0.067, 0.434, 0.014, 0.018, 0x468678, brass, 6, 0.018)
   } else if (tile === 11) {
     for (let k = 0; k < 5; k++) {
       const a = (circle * k) / 5
