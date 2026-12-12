@@ -7,11 +7,13 @@ import { hairMaterial } from './hair-paint.mjs'
 
 export function hairBrush(loose, base, shine) {
   const batches = new Map()
+  const tailRanges = []
   let stroke = 31
-  function grid(parent, cols, rows, point, strands = 1, tone = 1, offset = 0) {
+  function grid(parent, cols, rows, point, strands = 1, tone = 1, offset = 0, tailArc) {
     if (!batches.has(parent)) batches.set(parent, { p: [], uv: [], shade: [], ix: [] })
     const { p, uv, shade, ix } = batches.get(parent),
       start = p.length / 3
+    if (parent === loose && tailArc) tailRanges.push({ start, cols, rows, tailArc })
     for (let j = 0; j <= rows; j++)
       for (let i = 0; i <= cols; i++) {
         const u = i / cols,
@@ -70,7 +72,23 @@ export function hairBrush(loose, base, shine) {
       g.setAttribute('pigment', new T.Float32BufferAttribute(shade, 1))
       g.setIndex(ix)
       g.computeVertexNormals()
-      if (joint === loose) bakeDrape('tresses', g, [g])
+      if (joint === loose) {
+        bakeDrape('tresses', g, [g])
+        // A high-tied tail bends along its arc, including the outward bend
+        // above the ears. Keep the cuff pinned and use the rig's two existing
+        // spring channels, with no runtime simulation or extra draw batch.
+        const [side, trail] = g.morphAttributes.position
+        for (const { start, cols, rows, tailArc } of tailRanges) {
+          for (let j = 0; j <= rows; j++) {
+            const t = T.MathUtils.smoothstep(tailArc(j / rows), 0.25, 1)
+            for (let i = 0; i <= cols; i++) {
+              const k = start + j * (cols + 1) + i
+              side.setXYZ(k, 0.26 * t, -0.036 * t, 0.075 * t)
+              trail.setXYZ(k, -0.06 * t, 0.115 * t, -0.28 * t)
+            }
+          }
+        }
+      }
       const mesh = new T.Mesh(g, material)
       mesh.name = joint === loose ? 'looseHair' : 'hairCrown'
       joint.add(mesh)

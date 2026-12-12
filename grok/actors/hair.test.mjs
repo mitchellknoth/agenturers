@@ -35,3 +35,55 @@ test('each crown surrounds the head contour through a full turn', () => {
     }
   }
 })
+
+test('the portrait fringe clears the irises and hair covers the center nape', () => {
+  const ray = new Raycaster()
+  for (const { name, role } of pilots) {
+    const actor = createActor(role, name)
+    try {
+      const rigid = actor.root.getObjectByName('hairCrown').clone(false)
+      const soft = actor.root.getObjectByName('looseHair')?.clone(false)
+      if (soft) {
+        soft.position.copy(actor.root.getObjectByName('tresses').position)
+        soft.updateMatrixWorld()
+      }
+      const hair = soft ? [rigid, soft] : [rigid]
+      for (const x of [-0.087, -0.066, 0.066, 0.087]) {
+        ray.set(new Vector3(x, 0.064, 0.6), new Vector3(0, 0, -1))
+        const faceDepth = 0.158
+        assert.ok(
+          ray.intersectObjects(hair, false).every((hit) => hit.point.z < faceDepth),
+          name + ' eye',
+        )
+      }
+      for (const x of [-0.045, 0, 0.045]) {
+        ray.set(new Vector3(x, -0.064, -0.6), new Vector3(0, 0, 1))
+        assert.ok(
+          ray.intersectObjects(hair, false).some((hit) => hit.point.z < -0.059),
+          name + ' nape',
+        )
+      }
+    } finally {
+      actor.dispose()
+    }
+  }
+})
+
+test('Pathfinder’s ponytail bends above the ear and carries the ends past the tie', () => {
+  const actor = createActor('ranger', 'Pathfinder')
+  try {
+    const mesh = actor.root.getObjectByName('looseHair')
+    const p = mesh.geometry.getAttribute('position')
+    const [side, trail] = mesh.geometry.morphAttributes.position
+    let upperBend = false,
+      tipFollow = false
+    for (let i = 0; i < p.count; i++) {
+      if (p.getX(i) < -0.27 && p.getY(i) > 0.13 && side.getX(i) > 0.026) upperBend = true
+      if (p.getX(i) < -0.34 && p.getY(i) < -0.25 && trail.getZ(i) < -0.24) tipFollow = true
+    }
+    assert.ok(upperBend, 'the bend starts along the arc above the ear')
+    assert.ok(tipFollow, 'the tail tip follows through in the travel direction')
+  } finally {
+    actor.dispose()
+  }
+})
