@@ -503,6 +503,42 @@ test('level-two sigils replace one another and share forecast, combat and rest r
   assert.ok((await look()).tactics.legalActions.includes('attune'))
 })
 
+for (const [elapsed, expectedHp] of [[7999, 45], [8000, 49]]) {
+  test(`a guarded Warden strike resolves an ally's Mark at ${elapsed} ms`, async (t) => {
+    const { db, invoke } = clockWorld(t)
+    const { id, x, z } = hunts[0]
+    const ally = await (await invoke('join', { name: 'Scout', role: 'ranger' })).json()
+    const hero = await (await invoke('join', { name: 'Echo', role: 'warden' })).json()
+    db.prepare('UPDATE players SET x=?,z=?').run(x, z)
+    const foe = (state) => state.enemies.find((e) => e.id === id)
+    const act = async (token, rev, action) => {
+      const body = { rev, action, ...(action !== 'guard' && { target: id }) }
+      const response = await invoke('act', body, token)
+      assert.equal(response.status, 200)
+      return response.json()
+    }
+
+    const marked = foe(await act(ally.token, 0, 'mark'))
+    assert.deepEqual([marked.hp, marked.markedMs], [77, 8000])
+    const opening = await act(hero.token, 0, 'strike')
+    assert.equal(foe(opening).hp, 61)
+    // Guard while Mark still has 301 or 300 ms left, then wait exactly one cooldown.
+    const guardAt = elapsed - 300
+    t.mock.timers.tick(guardAt)
+    const guarded = await act(hero.token, 1, 'guard')
+    const { forecast, markedMs } = foe(guarded)
+    assert.equal(guarded.tactics.cooldownMs, 300)
+    assert.equal(markedMs, 8000 - guardAt)
+    assert.equal(forecast.charged, true)
+    assert.deepEqual([forecast.strikeDamage, forecast.unmarkedStrikeDamage], [16, 12])
+    t.mock.timers.tick(guarded.tactics.cooldownMs)
+    const hit = await act(hero.token, 2, 'strike')
+    assert.equal(foe(hit).markedMs, 8000 - elapsed)
+    assert.equal(foe(hit).hp, expectedHp)
+    assert.equal(guarded.self.hp - hit.self.hp, 4)
+  })
+}
+
 test('a marked finisher exposes the real cost of waiting through expiry', async (t) => {
   const { db, invoke } = clockWorld(t)
   const { self, token } = await (await invoke('join', { name: 'Marshal', role: 'warden' })).json()
