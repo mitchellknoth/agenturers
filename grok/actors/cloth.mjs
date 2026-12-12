@@ -1,0 +1,182 @@
+import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { bakeDrape } from './drape.mjs'
+
+const panel = () => ({ map: { value: null }, painted: { value: false } })
+const prints = { front: panel(), back: panel(), arms: panel(), belts: panel() }
+export function loadVestments([coats, mantles, sleeves, hems], ready) {
+  const loader = new T.TextureLoader()
+  const sheets = [
+    [coats, prints.front],
+    [mantles, prints.back],
+    [sleeves, prints.arms],
+    [hems, prints.belts],
+  ]
+  let remaining = sheets.length
+  const loaded = () => {
+    if (!--remaining) ready()
+  }
+  for (const [src, panel] of sheets) {
+    const texture = loader.load(
+      src,
+      () => {
+        panel.painted.value = true
+        loaded()
+      },
+      undefined,
+      () => {
+        panel.painted.value = false
+        loaded()
+      },
+    )
+    texture.colorSpace = T.SRGBColorSpace
+    texture.flipY = false
+    texture.anisotropy = 4
+    panel.map.value = texture
+  }
+}
+
+export function weave(print, tile, dye, skin = dye) {
+  return new T.ShaderMaterial({
+    fog: true,
+    side: T.DoubleSide,
+    uniforms: {
+      ...T.UniformsUtils.clone(T.UniformsLib.fog),
+      ...prints[print],
+      cell: { value: new T.Vector2(tile % 4, Math.floor(tile / 4)) },
+      silk: { value: new T.Color(dye) },
+      skin: { value: new T.Color(skin) },
+    },
+    vertexShader: /* glsl */ `
+      attribute float inset;
+      attribute float opening;
+      varying float fill;
+      varying float bare;
+      varying vec2 cloth;
+      varying vec3 wn;
+      varying vec3 ray;
+      #include <common>
+      #include <morphtarget_pars_vertex>
+      #include <fog_pars_vertex>
+      void main(){
+        #include <begin_vertex>
+        #include <morphtarget_vertex>
+        vec4 mvPosition=modelViewMatrix*vec4(transformed,1.);
+        gl_Position=projectionMatrix*mvPosition;
+        wn=inverseTransformDirection(normalMatrix*normal,viewMatrix);
+        ray=inverseTransformDirection(-mvPosition.xyz,viewMatrix);
+        cloth=uv;
+        fill=inset;
+        bare=opening;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D map;
+      uniform bool painted;
+      uniform vec3 silk;
+      uniform vec3 skin;
+      uniform vec2 cell;
+      varying float fill;
+      varying float bare;
+      varying vec2 cloth;
+      varying vec3 wn;
+      varying vec3 ray;
+      #include <fog_pars_fragment>
+      void main(){
+        vec3 color=texture2D(map,(cell + .025 + .95*cloth)*.25).rgb;
+        vec3 base=mix(silk,color,painted ? fill : 0.);
+        vec3 key=normalize(vec3(-.48,.75,.46));
+        vec3 n=normalize(wn)*(gl_FrontFacing?1.:-1.);
+        float facing=dot(n,key);
+        float lit=smoothstep(-.24,-.08,facing);
+        vec3 band=mix(vec3(.56,.54,.68),vec3(1.06,1.025,1.015),lit);
+        band*=.9+.14*smoothstep(-.15,.69,facing);
+        // Keep the broad ivory panels matte beside polished fittings.
+        float metal=smoothstep(.08,.21,base.r-base.b)*smoothstep(.16,.48,base.g);
+        float glint=dot(n,normalize(key+normalize(ray)));
+        float rim=1.-clamp(dot(n,normalize(ray)),0.,1.);
+        float edge=smoothstep(.54,.98,rim);
+        vec3 coat=base*band*(1.02-.16*cloth.y);
+        coat+=vec3(.13,.11,.08)*metal*smoothstep(.87,.98,glint);
+        coat+=vec3(.072,.067,.078)*edge*(.24+.76*lit);
+        coat=mix(coat,skin*mix(vec3(.64,.5,.56),vec3(1.03,.98,.96),lit),
+          smoothstep(.27,.69,bare));
+        gl_FragColor=vec4(coat,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+  })
+}
+
+const { clamp, smoothstep } = T.MathUtils
+
+// Optional shoulder and glove masks use one normalized byte per vertex.
+export function patch(columns, rows, point) {
+  const p = [],
+    uv = [],
+    triangles = [],
+    fill = [],
+    openings = []
+  for (let j = 0; j <= rows; j++) {
+    for (let i = 0; i <= columns; i++) {
+      const [x, y, z, u, v, paint, bare = 0] = point(i / columns, j / rows)
+      p.push(x, y, z)
+      uv.push(clamp(u, 0, 1), clamp(v, 0, 1))
+      fill.push(paint)
+      openings.push(Math.round(bare * 255))
+      if (i === columns || j === rows) continue
+      const a = j * (columns + 1) + i,
+        b = a + columns + 1
+      triangles.push(a, b, a + 1, a + 1, b, b + 1)
+    }
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(p, 3))
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  geo.setAttribute('inset', new T.Float32BufferAttribute(fill, 1))
+  geo.setAttribute('opening', new T.Uint8BufferAttribute(openings, 1, true))
+  geo.setIndex(triangles)
+  geo.computeVertexNormals()
+  return geo
+}
+
+// Merge an outfit’s additional cloth before computing the relative bends.
+export function surface(parent, name, material, columns, rows, point, layers = []) {
+  const main = patch(columns, rows, point)
+  const geo = layers.length ? mergeGeometries([main, ...layers]) : main
+  if (name === 'train') {
+    geo.userData.flexible = true
+    bakeDrape('mantle', geo, [geo])
+  }
+  if (name === 'panels') fitPleats(geo)
+  const mesh = new T.Mesh(geo, material)
+  mesh.name = name
+  mesh.castShadow = true
+  parent.add(mesh)
+}
+
+// Two relative shape keys lift the front pleats independently. Keeping the
+// offsets in geometry makes depth, cast shadow and colour follow one seam.
+function fitPleats(geo) {
+  geo.userData.flexible = true
+  bakeDrape('chest', geo, [geo])
+  const p = geo.attributes.position
+  for (const side of [-1, 1]) {
+    const offsets = new Int16Array(3 * p.count)
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i),
+        y = p.getY(i),
+        z = p.getZ(i)
+      const weight =
+        smoothstep(-y, -0.036, 0.314) *
+        smoothstep(z, -0.08, 0.11) *
+        smoothstep(x * side, -0.084, 0.077)
+      const k = weight * 32767
+      offsets[i * 3] = side * k * 0.058
+      offsets[i * 3 + 1] = k * 0.17
+      offsets[i * 3 + 2] = k * 0.29
+    }
+    geo.morphAttributes.position.push(new T.BufferAttribute(offsets, 3, true))
+  }
+}

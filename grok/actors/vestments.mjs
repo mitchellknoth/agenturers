@@ -1,164 +1,11 @@
 import * as T from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { bakeDrape } from './drape.mjs'
-
-const panel = () => ({ map: { value: null }, painted: { value: false } })
-const front = panel(),
-  back = panel(),
-  arms = panel(),
-  belts = panel()
-export function loadVestments([coats, mantles, sleeves, hems], ready) {
-  const loader = new T.TextureLoader()
-  const sheets = [
-    [coats, front],
-    [mantles, back],
-    [sleeves, arms],
-    [hems, belts],
-  ]
-  let remaining = sheets.length
-  const loaded = () => {
-    if (!--remaining) ready()
-  }
-  for (const [src, panel] of sheets) {
-    const texture = loader.load(
-      src,
-      () => {
-        panel.painted.value = true
-        loaded()
-      },
-      undefined,
-      () => {
-        panel.painted.value = false
-        loaded()
-      },
-    )
-    texture.colorSpace = T.SRGBColorSpace
-    texture.flipY = false
-    texture.anisotropy = 4
-    panel.map.value = texture
-  }
-}
-
-function weave(panel, tile, dye, skin = dye) {
-  return new T.ShaderMaterial({
-    fog: true,
-    side: T.DoubleSide,
-    uniforms: {
-      ...T.UniformsUtils.clone(T.UniformsLib.fog),
-      ...panel,
-      cell: { value: new T.Vector2(tile % 4, Math.floor(tile / 4)) },
-      silk: { value: new T.Color(dye) },
-      skin: { value: new T.Color(skin) },
-    },
-    vertexShader: /* glsl */ `
-      attribute float inset;
-      attribute float opening;
-      varying float fill;
-      varying float bare;
-      varying vec2 cloth;
-      varying vec3 wn;
-      varying vec3 ray;
-      #include <common>
-      #include <morphtarget_pars_vertex>
-      #include <fog_pars_vertex>
-      void main(){
-        #include <begin_vertex>
-        #include <morphtarget_vertex>
-        vec4 mvPosition=modelViewMatrix*vec4(transformed,1.);
-        gl_Position=projectionMatrix*mvPosition;
-        wn=inverseTransformDirection(normalMatrix*normal,viewMatrix);
-        ray=inverseTransformDirection(-mvPosition.xyz,viewMatrix);
-        cloth=uv;
-        fill=inset;
-        bare=opening;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D map;
-      uniform bool painted;
-      uniform vec3 silk;
-      uniform vec3 skin;
-      uniform vec2 cell;
-      varying float fill;
-      varying float bare;
-      varying vec2 cloth;
-      varying vec3 wn;
-      varying vec3 ray;
-      #include <fog_pars_fragment>
-      void main(){
-        vec3 color=texture2D(map,(cell + .025 + .95*cloth)*.25).rgb;
-        vec3 base=mix(silk,color,painted ? fill : 0.);
-        vec3 key=normalize(vec3(-.48,.75,.46));
-        vec3 n=normalize(wn)*(gl_FrontFacing?1.:-1.);
-        float facing=dot(n,key);
-        float lit=smoothstep(-.24,-.08,facing);
-        vec3 band=mix(vec3(.56,.54,.68),vec3(1.06,1.025,1.015),lit);
-        band*=.9+.14*smoothstep(-.15,.69,facing);
-        // Keep the broad ivory panels matte beside polished fittings.
-        float metal=smoothstep(.08,.21,base.r-base.b)*smoothstep(.16,.48,base.g);
-        float glint=dot(n,normalize(key+normalize(ray)));
-        float rim=1.-clamp(dot(n,normalize(ray)),0.,1.);
-        float edge=smoothstep(.54,.98,rim);
-        vec3 coat=base*band*(1.02-.16*cloth.y);
-        coat+=vec3(.13,.11,.08)*metal*smoothstep(.87,.98,glint);
-        coat+=vec3(.072,.067,.078)*edge*(.24+.76*lit);
-        coat=mix(coat,skin*mix(vec3(.64,.5,.56),vec3(1.03,.98,.96),lit),
-          smoothstep(.27,.69,bare));
-        gl_FragColor=vec4(coat,1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        #include <fog_fragment>
-      }`,
-  })
-}
+import { patch, surface, weave } from './cloth.mjs'
+export { loadVestments } from './cloth.mjs'
 
 const swatch = ({ order, scout, artist }) => (order < 0 ? (artist ? 3 : scout ? 2 : 0) : order)
 const fitting = (tile) => ([1, 3, 4, 6, 8, 11].includes(tile) ? 0xbdbac3 : 0xc8ab83)
 const tau = 2 * Math.PI
 const { lerp, smoothstep, clamp } = T.MathUtils
-
-function patch(columns, rows, point) {
-  const p = [],
-    uv = [],
-    triangles = [],
-    fill = [],
-    openings = []
-  for (let j = 0; j <= rows; j++) {
-    for (let i = 0; i <= columns; i++) {
-      const [x, y, z, u, v, paint, bare = 0] = point(i / columns, j / rows)
-      p.push(x, y, z)
-      uv.push(clamp(u, 0, 1), clamp(v, 0, 1))
-      fill.push(paint)
-      openings.push(Math.round(bare * 255))
-      if (i === columns || j === rows) continue
-      const a = j * (columns + 1) + i,
-        b = a + columns + 1
-      triangles.push(a, b, a + 1, a + 1, b, b + 1)
-    }
-  }
-  const geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute(p, 3))
-  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  geo.setAttribute('inset', new T.Float32BufferAttribute(fill, 1))
-  geo.setAttribute('opening', new T.Uint8BufferAttribute(openings, 1, true))
-  geo.setIndex(triangles)
-  geo.computeVertexNormals()
-  return geo
-}
-
-function surface(parent, name, material, columns, rows, point, layers = []) {
-  const main = patch(columns, rows, point)
-  const geo = layers.length ? mergeGeometries([main, ...layers]) : main
-  if (name === 'train') {
-    geo.userData.flexible = true
-    bakeDrape('mantle', geo, [geo])
-  }
-  if (name === 'panels') fitPleats(geo)
-  const mesh = new T.Mesh(geo, material)
-  mesh.name = name
-  mesh.castShadow = true
-  parent.add(mesh)
-}
 
 // Shoulder, rib cage, waist and hip sections. The cut follows the
 // chest joint so fittings cannot slide relative to their painted seams.
@@ -197,7 +44,7 @@ export function tailor(w, chest, mantle, style) {
   const rows = 39
   const rings = Array.from({ length: rows + 1 }, (_, j) => profile.getPoint(j / rows))
   const scale = slim ? 1 : 1.154
-  const shirt = weave(front, tile, tile === 2 ? 0x292633 : ink, skin)
+  const shirt = weave('front', tile, tile === 2 ? 0x292633 : ink, skin)
   // Project onto a fixed cloth width. Angular coordinates alone would
   // pinch the zipper and the clasp into the narrowing collar.
   function fit(r, a, v) {
@@ -220,7 +67,7 @@ export function tailor(w, chest, mantle, style) {
     const coverage = face * smoothstep(t, -0.014, 0.051)
     return [x, y, z, u, t, coverage, bare]
   }
-  const facings = tile === 0 ? [marshalLapel(w, chest, rings, fit)] : []
+  const facings = tile === 0 ? [marshalLapel(w, chest, rings, fit, neck)] : []
   surface(
     chest,
     'jacket',
@@ -290,7 +137,7 @@ export function tailor(w, chest, mantle, style) {
 // Locate the ivory facing on the cut itself. Intersect the two neighbouring
 // chest rings at the desired print column, then interpolate down the seam.
 // The trim, lapel and stud all use this once, when building the shared rig.
-function marshalLapel(w, chest, rings, fit) {
+function marshalLapel(w, chest, rings, fit, neck) {
   function column(index, u) {
     let lo = 0,
       hi = 1.44
@@ -303,7 +150,7 @@ function marshalLapel(w, chest, rings, fit) {
     return sample((lo + hi) * 0.5)
   }
   function onShirt(u, v, rise) {
-    const y = 0.592 - v * (0.592 - 0.067)
+    const y = neck - v * (neck - 0.067)
     const end = rings.findIndex((r) => r.y < y)
     let a = column(end - 1, u),
       b = column(end, u)
@@ -386,7 +233,7 @@ function train(w, mantle, { artist, scout, accent }, tile) {
     const paintT = compact ? t : t < 0.53 ? t * 1.51 : 0.8 + (t - 0.53) * 0.42
     return [x, y, z, 1 - u, paintT, 1]
   }
-  surface(mantle, 'train', weave(back, tile, accent), 36, 24, point)
+  surface(mantle, 'train', weave('back', tile, accent), 36, 24, point)
   if (compact) return
   for (const start of [0.012, 0.974]) {
     w.flexShell(mantle, gold, 1, 24, (s, t) => {
@@ -433,7 +280,7 @@ export function sleeve(w, arm, hand, side, style) {
   const wide = tile !== 0 && side === (tile === 6 || tile === 7 ? 1 : -1)
   const shoulder = slim ? 0.05 : 0.064
   const fullness = isBare ? 0 : windbreaker ? 0.022 : rolled ? 0.01 : cuirass ? 0.009 : 0.0045
-  const textile = weave(arms, tile, ink, skin)
+  const textile = weave('arms', tile, ink, skin)
   const cap = [
     [0.052, 0.032],
     [0.048, 0.47],
@@ -657,14 +504,14 @@ export function waist(chest, style) {
   const side = tile === 2 || tile === 3 ? -1 : tile % 2 ? 1 : -1
   const trouser = !slim
   const drop = [
-    0.149, 0.154, 0.283, 0.339, 0.357, 0.168, 0.351, 0.317, 0.374, 0.365, 0.309, 0.414, 0.142,
+    0.103, 0.103, 0.283, 0.339, 0.357, 0.103, 0.351, 0.317, 0.374, 0.365, 0.309, 0.414, 0.103,
   ][tile]
   const flare = trouser ? 0.009 : tile === 3 ? 0.049 : artist ? 0.089 : scout ? 0.048 : 0.054
   const waist = slim ? 0.179 : tile === 0 ? 0.191 : 0.199
   surface(
     chest,
     'panels',
-    weave(belts, tile, ink),
+    weave('belts', tile, ink),
     64,
     16,
     (u, v) => {
@@ -677,7 +524,7 @@ export function waist(chest, style) {
         ? 0.018 * Math.abs(s)
         : 0.041 * sideFold + (artist ? 0.088 : scout ? 0.064 : 0.056) * Math.pow(Math.abs(s), 3)
       const backPleat = !trouser && tile < 4 ? 0.058 * smoothstep(-f, 0.01, 0.55) : 0
-      const hem = (trouser ? 0.103 : drop) + drape + backPleat + 0.014 * Math.sin(3 * a + tile)
+      const hem = drop + drape + backPleat + 0.014 * Math.sin(3 * a + tile)
       const ribs = (trouser ? 0.002 : 0.004 + 0.006 * t) * Math.sin(13 * a + 1.32 * v) * t
       // Tuck the lower edge into the yoke above the moving legs.
       const taper = trouser ? smoothstep(v, 0.58, 1) : 0
@@ -699,31 +546,6 @@ export function waist(chest, style) {
     },
     tile === 3 ? wrapLayers() : [],
   )
-}
-
-// Two relative shape keys lift the front pleats independently. Keeping the
-// offsets in geometry makes depth, cast shadow and colour follow one seam.
-function fitPleats(geo) {
-  geo.userData.flexible = true
-  bakeDrape('chest', geo, [geo])
-  const p = geo.attributes.position
-  for (const side of [-1, 1]) {
-    const offsets = new Int16Array(3 * p.count)
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i),
-        y = p.getY(i),
-        z = p.getZ(i)
-      const weight =
-        smoothstep(-y, -0.036, 0.314) *
-        smoothstep(z, -0.08, 0.11) *
-        smoothstep(x * side, -0.084, 0.077)
-      const k = weight * 32767
-      offsets[i * 3] = side * k * 0.058
-      offsets[i * 3 + 1] = k * 0.17
-      offsets[i * 3 + 2] = k * 0.29
-    }
-    geo.morphAttributes.position.push(new T.BufferAttribute(offsets, 3, true))
-  }
 }
 
 // Cut the trousers across two moving joints. The lower panel starts
@@ -776,7 +598,7 @@ export function trousers(w, hip, knee, side, style) {
   w.shell(hip, 0x79675b, 2, 1, (u, t) =>
     leg(0.5 + side * (0.118 + 0.041 * u), 0.411 + 0.03 * u + 0.032 * t, 0.007),
   )
-  surface(knee, 'greave', weave(arms, tile, fabric), 24, 18, (u, v) => {
+  surface(knee, 'greave', weave('arms', tile, fabric), 24, 18, (u, v) => {
     const a = tau * (u - 0.5)
     const gathers =
       (loose ? 0.0045 : 0.002) *
@@ -822,7 +644,7 @@ export function greave(knee, side, style) {
   const tile = swatch(style)
   const { artist, scout, ink } = style
   const tall = tile === 6 || (artist && tile !== 3)
-  surface(knee, 'greave', weave(arms, tile, ink), 24, 12, (u, v) => {
+  surface(knee, 'greave', weave('arms', tile, ink), 24, 12, (u, v) => {
     const a = tau * (u - 0.5)
     const point = Math.cos(a) ** 4
     const start = tall ? 0.031 : tile === 2 ? -0.242 : tile === 3 ? -0.164 : -0.1
