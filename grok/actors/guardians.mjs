@@ -35,38 +35,123 @@ function castellan(f) {
   const { head, left, right, iron, steel, trim, rune } = f
   // A portcullis shield and a procession of ivory spires crown the keep's knight.
   const keep = joint(right, '', 0, 0, 0.18)
-  f.plate(
-    keep,
-    steel,
-    [
-      [-0.29, 0.43],
-      [0.29, 0.43],
-      [0.28, -0.24],
-      [0, -0.52],
-      [-0.28, -0.24],
-    ],
-    0,
-    0.09,
-  )
-  for (let i = -2; i <= 2; i++) {
-    const x = i * 0.095
-    tile(f, keep, trim, [x, 0.48, 0.02], [0.072, 0.15, 0.09])
-    f.rod(keep, iron, [x, 0.27, 0.11], [x, -0.22 + 0.035 * Math.abs(i), 0.11], 0.014)
+  // Pointed arch recessed in an enamel field; the three descending teeth
+  // repeat the gate motif at a size visible from the encounter camera.
+  const outline = [
+    [0, 0.48],
+    [0.28, 0.34],
+    [0.265, -0.12],
+    [0.16, -0.33],
+    [0, -0.51],
+    [-0.16, -0.33],
+    [-0.265, -0.12],
+    [-0.28, 0.34],
+  ]
+  for (const [color, scale, z] of [
+    [trim, 1, 0],
+    [steel, 0.94, 0.031],
+    [iron, 0.78, 0.075],
+  ]) {
+    f.plate(
+      keep,
+      color,
+      outline.map(([x, y]) => [x * scale, y * scale]),
+      z,
+      0.05,
+    )
   }
-  for (const y of [-0.095, 0.075, 0.24]) tile(f, keep, trim, [0, y, 0.12], [0.43, 0.027, 0.022])
+  for (const s of sides) {
+    f.rod(keep, trim, [s * 0.16, -0.15, 0.132], [s * 0.16, 0.15, 0.132], 0.014)
+    f.rod(keep, trim, [s * 0.16, 0.15, 0.132], [0, 0.3, 0.141], 0.016, 0.01)
+    f.plate(
+      keep,
+      steel,
+      [
+        [s * 0.21, 0.16],
+        [s * 0.15, 0.05],
+        [s * 0.1, -0.22],
+        [s * 0.2, -0.065],
+      ],
+      0.115,
+      0.014,
+    )
+  }
+  for (let i = -1; i <= 1; i++) {
+    const x = i * 0.074
+    f.plate(
+      keep,
+      trim,
+      [
+        [x - 0.018, 0.16],
+        [x + 0.018, 0.16],
+        [x + 0.012, -0.12],
+        [x, -0.24 + 0.07 * Math.abs(i)],
+        [x - 0.012, -0.12],
+      ],
+      0.142,
+      0.008,
+    )
+  }
+  spike(f, keep, rune, 0, 0.18, 0.166, [0.046, 0.065, 0.023], 0, true)
   for (let i = 0; i < 7; i++) {
     const a = (tau * i) / 7
-    f.rod(
-      head,
+    const crest = joint(head, '', 0.15 * Math.cos(a), 0.19, 0.13 * Math.sin(a))
+    crest.rotation.y = Math.PI / 2 - a
+    const height = 0.31 + 0.075 * Math.cos(2 * a)
+    f.plate(
+      crest,
+      trim,
+      [
+        [-0.064, 0],
+        [0.064, 0],
+        [0.052, 0.12],
+        [0, height],
+        [-0.052, 0.12],
+      ],
+      0.015,
+      0.026,
+    )
+    f.plate(
+      crest,
       steel,
-      [0.16 * Math.cos(a), 0.18, 0.14 * Math.sin(a)],
-      [0.2 * Math.cos(a), 0.52, 0.18 * Math.sin(a)],
-      0.048,
-      0.019,
+      [
+        [-0.051, 0.032],
+        [0.051, 0.032],
+        [0.034, 0.14],
+        [0, height - 0.024],
+        [-0.034, 0.14],
+      ],
+      0.043,
+      0.022,
     )
   }
   f.rod(left, iron, [0, -0.61, 0.1], [0, 1.19, 0.1], 0.033)
-  spike(f, left, steel, 0, 1.36, 0.1, [0.11, 0.31, 0.05])
+  f.plate(
+    left,
+    iron,
+    [
+      [0, 0.95],
+      [0.11, 1.13],
+      [0.058, 1.31],
+      [0.019, 1.67],
+      [-0.079, 1.24],
+      [-0.11, 1.13],
+    ],
+    0.102,
+    0.044,
+  )
+  f.plate(
+    left,
+    trim,
+    [
+      [-0.073, 1.14],
+      [0, 1.23],
+      [0.019, 1.62],
+      [-0.03, 1.27],
+    ],
+    0.15,
+    0.013,
+  )
   const crown = joint(head, 'guardianMotif', 0, 0.55, 0)
   f.ring(crown, trim, [0, 0, 0], 0.21, 0.022, horizontal)
   for (let i = 0; i < 5; i++) {
@@ -300,6 +385,7 @@ function keeper(f) {
 
 const designs = {
   'e-39': {
+    effigy: true,
     dress: castellan,
     surface: { metalness: 0.4, roughness: 0.28 },
     palette: [0x464154, 0xe5dfcf, 0xb2955c, 0x384665, 0xffebb2],
