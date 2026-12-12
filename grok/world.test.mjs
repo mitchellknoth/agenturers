@@ -446,8 +446,47 @@ test('a pre-training party upgrades in workerd and exposes its benched build thr
   sdk = await connect()
   assert.deepEqual((await inspect()).tactics.training, brief.tactics.training)
   const watch = (await call('watch_world', { id: self.id, replay: true })).structuredContent
-  assert.deepEqual(watch.tactics.training, brief.tactics.training)
+  assert.ok(!('training' in watch.tactics))
+  const card = (await call('view_world', { token })).structuredContent
+  assert.ok(!('training' in card.tactics))
+  assert.doesNotMatch(JSON.stringify([watch, card]), /Glasswing|trace/)
   assert.equal(watch.replay.length, 1)
-  assert.equal(watch.replay[0].skill, 'trace')
+  assert.equal(watch.replay[0].action, 'train')
   assert.ok(!JSON.stringify(watch).includes(token))
+})
+
+test('a continuation pins the same hero across SDK sessions, including retries with a wrong save', async (t) => {
+  const worker = await testWorld(t)
+  async function connect() {
+    const sdk = new Client({ name: 'follow-up-quest', version: '1' })
+    await sdk.connect(new StreamableHTTPClientTransport(new URL('/mcp', worker.origin)))
+    t.after(() => sdk.close())
+    return sdk
+  }
+  const first = await connect()
+  const args = { name: 'Marshal', role: 'warden', party: ['Glasswing'] }
+  const create = async () =>
+    (await first.callTool({ name: 'enter_world', arguments: args })).structuredContent
+  const original = await create()
+  const other = await create()
+  const next = await connect()
+  const call = (name, data) => next.callTool({ name, arguments: data })
+  const expectedHero = original.self.id
+  const right = { token: original.token, expectedHero }
+  const wrong = { token: other.token, expectedHero }
+  const step = { action: 'engage', target: 'e-0', rev: 0, brief: true }
+  for (const tool of ['inspect_world', 'view_world', 'act_in_world']) {
+    const failure = await call(tool, { ...wrong, ...(tool === 'act_in_world' && step) })
+    assert.ok(failure.isError)
+    assert.match(failure.content[0].text, /different hero/i)
+    assert.ok(!JSON.stringify(failure).includes(other.self.id))
+  }
+  assert.equal((await call('inspect_world', { token: other.token })).structuredContent.self.rev, 0)
+  const resumed = (await call('inspect_world', right)).structuredContent
+  assert.equal(resumed.self.id, expectedHero)
+  assert.equal(resumed.party[1].name, 'Glasswing')
+  assert.equal((await call('act_in_world', { ...right, ...step })).structuredContent.self.rev, 1)
+  const retry = await call('act_in_world', { ...right, ...step, expectedHero: other.self.id })
+  assert.ok(retry.isError)
+  assert.equal((await call('view_world', right)).structuredContent.battle.turn, 1)
 })

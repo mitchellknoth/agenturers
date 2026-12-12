@@ -267,7 +267,7 @@ export class WorldRoom {
             Math.max(now, capacity.nextSlot) + 10000
           )
           if (body.party) this.setParty(player, body.name, body.party)
-          return { ...this.snapshot(player, now), token }
+          return { ...this.snapshot(player, now, { owner: true }), token }
         }
         if (op === 'watch') {
           const snapshot = this.snapshot(body.id, now)
@@ -275,15 +275,25 @@ export class WorldRoom {
             snapshot.replay = this.rows(
               'SELECT entry FROM hero_replay WHERE player=? ORDER BY rev',
               body.id
-            ).map((row) => JSON.parse(row.entry))
+            ).map((row) => {
+              const entry = JSON.parse(row.entry)
+              // Older rooms can contain the reserve alias and skill on a training entry.
+              if (entry.action !== 'train') return entry
+              const { action, before, after } = entry
+              return { action, before, after }
+            })
           return snapshot
         }
         const p = this.first('SELECT * FROM players WHERE secret=?', hash)
         if (!p) throw new WorldError(401, 'Invalid bearer.')
+        // A public ID can narrow the bearer to a watched save, never grant access.
+        const expected = req.headers.get('x-expected-hero')
+        if (expected && expected !== p.id)
+          throw new WorldError(409, 'This token belongs to a different hero. Stop this quest.')
         if (op === 'act') this.act(p, body, now)
         if (now - p.seen > 30000) this.sql.exec('UPDATE players SET seen=? WHERE id=?', now, p.id)
         const brief = op === 'act' && url.searchParams.get('brief') === '1'
-        return this.snapshot(p.id, now, brief ? body : null)
+        return this.snapshot(p.id, now, { owner: true, briefAction: brief ? body : null })
       })
       return Response.json(data, { status: op === 'join' ? 201 : 200 })
     } catch (e) {
@@ -318,12 +328,13 @@ export class WorldRoom {
     )
     return { battle: { target, turn: 1, slot: 0 } }
   }
-  snapshot(id, now, briefAction = null) {
+  snapshot(id, now, { briefAction = null, owner = false } = {}) {
     const hero = this.first('SELECT ' + fields + ',guard,ready FROM players WHERE id=?', id)
     if (!hero) throw new WorldError(404, 'Unknown hero.')
     const { guard, ready, ...self } = hero
-    const { training, ...partyView } = this.partyState(self) ?? {}
-    const mode = training ? partyView : null
+    const mode = this.partyState(self)
+    const training = mode?.training
+    const partyView = mode && { party: mode.party, town: mode.town, battle: mode.battle }
     const activeRole = mode?.battle ? mode.party[mode.battle.slot].role : undefined
     const reach = roles[self.role].reach
     const distance = (e) => Math.hypot(self.x - e.x, self.z - e.z)
@@ -386,7 +397,7 @@ export class WorldRoom {
       reach,
       restHp: restHp(self),
       sigils: choices,
-      ...(training && { training }),
+      ...(owner && training && { training }),
       guarding: Boolean(guard),
       cooldownMs,
       xpToLevel: self.level * 50 - self.xp,
@@ -415,7 +426,7 @@ export class WorldRoom {
         id
       )
       return actionBrief(
-        { self, nearbyPlayers, enemies, tactics, hunts: regions, ...mode },
+        { self, nearbyPlayers, enemies, tactics, hunts: regions, ...partyView },
         briefAction.target
       )
     }
@@ -459,7 +470,7 @@ export class WorldRoom {
       // Restore chronological order for the client's high-water mark.
       .sort((a, b) => a.id - b.id)
       .map((e) => ({ ...e, id: String(e.id) }))
-    return { self, players, enemies, events, actions: available, tactics, hunts: regions, ...mode }
+    return { self, players, enemies, events, actions: available, tactics, hunts: regions, ...partyView }
   }
   event(actor, target, action, amount, x, z) {
     this.sql.exec(
@@ -512,10 +523,9 @@ export class WorldRoom {
       this.setParty(p.id, p.name, a.party)
       this.event(p.id, p.id, 'party', 0, p.x, p.z)
     } else if (a.action === 'train') {
-      if (!mode || mode.training.Glasswing === a.skill)
+      if (!mode?.training || mode.training.Glasswing === a.skill)
         throw new WorldError(409, 'Form a party and choose a different Glasswing skill.')
       this.sql.exec('UPDATE parties SET glasswing=? WHERE player=?', a.skill, p.id)
-      combat = { member: { name: 'Glasswing', role: 'seer' }, skill: a.skill }
       this.event(p.id, p.id, 'train', 0, p.x, p.z)
     } else if (a.action === 'engage') {
       if (!mode) throw new WorldError(409, 'Form a party in town.')
@@ -543,7 +553,7 @@ export class WorldRoom {
       if (!p.hp || (combat.foe && combat.damage === combat.foe.hp))
         this.sql.exec('UPDATE parties SET target=NULL,turn=0,setup=NULL WHERE player=?', p.id)
       else {
-        const skill = mode.training.Glasswing
+        const skill = mode.training?.Glasswing
         if (
           member.name === 'Glasswing' && member.role === 'seer' &&
           ((skill === 'trace' && a.action === 'mark') ||

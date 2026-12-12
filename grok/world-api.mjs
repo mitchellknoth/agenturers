@@ -6,7 +6,7 @@ const schemas = { join: joinSchema, look: empty, act: actSchema, watch: watchSch
 const worldUri = 'ui://agenturers/world.html'
 const privateHeaders = { 'cache-control': 'no-store' }
 
-async function invoke(env, op, body, token, brief = false) {
+async function invoke(env, op, body, token, brief = false, expectedHero) {
   const parsed = schemas[op].safeParse(body)
   if (!parsed.success)
     return Response.json({ error: 'Invalid ' + op + ' parameters.' }, { status: 400 })
@@ -18,7 +18,10 @@ async function invoke(env, op, body, token, brief = false) {
   const format = op === 'act' && brief ? '?brief=1' : ''
   return stub.fetch('https://world.internal/' + op + format, {
     method: 'POST',
-    headers: token ? { authorization: 'Bearer ' + token } : {},
+    headers: {
+      ...(token && { authorization: 'Bearer ' + token }),
+      ...(expectedHero && { 'x-expected-hero': expectedHero })
+    },
     body: JSON.stringify(parsed.data)
   })
 }
@@ -61,6 +64,9 @@ export async function browserWorld(req, env, url) {
 
 export function registerWorld(server, env, origin) {
   const auth = {
+    expectedHero: watchSchema.shape.id.optional().describe(
+      'When continuing a quest, supply its public hero ID on every call. A mismatch stops before any action.'
+    ),
     token: tokenSchema.describe(
       'Private bearer from enter_world. Keep it out of messages and share links.'
     )
@@ -75,14 +81,16 @@ export function registerWorld(server, env, origin) {
         ...(ui ? { _meta: { ui } } : {})
       },
       async (args) => {
-        const { token, brief, ...body } = args
-        const response = await invoke(env, op, body, token, brief)
+        const { token, brief, expectedHero, ...body } = args
+        const response = await invoke(env, op, body, token, brief, expectedHero)
         const data = await response.json()
         if (!response.ok)
           return {
             isError: true,
             content: [{ type: 'text', text: response.status + ' ' + data.error }]
           }
+        // Rendered cards follow the same public projection as subsequent watch polls.
+        if (ui && data.tactics) delete data.tactics.training
         const share = new URL('/', origin)
         share.searchParams.set('watch', data.self.id)
         return {

@@ -49,6 +49,10 @@ export function partyEditor(root, roster, group, save) {
     : group
   function paint() {
     const team = [leader, ...bench]
+    submit.dataset.dirty = String(
+      team.map((m) => m.name).some((name, i) => name !== group[i]?.name) ||
+        team.length !== group.length,
+    )
     order.textContent = team.map((m) => m.label || m.name).join('  →  ')
     submit.textContent = 'Confirm party · ' + team.length + '/4'
     for (const { member, row, number } of rows) {

@@ -1,3 +1,4 @@
+import { skillName } from './party.mjs'
 import { technique, timing } from './actors/combat.mjs'
 
 // Reconstruct just the recorded hero and their opponent. The live room may
@@ -50,9 +51,11 @@ export function encounter(self, entry) {
       outgoing = opening
     } else {
       opening = prefix + (action === 'strike' ? 'Strike' : 'Mark')
+      if (entry.applied) opening += ' · ' + skillName(entry.applied)
       outgoing = opening + ' · ' + damage + ' damage'
     }
     summary = outgoing
+    if (entry.setup) summary += ' · ' + skillName(entry.setup) + ' ready'
     if (counter) summary += ' · −' + counter + ' HP'
     if (!after.hp) summary += ' · Fallen'
     if (xp) summary += ' · +' + xp + ' XP'
@@ -67,6 +70,7 @@ export function encounter(self, entry) {
     summary = 'Attune · ' + after.sigil[0].toUpperCase() + after.sigil.slice(1)
   } else if (action === 'engage') summary = 'Engage · ' + battle.target
   else if (action === 'flee') summary = 'Flee · Returned to town'
+  else if (action === 'train') summary = 'Training completed in town'
   else if (action === 'party') summary = 'Party updated in town'
   else summary = 'Guard raised'
   return {
