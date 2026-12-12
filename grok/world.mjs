@@ -15,6 +15,8 @@ const counters = {
 // Every PvE event has one hero, including retaliations where the enemy acts.
 // Use the existing columns so older rooms need only an index, not a backfill.
 const eventHero = "CASE WHEN substr(actor,1,2)='p-' THEN actor ELSE target END"
+const contributionWindowMs = 60000
+const huntIds = hunts.map((hunt) => hunt.id)
 const historySize = 24
 const enemyQuery =
   'SELECT enemies.*, COALESCE(elite_counters.phase,0) AS phase FROM enemies LEFT JOIN elite_counters ON elite_counters.enemy=enemies.id'
@@ -275,9 +277,34 @@ export class WorldRoom {
       }
     const distance = (e) => Math.hypot(self.x - e.x, self.z - e.z)
     const players = nearby.sort((a, b) => distance(a) - distance(b)).slice(0, 32)
+    // hits is keyed by (enemy, player) and retains at most 32 rows per enemy.
+    const cutoff = now - contributionWindowMs
+    const credits = new Map(
+      this.rows(
+        `SELECT enemy, COUNT(*) AS contributors, MAX(CASE WHEN player=? THEN time-? END) AS creditMs
+         FROM hits WHERE enemy IN (${huntIds.map(() => '?').join(',')}) AND time>=? GROUP BY enemy`,
+        id,
+        cutoff,
+        ...huntIds,
+        cutoff
+      ).map((row) => [row.enemy, row])
+    )
+    const huntStates = new Map()
     const enemies = []
     for (const row of this.rows(enemyQuery)) {
       const enemy = enemyAt(row, now)
+      if (huntIds.includes(row.id)) {
+        const { hp, maxHp, respawnMs } = enemy
+        const credit = credits.get(row.id)
+        huntStates.set(row.id, {
+          hp,
+          maxHp,
+          respawnMs,
+          contributors: credit?.contributors ?? 0,
+          creditMs: credit?.creditMs ?? 0,
+          charged: hp > 0 && row.phase === 2
+        })
+      }
       const range = distance(enemy)
       if (range <= 48)
         enemies.push({
@@ -338,7 +365,7 @@ export class WorldRoom {
       events,
       actions: available,
       tactics,
-      hunts: hunts.map((h) => ({ ...h, earned: earned.has(h.id) }))
+      hunts: hunts.map((h) => ({ ...h, ...huntStates.get(h.id), earned: earned.has(h.id) }))
     }
   }
   event(actor, target, action, amount, x, z) {
@@ -473,7 +500,7 @@ export class WorldRoom {
     for (const { player } of this.rows(
       'SELECT player FROM hits WHERE enemy=? AND time>=?',
       e.id,
-      now - 60000
+      now - contributionWindowMs
     )) {
       const firstClear =
         hunt &&

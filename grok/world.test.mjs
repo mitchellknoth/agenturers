@@ -169,7 +169,10 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   assert.equal(moved.self.x, 12)
   assert.deepEqual(
     moved.hunts,
-    hunts.map((h) => ({ ...h, earned: false }))
+    hunts.map((h) => ({
+      ...h, hp: 40 * h.level, maxHp: 40 * h.level, respawnMs: 0,
+      contributors: 0, creditMs: 0, charged: false, earned: false
+    }))
   )
   assert.deepEqual(
     hunts.map((h) => [h.region, h.x, h.z]),
@@ -211,6 +214,17 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   partner = await act(ally.token, partner, 'mark', target)
   assert.equal(partner.tactics.guarding, false)
   assert.ok(partner.enemies.find((e) => e.id === hunt.id).markedMs > 0)
+  const scout = await (await post('join', { name: 'Scout', role: 'seer' })).json()
+  const away = await act(scout.token, scout, 'move', { x: 0, z: 12, brief: true })
+  assert.ok(!away.enemies.some((e) => e.id === hunt.id))
+  assert.deepEqual(away.rallies, [{
+    id: hunt.id, x: hunt.x, z: hunt.z, hp: hunt.maxHp - 3,
+    contributors: 1, creditMs: 0, charged: false
+  }])
+  const remote = await look(scout.token)
+  assert.ok(!remote.enemies.some((e) => e.id === hunt.id))
+  assert.deepEqual(remote.hunts[0], { ...hunt, hp: hunt.maxHp - 3, contributors: 1 })
+  assert.ok(partner.hunts[0].creditMs > 0)
   const rested = await act(ally.token, partner, 'rest')
   assert.equal(rested.self.hp, rested.self.maxHp)
   // Decide from the same public forecast a Grok client receives.
@@ -265,6 +279,7 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   ).structuredContent
   assert.deepEqual(attuned.self, hero.self)
   assert.deepEqual(attuned.trophies, [hunt.id])
+  assert.deepEqual(attuned.rallies, [])
   assert.deepEqual(attuned.tactics.sigils, [])
   assert.ok(!attuned.tactics.afterCooldown.includes('attune'))
   const peer = await look(ally.token)
