@@ -28,7 +28,7 @@ export function hairBrush(loose, base, shine) {
         }
       }
   }
-  function ribbon(parent, path, width, tone = 1) {
+  function ribbon(parent, path, width, tone = 1, bend) {
     const curve = new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)))
     const steps = Math.ceil(Math.max(11, path.length * (path.length > 12 ? 1.5 : 2.3)))
     const frames = Array.from({ length: steps + 1 }, (_, j) => {
@@ -61,6 +61,7 @@ export function hairBrush(loose, base, shine) {
       1,
       tone,
       stroke++,
+      bend,
     )
   }
   function finish() {

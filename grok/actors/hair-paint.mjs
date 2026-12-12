@@ -61,6 +61,11 @@ export function hairMaterial(base, shine) {
         float arc=local.y+.19*local.x-.06*local.z;
         float band=(arc-.256)/.083;
         float halo=exp(-band*band);
+        // A second narrow reflection follows the lower curve of a loose
+        // section. It fades into the root instead of ringing the entire head.
+        float edge=stroke(s-.73-.09*sin(4.*t+k),.017,aa);
+        float satin=smoothstep(.29,.59,t)*(1.-smoothstep(.81,1.,t));
+        col=mix(col,silk,.19*edge*satin*(.3+.7*seed)*(1.-smoothstep(.06,.19,aa)));
         float spread=(s-.42-flow)/.29;
         float shoulder=exp(-spread*spread);
         col=mix(col,silk,.30*halo*(.28+.72*shoulder)*(.55+.45*seed));
