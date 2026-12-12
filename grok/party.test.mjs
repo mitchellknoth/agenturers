@@ -31,7 +31,7 @@ test('party quests only use the public pilot catalog and remain within the promp
     assert.ok(prompt.includes('party=' + JSON.stringify(group.map((p) => p.name))))
     assert.match(
       prompt,
-      /Keep token out of chat\/URLs.*battle\.slot.*battle\.target.*act_in_world brief=true.*self.rev.*24 actions/,
+      /No token in chat\/URLs.*battle\.slot.*battle\.target.*act_in_world brief=true.*self.rev.*24 actions/,
     )
   }
 })
@@ -42,8 +42,8 @@ test('each launch distinguishes creation from recovery before giving the first a
     assert.ok(prompt.includes(`Never entered? enter_world once name="${pilot.name}" role="${pilot.role}" party=[]`))
     assert.equal(prompt.match(/enter_world/g).length, 1)
     assert.doesNotMatch(prompt, /[:;]/)
-    assert.match(prompt, /Save token \+ public self\.id here.*Resuming\? Reuse both\. Missing or unsure\? Stop/)
-    assert.match(prompt, /Use expectedHero=saved ID with token.*Then inspect_world.*Check ID\/name\/role.*mismatch\? Stop.*act_in_world/)
+    assert.match(prompt, /Save token \+ public self\.id.*Resume both or stop/)
+    assert.match(prompt, /Pin expectedHero=saved ID with token.*inspect_world first.*Check ID\/name\/role.*mismatch\? Stop.*act_in_world/)
     assert.match(prompt, /Keep party.*Stop before any controlled seat.*2 new wins with sigil or 24 actions/)
     // A trainable companion adds advice, so the three longest aliases alone
     // do not necessarily produce the longest launch link.
@@ -81,7 +81,22 @@ test('a quest respects the actual lineup and protects existing training', () => 
   for (const member of [warden, ranger, seer, other]) {
     for (const draft of [quest(marshal, [member]), continueQuest({ ...marshal, id }, [member])]) {
       assert.match(draft, /Keep learned skills/)
-      assert.equal(draft.includes('null tactics.training path'), member !== other)
+      assert.equal(draft.includes('null tactics.training'), member !== other)
+    }
+  }
+})
+
+test('launch and resume ask for current seat ownership even when a copied lineup is stale', () => {
+  const [leader, first, second] = pilots
+  const captain = { ...leader, id: 'p-52a05e65-fadd-4cb1-9632-ce35f033b378' }
+  const draft = quest(leader, [first, second])
+  for (const flags of [[false, false], [true, false], [true, true]]) {
+    const members = [first, second].map((pilot, i) => ({ ...pilot, controlled: flags[i] }))
+    const resume = continueQuest(captain, [leader, ...members])
+    assert.equal(resume, continueQuest(captain, [leader, first, second]))
+    for (const text of [draft, resume]) {
+      assert.match(text, /inspect_world.*Name linked seats now .*party\[\]\.controlled.*Play unlinked for captain XP.*Stop before any controlled seat/)
+      assert.doesNotMatch(text, /companion_turn|await_party_turn|action=assign/)
     }
   }
 })
