@@ -59,3 +59,36 @@ export function stageOpponent(player, foe) {
     z: player.z + (range ? dz / range : -1) * gap,
   }
 }
+
+// A normal combat orbit looks down at the ground. Bring the horizon into
+// view on a rally route, then ease back as the lantern fades near the fight.
+export const travelOffset = (aspect) => Math.min(0.16, aspect * 0.15)
+export function travelPitch(orbit, range) {
+  return MathUtils.lerp(orbit, Math.min(orbit, 0.055), MathUtils.smoothstep(range, 16, 32))
+}
+
+// A spectator has public positions, never a Bot's intended destination.
+// Only frame a rally on a direct approach, allowing one unit of enemy drift.
+export function approachingRally(before, after, hunts) {
+  const dx = after.x - before.x
+  const dz = after.z - before.z
+  const step = Math.hypot(dx, dz)
+  if (step < 1) return
+  return hunts.find((h) => {
+    if (!(h.hp > 0 && h.contributors > 0)) return false
+    const x = h.x - after.x
+    const z = h.z - after.z
+    return x * dx + z * dz > 16 * step && Math.abs(x * dz - z * dx) <= step
+  })
+}
+
+// A single poll may span a turn in the road. Only events targeting the
+// hero record their position. Outgoing strikes record the foe's instead.
+export function watchedRally(before, own, hunts) {
+  const last = own.at(-1)
+  if (last?.action !== 'move') return
+  for (let i = own.length - 2; i >= 0; i--) {
+    if (own[i].target === before.id) return approachingRally(own[i], last, hunts)
+  }
+  return approachingRally(before, last, hunts)
+}

@@ -74,6 +74,10 @@ function lantern() {
   return geo
 }
 
+export function beaconScale(range) {
+  return 0.56 + 0.44 * T.MathUtils.smoothstep(range, 30, 78)
+}
+
 export function beacons(scene, ground) {
   const slots = []
   const clock = { value: 0 }
@@ -142,7 +146,7 @@ export function beacons(scene, ground) {
       const range = Math.hypot(mesh.position.x - traveler.x, mesh.position.z - traveler.z)
       const strength = T.MathUtils.smoothstep(range, 16, 46)
       // Lower the crown on approach so the fading glyph stays inside a travel camera’s skyline.
-      mesh.scale.y = 0.56 + 0.44 * T.MathUtils.smoothstep(range, 30, 78)
+      mesh.scale.y = beaconScale(range)
       mesh.visible = strength > 0
       mesh.material.uniforms.strength.value = strength
       mesh.rotation.y = clock.value * 0.11

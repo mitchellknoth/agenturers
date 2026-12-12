@@ -4,7 +4,7 @@ import { strikeEffects } from './actors/strikes.mjs'
 import { contact, sigil } from './ornaments.mjs'
 import { createActor } from './actors.mjs'
 import { landscape, elevation } from './land.mjs'
-import { combatView, fieldOfView, stageOpponent } from './framing.mjs'
+import { combatView, fieldOfView, stageOpponent, travelOffset, travelPitch } from './framing.mjs'
 import { beacons } from './beacons.mjs'
 import { hunts } from './regions.mjs'
 
@@ -59,7 +59,10 @@ export function stage(canvas, labels, onPoint) {
     target = '',
     yaw = 0,
     desiredYaw = 0,
-    pitch = 0.34,
+    orbit = 0.34,
+    pitch = orbit,
+    route,
+    manualOrbit = false,
     lift = 0,
     pan = 0,
     pullback = 0,
@@ -121,6 +124,9 @@ export function stage(canvas, labels, onPoint) {
     cut = false
   function resetScene(history) {
     dirty = true
+    route = null
+    pitch = orbit
+    manualOrbit = false
     onImpact = null
     watchingHistory = history
     frozen = false
@@ -161,6 +167,7 @@ export function stage(canvas, labels, onPoint) {
       lift = pan = pullback = 0
       preview = false
     }
+    if (route && !s.hunts?.some((h) => h.id === route.id && h.hp && h.contributors)) route = null
     signals.setHunts(watchingHistory ? null : s.hunts)
     guarding = s.tactics?.guarding
     target = id
@@ -356,6 +363,10 @@ export function stage(canvas, labels, onPoint) {
         }
     } else {
       center.copy(player.root.position).y += 1.07
+      const goal = route
+        ? travelPitch(orbit, Math.hypot(route.x - center.x, route.z - center.z))
+        : orbit
+      pitch = reduced || cut ? goal : damp(pitch, goal, 8, dt)
       const angle = desiredYaw - yaw
       yaw +=
         Math.atan2(Math.sin(angle), Math.cos(angle)) * (reduced || cut ? 1 : 1 - Math.exp(-dt * 7))
@@ -481,7 +492,9 @@ export function stage(canvas, labels, onPoint) {
     if (preview) turn += dx * 0.012
     else {
       desiredYaw = yaw -= dx * 0.008
-      pitch = clamp(pitch + dy * 0.006, 0.08, 1.22)
+      manualOrbit = true
+      route = null
+      orbit = pitch = clamp(pitch + dy * 0.006, 0.055, 1.22)
     }
     drag = [e.clientX, e.clientY]
   }
@@ -521,7 +534,15 @@ export function stage(canvas, labels, onPoint) {
     get yaw() {
       return yaw
     },
-    aim(d) {
+    followRally(hunt) {
+      if (!manualOrbit && route?.id !== hunt.id) this.aim(hunt, true)
+    },
+    endRoute() {
+      route = null
+      invalidate()
+    },
+    aim(d, rally = false) {
+      route = rally ? d : null
       const p = actors.get(hero)?.root.position
       if (p && d) {
         dirty = true
@@ -529,8 +550,9 @@ export function stage(canvas, labels, onPoint) {
         const point = d.kind ? stageOpponent(p, d) : d
         const range = Math.hypot(point.x - p.x, point.z - p.z)
         const offset = d.kind ? clamp(3.2 / range, 0.36, 0.91) : 0.36
+        const bearing = Math.atan2(p.x - point.x, p.z - point.z)
         desiredYaw =
-          Math.atan2(p.x - point.x, p.z - point.z) + offset * (camera.aspect < 0.76 ? 0.68 : 1)
+          bearing + (rally ? travelOffset(camera.aspect) : offset * (camera.aspect < 0.76 ? 0.68 : 1))
         actors.get(hero).root.rotation.y = Math.atan2(point.x - p.x, point.z - p.z)
       }
     },
