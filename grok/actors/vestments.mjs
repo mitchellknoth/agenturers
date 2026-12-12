@@ -341,6 +341,7 @@ export function sleeve(w, arm, hand, side, style) {
   const tile = swatch(style)
   const isBare = slim && (artist || (scout && side === 1) || (tile === 9 && side === -1))
   const bell = artist && tile !== 3 && side === (tile % 2 ? 1 : -1)
+  const split = bell && (tile === 4 || tile === 8)
   const windbreaker = tile === 2 && side === -1
   const rolled = tile === 0 || tile === 1
   const cuirass = [1, 5, 6].includes(tile)
@@ -503,10 +504,17 @@ export function sleeve(w, arm, hand, side, style) {
     const folds = bell ? Math.cos(a * 7 - 0.9 * v) * 0.006 * v : 0
     const r =
       base * (1 - 0.15 * v + 0.18 * Math.sin(v * 4.7)) +
-      (bell ? 0.071 : tile === 3 ? 0.008 : artist ? 0.026 : 0.012) * v * v +
+      (split ? 0.036 : bell ? 0.071 : tile === 3 ? 0.008 : artist ? 0.026 : 0.012) * v * v +
       folds +
       lift
-    const y = 0.031 - (0.253 + (bell ? 0.063 * (1 - Math.cos(a)) : 0.012 * side * Math.sin(a))) * v
+    let length = 0.253 + (bell ? 0.063 * (1 - Math.cos(a)) : 0.012 * side * Math.sin(a))
+    if (split) {
+      // Keep the sleeve over the elbow. Lift the back above the glove,
+      // leaving two longer points to frame the hand from either side.
+      const cut = 0.239 + 0.034 * Math.sin(a) ** 2 - 0.014 * Math.max(0, -Math.cos(a))
+      length = lerp(length, cut, smoothstep(v, 0, 0.4))
+    }
+    const y = 0.031 - length * v
     if (isBare) {
       // Cut the lip away at the elbow crease. The outboard and rear
       // leather rise into the rounded elbow, while the wrist fit stays fixed.
@@ -541,6 +549,11 @@ export function sleeve(w, arm, hand, side, style) {
     [0.94, 0.011, gold],
   ]) {
     w.shell(hand, c, 24, 1, (u, t) => forearm(u, v + t * dist, c === gold ? 0.0024 : 0.001), true)
+  }
+  if (split) {
+    const thread = tile === 4 ? 0xa8e0df : 0xb99dd5
+    w.shell(hand, thread, 32, 1, (u, t) =>
+      forearm(u, 0.875 + 0.026 * Math.cos(tau * u * 4) + 0.009 * t, 0.0018), true)
   }
   if (isBare) bracer(w, hand, side, tile, forearm)
 }
