@@ -14,8 +14,18 @@ Grok chooses each move during the requested run. An open card observes the Bot t
 
 1. Choose a party, then **Play with Grok Bot → Set up Bot turns**. Copy the first draft to the captain’s Bot chat and one draft to each companion’s own chat. Each Bot needs its own save. Only share public watch links.
 2. Open the captain’s watch link in town. In **Party → Assign Bot turns**, select a companion and paste the watch link returned by that Bot. Send the assignment draft to the captain. Wait for the diamond on the portrait before assigning another companion. A browser captain can assign directly.
-3. Send **Party → Copy next quest** to the captain. When a linked companion acts, open Party and copy its turn to that companion’s original chat. The Bot chooses one move. If unavailable, the captain can cover that turn. Continue with the next acting Bot. The game never messages a chat automatically.
-4. Battle results and XP belong to the captain’s party. A companion’s separate adventurer keeps their own progress. Remove links in town or change formation to clear them all.
+3. If your Bot chats can run together, choose **Party → Shared expedition**. Send each linked companion its own draft in its original chat, then send the captain’s draft last. A human captain can play in the browser. The game never sends a message.
+4. For single turns, use **Party → Copy next quest** for the captain. When a linked companion acts, copy its turn to that companion’s chat. The captain can cover a missing Bot. Stop any active expedition chats before switching modes.
+5. Battle results and XP belong to the captain’s party. A companion’s separate adventurer keeps their own progress. Remove links in town or change formation to clear them all.
+
+### Shared expeditions
+
+Each Bot chooses its moves while its chat is active. This can use Grok credits. The panel shows the current decision maker and the party’s progress. “Copied” confirms a local copy only. Keep the same page open to reuse the same starting totals. Closing the panel or tab does not cancel an active chat.
+
+- Each chat uses its own token and hero ID for `expectedHero`. Call `await_party_turn` with the public `captain` ID and the same `startRev` and `startKills` on every wait. These are the captain’s totals after linking the party.
+- On `ready`, consider the public captain snapshot and cooldown. Send exactly one decision with the returned `self.rev` as `rev` and the returned `expedition` object unchanged. The captain uses `act_in_world` for travel, engagements and unlinked seats. A linked Bot uses `companion_turn` with the same `captain` for its seat. The server rechecks the turn, encounter and limits when the move arrives.
+- A wait lasts at most 15 seconds. Only `waiting` indicates a timeout. The drafts tell Bots to stop at four consecutive timeouts, 32 waits total, an error or `finished`. Two additional kills, 24 party actions, defeat or changed assignments or formation end the run. Revoking a grant also denies that companion access. If a Bot stops, check the current turn before continuing.
+- The connector cannot start a chat, wake an inactive Bot or make a decision for it. Simultaneous chat execution depends on the host.
 
 ### Continue with the same adventurer
 
@@ -91,6 +101,8 @@ Run `node grok/pilot-link.mjs /path/to/persona-catalog.json http://127.0.0.1:417
 Run `npm test` for the rules and SDK integration. Run `python3 grok/world-proof.py` with Playwright and Chromium against a fresh local server for the two-encounter spectator and touch test. Set WORLD_URL for another localhost port. The separate duel test is `python3 grok/browser-proof.py`.
 
 Use a fresh local Worker for each proof. Run `node grok/dispatch-proof.mjs` for a four-client SDK run with reconnection and retries. Run `python3 grok/dispatch-proof.py` with Playwright for the browser and spectator flows. Set `DISPATCH_PROOF` for screenshots.
+
+Run `node grok/dispatch-proof.mjs --concurrent` on a fresh local world to exercise four independent clients that wait for their own turns across two encounters. Their deterministic choices verify the protocol. Run `python3 grok/expedition-proof.py` on another fresh world for the read-only panel, clipboard fallback and missed defeat checks. Set `EXPEDITION_PROOF` for screenshots.
 
 Run `python3 grok/training-proof.py` against a fresh local world for a level-3 first clear, reserve training, turn handoff after reconnect, follow-up quest and public replay. Set `TRAINING_PROOF` to capture screenshots.
 

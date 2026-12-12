@@ -10,7 +10,8 @@ import { drawMap, huntList, rallying } from './atlas.mjs'
 import { pilots } from './pilots.mjs'
 import { companions, quest, continueQuest, skillName } from './party.mjs'
 import { paintCompany, partyEditor, portrait } from './company.mjs'
-import { prepareParty, assignPanel } from './dispatch.mjs'
+import { expeditionPlan, expeditionProgress } from './expedition.mjs'
+import { prepareParty, assignPanel, expeditionPanel } from './dispatch.mjs'
 import { turnOrder } from './orders.mjs'
 import { trainingPanel } from './training.mjs'
 import { towns, townAt } from './settlements.mjs'
@@ -90,6 +91,7 @@ $('help').onclick = () =>
     'Enter world gives you a separate hero saved in this browser. Move with WASD or tap the ground. Drag to orbit, use the map to travel, or tap a creature to approach.',
     'Select Party to choose up to three companions before joining. Swap them in Cinderwatch, Dawnpost or Wayfarer’s Rest. Your party takes turns and shares HP and XP. Travel near a foe or choose Engage to begin battle. Each turn draws a counter if the foe survives. Flee returns you to town.',
     'At level 3, open Party and Training in town to teach Glasswing a skill, even in reserve. In a watch view, Party also lets you copy a follow-up quest for the original Bot chat.',
+    'With linked Bots, Party → Shared expedition prepares a draft for each active chat. Send companions first and the captain last. Each Bot waits for its turn and picks a move. Use single turns if the chats cannot run together.',
     'Select the level badge to inspect sigils. Choose one at level 2 and switch at full health.',
     'Strike deals damage. Mark weakens a foe for 8 seconds. Guard reduces the next counter. Every third guardian counter is charged. Allies can draw it first. A finishing blow prevents the counter. Rest heals or revives. Allies who help take down a foe share XP. Each 50 XP raises your level.',
   )
@@ -130,6 +132,25 @@ $('lineup').onclick = () => {
     select(index)
   })
 }
+let expedition, refreshExpedition
+function showExpedition() {
+  if ($('saveParty')?.dataset.dirty === 'true') {
+    $('order').textContent = 'Confirm the formation before starting an expedition.'
+    return
+  }
+  expedition ??= expeditionPlan(snapshot)
+  if (!expedition) return
+  refreshTraining = null
+  dialog(
+    'Shared expedition',
+    watch
+      ? 'Send one draft per active chat, companions first and captain last. Each Bot waits for its turn and chooses a move.'
+      : 'Send a draft to each companion’s active chat, then play the captain here. Each Bot waits for its turn.',
+    'Uses Grok credits. Bots stop after two wins, 24 actions, defeat or repeated timeouts. If chats can’t run together, use single turns in Party.',
+  )
+  refreshExpedition = expeditionPanel(dispatchRoot(), expedition, watch)
+  refreshExpedition(expeditionProgress(expedition, snapshot))
+}
 function canEdit() {
   return !watch && snapshot?.self.hp && !snapshot.battle && townAt(snapshot.self)
 }
@@ -152,6 +173,9 @@ $('company').onclick = () => {
           ? 'Choose companions in turn order. Remove one to free a slot. The party shares health and experience.'
           : 'Visit a town to change your party. Select a town on the map to travel.',
   )
+  if (expedition || expeditionPlan(snapshot)) {
+    option('Shared expedition', showExpedition)
+  }
   if (turn) {
     const name = snapshot.party[snapshot.battle.slot].name
     option('Copy turn for ' + name, () => copyQuest(turn)).className = 'gold'
@@ -319,6 +343,7 @@ $('sigils').onclick = () => {
 }
 $('panel').addEventListener('close', () => {
   refreshTraining = null
+  refreshExpedition = null
   refreshSigils = null
   refreshHunts = null
 })
@@ -453,7 +478,7 @@ async function replayData() {
     : await request('watch', { id: watch, replay: true })
   if (g !== generation || data.self.id !== watch) throw Error('Spectator changed')
   const { replay, ...current } = data
-  if (acceptWatch(current, id)) live = current
+  if (acceptWatch(current, id)) live = { ...current, replay }
   return { self: current.self, replay }
 }
 const historyView = theater(
@@ -474,11 +499,20 @@ const historyView = theater(
 )
 function update(s) {
   if (watch) {
-    const { self, players, enemies, events, actions, hunts, tactics, party, town, battle } = s
-    live = { self, players, enemies, events, actions, hunts, tactics, party, town, battle }
+    const { self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay } =
+      s
+    live = { self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay }
     if (historyView.active) return
   }
 
+  if (expedition) {
+    const progress = expeditionProgress(expedition, s)
+    refreshExpedition?.(progress)
+    if (progress.end) {
+      expedition = null
+      notice(progress.end + ' · +' + progress.xp + ' XP')
+    }
+  }
   const entering = s.battle && snapshot?.battle?.target !== s.battle.target
   const leaving = snapshot?.battle && !s.battle
   if ($('panel').open && ($('seats') || $('watchId'))) {
@@ -487,7 +521,7 @@ function update(s) {
   if (entering || leaving) {
     keys.clear()
     cancelTravel()
-    if ($('panel').open) $('panel').close()
+    if ($('panel').open && !refreshExpedition) $('panel').close()
   }
   if (
     (leaving || (s.battle && snapshot?.battle?.turn !== s.battle.turn)) &&
@@ -773,6 +807,7 @@ $('exit').onclick = () => {
   cancelTravel()
   keys.clear()
   snapshot = null
+  expedition = null
   token = ''
   watch = ''
   focus = ''
@@ -787,11 +822,14 @@ $('exit').onclick = () => {
 async function refresh() {
   const g = generation,
     id = ++seq
+  // The hero may have fallen and revived while this spectator was in a
+  // background tab. Replay covers the entire 24-action expedition window.
+  const observation = expedition ? { id: watch, replay: true } : { id: watch }
   if (parentCard) {
-    send('tools/call', { name: 'watch_world', arguments: { id: watch } }, id)
+    send('tools/call', { name: 'watch_world', arguments: observation }, id)
     return
   }
-  const data = watch ? await request('watch', { id: watch }) : await request('look')
+  const data = watch ? await request('watch', observation) : await request('look')
   if (g !== generation) return
   if (watch ? acceptWatch(data, id) : !snapshot || data.self.rev >= snapshot.self.rev) update(data)
 }

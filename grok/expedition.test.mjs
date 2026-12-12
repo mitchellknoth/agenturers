@@ -1,0 +1,106 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { expeditionPlan, expeditionProgress } from './expedition.mjs'
+import { pilots } from './pilots.mjs'
+
+const id = 'p-52a05e65-fadd-4cb1-9632-ce35f033b378'
+const linked = (p) => ({ ...p, controlled: true, style: 'PRIVATE', label: 'PRIVATE' })
+const self = { ...pilots[0], id, hp: 80, xp: 100, kills: 2, rev: 13, token: 'PRIVATE' }
+const state = {
+  self,
+  party: [self, linked(pilots[1]), pilots[2], linked(pilots[3])],
+  events: [{ id: '7', actor: id, action: 'assign' }],
+}
+
+test('draft only for linked seats and captain, using catalog data and one immutable starting point', () => {
+  for (const p of pilots) {
+    const hero = {
+      ...self,
+      ...p,
+      style: 'PRIVATE',
+      rev: Number.MAX_SAFE_INTEGER - 24,
+      kills: Number.MAX_SAFE_INTEGER,
+    }
+    const group = pilots
+      .filter((q) => q.name !== hero.name)
+      .slice(0, 3)
+      .map(linked)
+    const plan = expeditionPlan({ self: hero, party: [hero, ...group] })
+    assert.equal(plan.orders.length, 4)
+    assert.ok(!JSON.stringify(plan).includes('PRIVATE'))
+    for (const { pilot, leader, text } of plan.orders) {
+      assert.ok(text.length <= 1000, pilot.name + ' ' + text.length)
+      assert.ok(text.includes(pilot.style))
+      assert.ok(
+        text.includes('captain="' + id + '" startRev=' + hero.rev + ' startKills=' + hero.kills),
+      )
+      assert.match(text, /await_party_turn.*ready.*ONE move.*finished.*32 waits/)
+      assert.match(text, /expectedHero.*rev=self.rev and expedition unchanged from ready/)
+      assert.doesNotMatch(text, /enter_world|PRIVATE/)
+      assert.equal(text.includes('act_in_world'), leader)
+      assert.equal(text.includes('companion_turn'), !leader)
+    }
+  }
+  assert.deepEqual(
+    expeditionPlan(state).orders.map((o) => o.pilot.name),
+    ['Ironwright', 'Runekeeper', 'Marshal'],
+  )
+})
+
+test('reject unlinked parties, forged names, invalid counters and missing saves', () => {
+  for (const bad of [
+    null,
+    undefined,
+    [self, pilots[1]],
+    [self, linked(self)],
+    [self, linked({ name: 'LEAK' })],
+    [pilots[3], linked(pilots[1])],
+  ])
+    assert.equal(expeditionPlan({ ...state, party: bad }), null)
+  for (const values of [
+    { id: 'p-bad' },
+    { hp: 0 },
+    { kills: '1' },
+    { rev: 1.2 },
+    { rev: -1 },
+    { xp: NaN },
+    { name: 'LEAK' },
+  ])
+    assert.equal(expeditionPlan({ ...state, self: { ...self, ...values } }), null)
+})
+
+test('party progress tracks captain cover, linked turns, shared credit, formation and cutoff', () => {
+  const plan = expeditionPlan(state)
+  const progress = (delta = {}, extra = {}) =>
+    expeditionProgress(plan, { ...state, ...extra, self: { ...self, ...delta } })
+  assert.equal(progress().acting, 'Marshal')
+  assert.equal(progress({}, { battle: { slot: 2 } }).acting, 'Marshal')
+  assert.deepEqual(progress({ rev: 15, xp: 125, kills: 3 }, { battle: { slot: 1 } }), {
+    acting: 'Ironwright',
+    wins: 1,
+    moves: 2,
+    xp: 25,
+    end: '',
+  })
+  assert.equal(progress({ kills: 4 }).end, 'Two victories')
+  assert.equal(progress({ rev: 37 }).end, 'Action limit reached')
+  assert.equal(progress({ hp: 0 }).end, 'Party defeated')
+  assert.equal(progress({}, { party: null }).end, 'Party changed')
+  assert.equal(
+    progress({}, { events: [{ id: '9', actor: id, action: 'assign' }] }).end,
+    'Party changed',
+  )
+  assert.equal(progress({}, { events: [{ id: '9', actor: 'other', action: 'assign' }] }).end, '')
+})
+
+test('returning to a revived hero invalidates old drafts even if the current party looks unchanged', () => {
+  const plan = expeditionPlan(state)
+  const current = { ...state, self: { ...self, rev: 15 } }
+  const death = { action: 'guard', after: { rev: 14, hp: 0 } }
+  const revive = { action: 'rest', after: { rev: 15, hp: 12 } }
+  const reassignment = { action: 'assign', after: { rev: 14, hp: 80 } }
+  const progress = (replay) => expeditionProgress(plan, { ...current, replay })
+  assert.equal(progress([death, revive]).end, 'Party defeated')
+  assert.equal(progress([reassignment]).end, 'Party changed')
+  assert.equal(progress([{ ...death, after: { rev: 13, hp: 0 } }]).end, '')
+})
