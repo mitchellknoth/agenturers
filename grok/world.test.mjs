@@ -714,22 +714,28 @@ test('independent workerd SDK sessions wait for committed party turns and revoca
   }
   const fresh = (await wait(lead, l, second)).structuredContent
   assert.deepEqual(fresh.self, backInField.self)
-  const next = fresh.enemies.find(e => e.id === 'e-2')
   const waitingAgain = wait(guest, g, second)
-  const opened = await act(9, 'move', { x: next.x, z: next.z, expedition: fresh.expedition })
+  // From spawn e-2 can be 15.56 away, just beyond a 12-unit stride plus 3.5 contact.
+  // Stay inside town for one step, then its entire orbit is within a single stride.
+  const approach = await act(9, 'move', { x: -5, z: 1, expedition: fresh.expedition })
+  assert.equal(approach.battle, null)
+  const closer = (await wait(lead, l, second)).structuredContent
+  assert.equal(closer.self.rev, 10)
+  const next = closer.enemies.find(e => e.id === 'e-2')
+  const opened = await act(10, 'move', { x: next.x, z: next.z, expedition: closer.expedition })
   assert.equal(opened.battle.target, next.id)
   const attack = (await wait(lead, l, second)).structuredContent
-  await act(10, 'strike', { target: next.id, expedition: attack.expedition })
+  await act(11, 'strike', { target: next.id, expedition: attack.expedition })
   const resumed = (await waitingAgain).structuredContent
   assert.equal(resumed.status, 'ready')
-  assert.equal(resumed.self.rev, 11)
+  assert.equal(resumed.self.rev, 12)
   assert.equal(resumed.expedition.battleTarget, next.id)
   await waitForCooldown(resumed)
-  const decision = { ...auth(g), captain: l.self.id, rev: 11, action: 'strike',
+  const decision = { ...auth(g), captain: l.self.id, rev: 12, action: 'strike',
     target: next.id, expedition: resumed.expedition }
   const result = await guest('companion_turn', decision)
   assert.ok(!result.isError)
-  assert.equal(result.structuredContent.self.rev, 12)
+  assert.equal(result.structuredContent.self.rev, 13)
   assert.deepEqual((await guest('companion_turn', decision)).structuredContent.self, result.structuredContent.self)
   for (const [chat, hero] of [[lead, l], [guest, g]]) {
     const done = (await wait(chat, hero, second)).structuredContent
@@ -743,7 +749,7 @@ test('independent workerd SDK sessions wait for committed party turns and revoca
   // Neither the stale Rest nor the duplicate Strike adds a third payment.
   assert.equal(personal.self.xp, 50)
   assert.deepEqual(personal.tactics.assists.map(a => [a.captain, a.rev, a.action, a.earned]), [
-    [l.self.id, 11, 'strike', 25],
+    [l.self.id, 12, 'strike', 25],
     [l.self.id, 3, 'guard', 25]
   ])
 })
