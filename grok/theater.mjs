@@ -1,5 +1,7 @@
 import './theater.css'
 import { sequence } from './replay.mjs'
+import { byline } from './decisions.mjs'
+import { fieldJournal } from './journal.mjs'
 
 const $ = (id) => document.getElementById(id)
 const motion = matchMedia('(prefers-reduced-motion:reduce)')
@@ -11,7 +13,7 @@ export function theater(world, paint, request, resume, notice) {
     seek = $('seek'),
     play = $('play')
   let recording, position, running, elapsed, shot, impact, frame, startTime, last
-  let pending, timeout
+  let pending, timeout, journal
   const simple = () => !world || motion.matches
 
   function reset() {
@@ -21,6 +23,9 @@ export function theater(world, paint, request, resume, notice) {
     $('replay').textContent = 'Replay'
     pending = null
     if (!recording) return
+    if ($('journal').open) $('journal').close()
+    $('journalSteps').replaceChildren()
+    journal = null
     recording = null
     realm.classList.remove('history')
     $('cinema').hidden = true
@@ -53,6 +58,11 @@ export function theater(world, paint, request, resume, notice) {
     if ($('panel').open) $('panel').close()
     $('notice').hidden = true
     recording = sequence(data.self, data.replay)
+    for (const [i, step] of recording.entries()) step.source = byline(data.replay[i])
+    journal = fieldJournal(data, recording, (i) => {
+      show(i, false, true)
+      $('openJournal').focus({ preventScroll: true })
+    })
     realm.classList.add('history')
     $('cinema').hidden = false
     $('experience').disabled = $('map').disabled = $('sigils').disabled = true
@@ -69,7 +79,7 @@ export function theater(world, paint, request, resume, notice) {
     seek.value = position + 1
     seek.setAttribute(
       'aria-valuetext',
-      position + 1 + ' of ' + recording.length + ' · ' + shot.summary,
+      [position + 1 + ' of ' + recording.length, shot.source, shot.summary].filter(Boolean).join(' · '),
     )
   }
   function result() {
@@ -104,6 +114,7 @@ export function theater(world, paint, request, resume, notice) {
     if (exchange) world.setWorld(shot.start, foe.id, shot.events, contact)
     else world?.setWorld(shot.end, foe?.id, shot.events)
     $('subject').textContent = foe ? foe.name + ' · Lv ' + foe.level : ''
+    $('decision').textContent = shot.source
     if (!exchange) result()
     else {
       paint(shot.start)
@@ -148,6 +159,12 @@ export function theater(world, paint, request, resume, notice) {
   }
   $('back').onclick = () => show(position - 1, false, true)
   $('advance').onclick = () => show(position + 1, false, true)
+  $('openJournal').onclick = () => {
+    if (!journal || $('journal').open) return
+    if (running) play.click()
+    journal(position)
+  }
+  $('closeJournal').onclick = () => $('journal').close()
   seek.oninput = () => show(Number(seek.value) - 1, false, true)
   $('live').onclick = () => {
     reset()
@@ -155,7 +172,7 @@ export function theater(world, paint, request, resume, notice) {
     $('replay').focus({ preventScroll: true })
   }
   document.addEventListener('keydown', (e) => {
-    if (recording && e.key === 'Escape') $('live').click()
+    if (recording && e.key === 'Escape' && !$('journal').open) $('live').click()
   })
   return {
     reset,

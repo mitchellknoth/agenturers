@@ -132,7 +132,9 @@ test('party shots render the recorded member and use that role for hit timing', 
   assert.equal(new Set(shots.map((s) => s.start.self.id)).size, 3)
   assert.equal(shots[0].start.self.id, self.id)
   assert.ok(shots[1].impact > shots[2].impact && shots[2].impact > shots[0].impact)
-  for (const shot of shots) {
+  for (const [i, shot] of shots.entries()) {
+    assert.deepEqual(shot.start.battle, { target: foe.id, turn: i + 1, slot: 0 })
+    assert.deepEqual(shot.end.battle, shot.start.battle)
     assert.equal(shot.events[0].actor, shot.start.self.id)
     assert.equal(shot.events[1].target, shot.end.self.id)
     assert.equal(shot.start.self.maxHp, self.maxHp)
@@ -140,6 +142,7 @@ test('party shots render the recorded member and use that role for hit timing', 
     assert.deepEqual(shot.start.players, [])
   }
   assert.equal(shots[2].summary, 'Turn 3 · Pathfinder · Strike · 2 damage · −3 HP')
+  assert.equal(shots[2].details, 'Strike · 2 damage · −3 HP')
 })
 
 test('defensive turns show guard or healing before the recorded counter makes contact', () => {

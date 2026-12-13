@@ -193,6 +193,17 @@ test('only complete observed combat seats count, including captain cover and a s
   }).seats
   assert.deepEqual(seats(replay.slice(0, 5)), { used: 1, total: 2, unused: ['Runekeeper'] })
   assert.deepEqual(seats(replay, { kills: 4 }), { used: 2, total: 2, unused: [] })
+  const sourced = replay.map((entry, i) => ({
+    ...entry, via: i === 1 || i === 5 ? 'companion_turn' : 'act_in_world'
+  }))
+  assert.deepEqual(seats(sourced, { kills: 4 }), {
+    used: 2, total: 2, unused: [], turns: { linked: 2, cover: 1 },
+  })
+  assert.deepEqual(seats(sourced.slice(0, 3)).turns, { linked: 1, cover: 1 })
+  sourced[2].via = '/world/act'
+  assert.deepEqual(seats(sourced).turns, { linked: 2, cover: 1 })
+  delete sourced[2].via
+  assert.deepEqual(seats(sourced), seats(replay))
   assert.equal(seats([], { kills: 4 }).used, 0)
   assert.equal(seats(undefined, { kills: 4 }), undefined)
   assert.equal(seats(replay.slice(1), { rev: 19 }), undefined)

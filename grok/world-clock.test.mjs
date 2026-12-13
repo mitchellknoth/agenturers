@@ -593,7 +593,7 @@ test('replay exposes only accepted actions and exact public state, retaining 24 
     const res = await invoke('act', { action, rev: before.self.rev, ...params }, hero.token)
     assert.equal(res.status, 200)
     const after = await res.json()
-    const entry = { action, before: state(before), after: state(after) }
+    const entry = { action, via: '/world/act', before: state(before), after: state(after) }
     if (params.target) {
       const { id, name, kind, x, z, hp, maxHp, level } = before.enemies.find(
         (e) => e.id === params.target
