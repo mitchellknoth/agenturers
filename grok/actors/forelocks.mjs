@@ -52,6 +52,16 @@ export function forelocks(brush, head, alias) {
         [side * 0.242, 0.035, -0.022],
         [side * 0.237, -0.032, -0.079],
       ]
+      if (alias === 'marshal') {
+        // Cover the ear between the crown and the moving locks.
+        brush.ribbon(head, [
+          [side * 0.16, 0.21, 0.073],
+          [side * 0.223, 0.123, 0.051],
+          [side * 0.239, 0.026, 0.006],
+          [side * 0.227, -0.061, -0.060],
+          [side * 0.196, -0.101, -0.135],
+        ], 0.055, 0.86)
+      }
       brush.ribbon(head, path, gold ? 0.021 : 0.026, 1.08)
     }
   }

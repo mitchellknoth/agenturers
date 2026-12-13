@@ -125,6 +125,11 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
           // separate again, leaving an uneven edge behind the ear.
           const tipCurl = shaped ? 0.16 * Math.sin(1.8 * k + 0.4) * t ** 2.4 : 0
           const p = mantle(span, t, reach, hand * (0.12 * (1 - t) + wave) + tipCurl)
+          if (alias === 'marshal') {
+            // Sweep the ends back toward the low tie, clear of the collar.
+            p[1] += reach * t ** 3 * (0.37 + 0.055 * Math.cos(k * 2))
+            p[2] -= (0.078 + 0.042 * Math.cos(span * tau)) * t ** 3
+          }
           if (alias === 'glasswing' || alias === 'goldveil' || alias === 'runekeeper') {
             // Ease from the nape into loose S-shaped waves behind the
             // shoulders. Both the long lock and its edge retain the normal
