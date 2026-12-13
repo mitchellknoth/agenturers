@@ -1,4 +1,5 @@
 import { deliveryFor, pilotLine, styles } from './pilot-lines.mjs'
+import { actionNames, partyLine } from './party-lines.mjs'
 import { defeated } from './battle-index.mjs'
 export { battleScenes } from './battle-index.mjs'
 import { scoreLine } from './actors/diction.mjs'
@@ -25,28 +26,33 @@ const openings = {
 function opening(name, delivery) {
   return delivery ? pilotLine(name, delivery) : openings[name]
 }
+const strikes = ['standard', 'measured', 'bold']
+export const readings = [...strikes, ...actionNames]
+
+export function readingGroup(index) {
+  return index < strikes.length ? 'Strike · ' : 'Action · '
+}
+
 export function strikeReadings(name) {
   if (!Object.hasOwn(openings, name)) return []
-  return [undefined, 'measured', 'bold'].map(delivery => {
+  return strikes.map(mode => {
+    const delivery = mode === 'standard' ? undefined : mode
     const [mood, text, sounds, direction] = opening(name, delivery)
     return { ...scoreLine(name, mood, text, sounds, { close: true, ...direction }), reading: styles[delivery] ?? 'Standard' }
   })
 }
 
-const calls = {
-  mark: [
-    ['wonder', 'There! See the glint?', 'dE si da lInt', { to: 'wry', change: 1, jolt: 0 }],
-    ['alert', 'Watch the light.', 'uAt da lAit'],
-  ],
-  guard: [
-    ['concern', 'Easy. I’ve got this.', 'Isi aif At dis', { to: 'kind', change: 1, down: [-1, 1] }],
-    ['alert', 'Let it come.', 'lEt it Am'],
-  ],
-  rest: [
-    ['concern', 'Just… one breath.', 'dast uAn mdEf', { down: [-1, 2], restraint: 0.16 }],
-    ['concern', 'Steady. Breathe.', 'stEdi mdIf', { down: [-1, 1], to: 'kind', change: 1 }],
-  ],
+export function battleReadings(name) {
+  const takes = strikeReadings(name)
+  if (!takes.length) return []
+  for (const action of actionNames) {
+    const [mood, text, sounds, direction] = partyLine(name, action)
+    const reading = action[0].toUpperCase() + action.slice(1)
+    takes.push({ ...scoreLine(name, mood, text, sounds, { close: true, ...direction }), reading })
+  }
+  return takes
 }
+
 const lastBreath = ['wonder', 'Oh… still standing.', 'O stil stAndi',
   { down: [0, 2], to: 'grin', change: 2, jolt: 2, response: 'delight', hold: 0.53 }]
 const relief = ['concern', 'It’s quiet again.', 'its uAiAt aEn',
@@ -70,8 +76,9 @@ export function storyboard({ from, to }, replay, shots, captain) {
     const key = name + '/' + action
     const n = seen.get(action) ?? 0
     const delivery = deliveryFor(entry, captain)
-    // Each explicit choice gets its own performance, even on repeated turns.
-    if (delivery || (!voiced.has(key) && (action === 'strike' || n < calls[action].length))) {
+    // Keep the existing limit of two different callers per support move.
+    // Each explicit Strike choice gets a performance, even on repeated turns.
+    if (delivery || (!voiced.has(key) && (action === 'strike' || n < 2))) {
       // A defensive action's opening frame already includes its effect.
       // Speak from the preceding pose while retaining the acting pilot.
       const { hp, guarding } = entry.before
@@ -80,7 +87,7 @@ export function storyboard({ from, to }, replay, shots, captain) {
         self: { ...shot.start.self, hp, guarding },
         tactics: { ...shot.start.tactics, guarding },
       } : shot.start
-      const script = action === 'strike' ? opening(name, delivery) : calls[action][n]
+      const script = action === 'strike' ? opening(name, delivery) : partyLine(name, action)
       speak(script, ready, undefined, delivery)
       voiced.add(key)
       seen.set(action, n + 1)

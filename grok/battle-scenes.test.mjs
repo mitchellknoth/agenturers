@@ -4,7 +4,7 @@ import { performanceAt } from './actors/diction.mjs'
 import { pilots } from './pilots.mjs'
 import { sequence } from './replay.mjs'
 import { sceneRange, sceneFragment, findScene } from './battle-index.mjs'
-import { battleScenes, storyboard, strikeReadings } from './battle-scenes.mjs'
+import { battleScenes, storyboard, strikeReadings, battleReadings } from './battle-scenes.mjs'
 
 const captain = { id: 'p-1', name: 'Marshal', role: 'warden', maxHp: 90 }
 function turn(turn, action='strike', pilot=pilots[0]) {
@@ -202,6 +202,37 @@ test('Inspect and live recordings share every key in the three readings of each 
   }
   assert.deepEqual(strikeReadings('constructor'), [])
   assert.deepEqual(strikeReadings('private label'), [])
+})
+
+test('Guard, Mark and Rest belong to the pilot, in Inspect and on the recorded turn', () => {
+  const phrases = new Set()
+  for (const pilot of pilots) {
+    const preview = battleReadings(pilot.name)
+    assert.deepEqual(preview.slice(0, 3), strikeReadings(pilot.name))
+    assert.deepEqual(preview.slice(3).map(x => x.reading), ['Guard', 'Mark', 'Rest'])
+    for (const line of preview) {
+      const { reading, ...score } = line
+      const action = reading.toLowerCase()
+      assert.equal(phrases.has(line.text), false, line.text)
+      phrases.add(line.text)
+      if (!['guard', 'mark', 'rest'].includes(action)) continue
+      const entry = turn(1, action, pilot)
+      assert.deepEqual(cutFor([entry])[0].line, score)
+      assert.match(line.sounds, /^[aeiouAEIOUmfsldtn ]+$/u)
+      assert.equal(line.sounds.split(' ').length, line.text.split(' ').length, line.text)
+      assert.ok(line.duration > 1 && line.duration < 4, line.text + ' · ' + line.duration)
+      assert.ok(line.change > 0 && line.change < line.duration - 0.35, line.text)
+      const poses = line.keys.map(k => performanceAt(line, k.at))
+      assert.ok(poses.every(pose => Object.values(pose).every(Number.isFinite)), line.text)
+      assert.ok(poses.some(pose => pose.open > 0.33), line.text)
+      assert.ok(poses.some(pose => Math.abs(pose.brow - poses[0].brow) > 0.2), line.text)
+      assert.equal(poses.at(-1).open, 0)
+      assert.equal(performanceAt(line, 0, true).blink, 0)
+    }
+  }
+  assert.equal(phrases.size, 78)
+  assert.deepEqual(battleReadings('__proto__'), [])
+  assert.deepEqual(battleReadings('constructor'), [])
 })
 
 test('a scene link follows only the selected turns as the replay window moves', () => {

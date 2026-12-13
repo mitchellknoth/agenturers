@@ -1,4 +1,4 @@
-import { strikeReadings } from './battle-scenes.mjs'
+import { battleReadings, readingGroup } from './battle-scenes.mjs'
 import { atBridge } from './dialogue.mjs'
 import { storyAtRest, stillAtStory } from './trail-stories.mjs'
 import './dialogue.css'
@@ -59,7 +59,7 @@ export function storyPanel(world, shieldRoadTransition) {
     swap.hidden = Boolean(visit)
     swap.textContent = bridge ? '‹ Story' : 'Battle lines'
     byId('sceneName').textContent = bridge
-      ? 'Strike · ' + lines[cursor].reading
+      ? readingGroup(cursor) + lines[cursor].reading
       : visit?.play.title ?? 'Under the Bridge'
     byId('speaker').textContent = lines[cursor].speaker
     byId('words').textContent = lines[cursor].text
@@ -127,14 +127,14 @@ export function storyPanel(world, shieldRoadTransition) {
     true,
   )
   function showReadings(index) {
-    const takes = strikeReadings(lines[0].speaker)
+    const takes = battleReadings(lines[0].speaker)
     if (!takes[index]) return
     bridge = { lines, cursor }
     cursor = index
     lines = takes
   }
   // Return to the exact bridge line, even when its partner was speaking.
-  // The selected pilot stays the lead for the three battle readings.
+  // The selected pilot stays the lead for all six battle readings.
   swap.onclick = event => {
     if (visit || story.hidden) return
     autoplay(false)
