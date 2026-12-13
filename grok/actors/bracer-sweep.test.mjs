@@ -65,3 +65,26 @@ test('Runekeeper’s forelocks clear both bracers through Mark and Guard', t => 
     }
   }
 })
+
+test('Runekeeper’s forelocks clear the bracers as the arms recoil from a counter', t => {
+  for (const phase of [0.11, 0.47, 0.85]) {
+    const random = t.mock.method(Math, 'random', () => phase)
+    for (const guarded of [false, true]) {
+      const actor = createActor('seer', 'Runekeeper')
+      try {
+        const intersects = cuffHits(actor)
+        if (guarded) actor.play('guard')
+        for (let i = 0; i < 47; i++) actor.update(1 / 60, false, 0, true)
+        actor.play('hit')
+        actor.update(0, false, 0, true)
+        for (let i = 0; i < 25; i++) {
+          assert.ok(!intersects(), phase + ' guarded=' + guarded + ' frame ' + i)
+          actor.update(1 / 60, false, 0, true)
+        }
+      } finally {
+        actor.dispose()
+      }
+    }
+    random.mock.restore()
+  }
+})
