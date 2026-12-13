@@ -24,6 +24,7 @@ import {
 } from './framing.mjs'
 import { turnTrack } from './turn-track.mjs'
 import { townStage } from './town-stage.mjs'
+import { sigilApparition } from './actors/apparition.mjs'
 import { bridgePup } from './actors/bridge-pup.mjs'
 import { dialogueShot } from './dialogue-stage.mjs'
 import { inspectionTurn } from './inspection-turn.mjs'
@@ -77,7 +78,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
     watchfire = watchfireEffects(scene),
     impacts = new Map(),
     replay = []
-  let pup
+  let pup, apparition
   let encounterReady = 0
   let playbackTime = 0
   const ring = new T.Mesh(
@@ -317,6 +318,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
   }
   function resetScene(history) {
     dialogue = undefined
+    apparition?.clear()
     court?.clear()
     resetShot()
     cancelPhoto()
@@ -391,6 +393,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
       drag = start = null
       yaw = desiredYaw = homeYaw
       lift = pan = pullback = 0
+      apparition?.clear()
       preview = false
       camera.zoom = 1
       camera.updateProjectionMatrix()
@@ -693,6 +696,8 @@ export function stage(canvas, labels, onPoint, onBeat) {
       take = dialogue?.frame(now, reduced, canvas.clientWidth, canvas.clientHeight)
     const shot = preview && take
     if (pup) pup.root.visible = false
+    if (shot?.sigil) apparition ??= sigilApparition(scene)
+    apparition?.pose(shot?.sigil)
     const start = player.root.position
     const end = player.destination
     let stride
@@ -1103,6 +1108,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
         court ??= townStage()
         court.open(story)
       }
+      if (!line?.sigil) apparition?.clear()
       if (!line) court?.clear()
       cancelPhoto()
       drag = start = null

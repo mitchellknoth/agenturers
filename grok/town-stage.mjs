@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { sigilApparition } from './actors/apparition.mjs'
 import { createActor } from './actors.mjs'
 import { backdrop } from './backdrop.mjs'
 import { fieldOfView } from './framing.mjs'
@@ -23,7 +24,7 @@ export function townStage() {
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(fieldOfView, 1, 0.08, 30)
   const view = backdrop(courts, 3)
-  let river, flies, terrace
+  let river, flies, terrace, apparition
   const rim = new T.DirectionalLight(0xffffff, 3.25)
   const fill = new T.DirectionalLight(0xffffff, 1.58)
   const ambient = new T.HemisphereLight(0xffffff, 0xffffff, 1.64)
@@ -31,6 +32,7 @@ export function townStage() {
   const cast = new Map()
   let row
   function clear() {
+    apparition?.clear()
     for (const a of cast.values()) a.dispose()
     cast.clear()
     row = undefined
@@ -97,6 +99,8 @@ export function townStage() {
         if (row === 3) mark.acting.glint = glint
         a.poseForRoster(undefined, cast.size, mark.acting)
       }
+      if (shot.sigil) apparition ??= sigilApparition(scene)
+      apparition?.pose(shot.sigil)
       renderer.render(scene, camera)
     },
   }

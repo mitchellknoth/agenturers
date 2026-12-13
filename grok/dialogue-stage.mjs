@@ -23,9 +23,40 @@ const handFrames = {
   count: { height: 0.725, width: 0.648, portrait: 0.16, wide: 0.154, upper: 0.16 },
 }
 
+// The first vowel lights the emblem. Across the pause the eyes return
+// to the viewer just before the head turns. The new thought starts when
+// the captain names what they intend to do with their choice.
+const choiceFrame = { height: 0.748, width: 0.634, wide: 0.131, portrait: 0.09, upper: 0.14 }
+function firstSigilCue(line, main, time) {
+  const ease = (t) => {
+    const x = Math.max(0, Math.min(1, t))
+    return x * x * (3 - 2 * x)
+  }
+  const rise = ease(time / (line.accent + 0.1))
+  const look = 1 - ease((time - line.change + 0.21) / 0.19)
+  const turn = 1 - ease((time - line.change + 0.09) / 0.41)
+  const power = rise * (1 - ease((time - line.accent - 0.14) / 0.55))
+  const pose = main.acting
+  main.yaw = 0.155
+  pose.gaze = 0.043 * look
+  pose.focusYaw = 0.027 + 0.345 * turn
+  pose.lower = (0.73 - 0.46 * rise) * look
+  pose.turn = 0.28 * turn - 0.108
+  pose.nod += 0.088 * turn * (1 - 0.55 * rise)
+  pose.glint = 0.95 * power
+  return {
+    type: line.sigil, time, power,
+    x: 0.065 + 0.106 * rise,
+    y: level - 0.208 + 0.152 * rise,
+    z: 0.257,
+    size: 0.034 + 0.102 * rise + 0.023 * power,
+  }
+}
+
 export function dialogueShot(line, other, side, facingFoe = false) {
+  if (line.sigil) side = 1
   const [foreground, background] = portraitOffsets(line)
-  const hands = line.close && handFrames[line.look]
+  const hands = line.sigil ? choiceFrame : line.close && handFrames[line.look]
   let previous,
     elapsed = 0
   // A listener blinks as they acknowledge the idea. Avoid closing both
@@ -143,6 +174,7 @@ export function dialogueShot(line, other, side, facingFoe = false) {
         listening.acting.lower = Math.max(listening.acting.lower, 0.44)
         listening.acting.nod += 0.062
       }
+      const sigil = line.sigil && firstSigilCue(line, main, reduced ? line.duration : Math.min(elapsed, line.duration))
       const wait = elapsed - line.duration
       if (wait > 0 && !reduced) {
         linger(main.acting, wait)
@@ -150,6 +182,7 @@ export function dialogueShot(line, other, side, facingFoe = false) {
       }
       return {
         seconds: reduced ? 0 : elapsed,
+        sigil,
         two: Boolean(two),
         puppy: line.puppy && {
           side, touch: line.jolt, x: main.x + side * (two ? 0.194 : 0.157),

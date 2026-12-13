@@ -96,7 +96,7 @@ export function theater(world, paint, request, resume, notice) {
         rev = row.after.rev
       }
       try {
-        const part = battleScenes(replay).at(-1)
+        const part = battleScenes(replay, self).at(-1)
         if (!part) return notice('No recent scene here. For linked turns, watch the captain.')
         return start(data, part, recent)
       } catch {
@@ -300,7 +300,7 @@ export function theater(world, paint, request, resume, notice) {
   })
   function openScene(data, range) {
     if (pending || recording) return
-    const part = findScene(data.replay, range)
+    const part = findScene(data.replay, range, data.self)
     if (!part) return notice('These turns are no longer in the replay. Watching live.')
     if (!world) return notice('Scenes need WebGL. Open Replay for the recorded turns.')
     start(data, part)

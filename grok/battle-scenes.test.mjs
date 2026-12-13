@@ -212,7 +212,7 @@ test('Guard, Mark and Rest belong to the pilot, in Inspect and on the recorded t
   for (const pilot of pilots) {
     const preview = battleReadings(pilot.name)
     assert.deepEqual(preview.slice(0, 3), strikeReadings(pilot.name))
-    assert.deepEqual(preview.slice(3).map(x => x.reading), ['Guard', 'Mark', 'Rest', 'Shelter', 'Flare'])
+    assert.deepEqual(preview.slice(3).map(x => x.reading), ['Guard', 'Mark', 'Rest', 'Shelter', 'Flare', 'Ember', 'Stone', 'Bloom'])
     for (const line of preview) {
       const { reading, ...score } = line
       const action = reading.toLowerCase()
@@ -233,7 +233,7 @@ test('Guard, Mark and Rest belong to the pilot, in Inspect and on the recorded t
       assert.equal(performanceAt(line, 0, true).blink, 0)
     }
   }
-  assert.equal(phrases.size, 104)
+  assert.equal(phrases.size, 143)
   assert.deepEqual(battleReadings('__proto__'), [])
   assert.deepEqual(battleReadings('constructor'), [])
 })

@@ -1,4 +1,4 @@
-import { sceneFragment } from './battle-index.mjs'
+import { latestScene } from './battle-index.mjs'
 import { keepLightOpen } from './keep-light.mjs'
 import { hallAction } from './hunt-hall.mjs'
 import { z } from 'zod'
@@ -134,7 +134,7 @@ export function registerWorld(server, env, origin) {
         const share = new URL('/', origin)
         share.searchParams.set('watch', data.self.id)
         const content = [{ type: 'text', text: 'Spectate ' + share.href }]
-        const scene = data.replay ? sceneFragment(data.replay) : data.scene
+        const scene = data.replay ? latestScene(data.replay, data.self) : data.scene
         delete data.scene
         if (scene) {
           share.hash = scene

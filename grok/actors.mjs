@@ -573,6 +573,12 @@ export function createActor(kind, alias, id) {
     if (acting) {
       perform(bone, acting)
       gesture(bone, pilot, acting)
+      // The captain glances at a fixed mark in the shot. Account for
+      // the actor's own shoulders and leave some of their resting turn.
+      if (acting.focusYaw != null) {
+        const heading = root.rotation.y + chest.rotation.y + head.rotation.y
+        head.rotation.y += (acting.focusYaw - heading) * 0.84
+      }
     }
     hairRig?.sample()
     posedForRoster = true
