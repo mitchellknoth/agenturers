@@ -324,3 +324,27 @@
     gap: 9px;
   }
 }
+
+#sceneContext, #sceneGain:empty {
+  display: none;
+}
+.speaking #sceneContext {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0 0 7px;
+  font: 16px/1.15 Garamond;
+  color: #bbefea;
+  text-shadow: 0 1px 4px #050914, 0 0 9px #050914;
+}
+#sceneGain {
+  color: #ffe1a7;
+}
+@media (max-width: 490px), (max-height: 420px) {
+  .speaking #sceneContext {
+    font-size: 14px;
+    margin-bottom: 3px;
+    column-gap: 8px;
+  }
+}

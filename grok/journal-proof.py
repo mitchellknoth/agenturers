@@ -251,7 +251,21 @@ with sync_playwright() as pw:
             document.getElementById('advance').click()
             return window.lastPaint === document.getElementById('count').textContent
         }"""), "new caption before the matching WebGL frame"
+    def check_credit(move, gain=""):
+        expect(find("#sceneMove")).to_have_text(move)
+        expect(find("#sceneGain")).to_have_text(gain)
+        spoken = find("#seek").get_attribute("aria-valuetext")
+        assert "Scripted dialogue" in spoken and move in spoken and gain in spoken
+        assert ("XP" in spoken) == bool(gain) and "Level" not in spoken
+        assert find("#sceneContext").evaluate("""el => {
+            const r = el.getBoundingClientRect()
+            return el.closest('[role=status]') && r.height > 0 && el.scrollWidth <= el.clientWidth &&
+              r.bottom <= document.getElementById('transport').getBoundingClientRect().top
+        }""")
+    credits = ["Captain · Measured Strike", "Linked guest · Guard",
+               "Captain cover · Mark", "Linked guest · Bold Strike"]
     for i, name in enumerate(["Marshal","Ironwright","Pathfinder","Runekeeper"]):
+        check_credit(credits[i])
         expect(find("#subject")).to_have_text("Scripted dialogue")
         expect(find("#decision")).to_have_text(name)
         expect(find("#view")).to_be_visible()
@@ -275,12 +289,14 @@ with sync_playwright() as pw:
             expect(find("#sceneSlate")).to_contain_text("Scripted dialogue")
         capture("line-" + name)
         step()
+        expect(find("#sceneContext")).to_be_hidden()
         expect(find("#caption")).to_contain_text("Turn " + str(i+1) + " · " + name)
         expect(find("#hero")).to_be_visible()
         expect(find("#hero")).to_have_text("Marshal")
         step()
     expect(find("#count")).to_have_text("9 / 9")
     expect(find("#caption")).to_have_text("It’s quiet again.")
+    check_credit(credits[-1], "Captain +25 XP")
     capture("line-relief")
     page.evaluate("holdFrame=true")
     before = find("#view").evaluate("el=>[el.width,el.height]")
@@ -299,6 +315,7 @@ with sync_playwright() as pw:
         page.set_viewport_size(dict(width=w,height=h))
         expect(find("#advance")).to_be_disabled()
         page.wait_for_function("view.width===innerWidth && view.height===innerHeight")
+        check_credit(credits[-1], "Captain +25 XP")
         capture("line-relief-" + str(w))
     page.keyboard.press("Escape")
     expect(find("#caption")).to_contain_text("Captain +25 XP")
@@ -408,11 +425,13 @@ with sync_playwright() as pw:
     expect(play).to_have_text("Again")
     expect(find("#count")).to_have_text("9 / 9")
     expect(find("#caption")).to_have_text("It’s quiet again.")
+    check_credit(credits[-1], "Captain +25 XP")
     capture("held-pause")
     # An intentional second activation still restarts the same chapter.
     play.tap()
     expect(find("#count")).to_have_text("1 / 9")
     expect(play).to_have_text("Pause")
+    check_credit(credits[0])
     find("#seek").press("End")
     find("#leaveScene").tap()
     expect(find("#replayMode")).to_have_text("Replay")
@@ -436,6 +455,7 @@ with sync_playwright() as pw:
     assert reads[0] == ({"id":hero,"replay":True},None)
     assert len(reads)>1 and all(r==({"id":hero},None) for r in reads[1:])
     expect(find("#count")).to_have_text("1 / 9")
+    check_credit(credits[0])
     capture("linked-phone")
     find("#seek").press("End")
     expect(find("#count")).to_have_text("9 / 9")

@@ -1,3 +1,4 @@
+import { decisionBy } from './decisions.mjs'
 import { deliveryFor, pilotLine, styles } from './pilot-lines.mjs'
 import { actionNames, partyLine } from './party-lines.mjs'
 import { defeated } from './battle-index.mjs'
@@ -58,6 +59,18 @@ const lastBreath = ['wonder', 'Oh… still standing.', 'O stil stAndi',
 const relief = ['concern', 'It’s quiet again.', 'its uAiAt aEn',
   { down: [-1, 1], to: 'kind', change: 2, wait: 0.26, response: 'glow', restraint: 0.23 }]
 
+// Only the finishing entry can describe this gain. A later watch poll can
+// include credit from another fight even at the same captain revision.
+function captainGain({ before, after }) {
+  if (![before.xp, after.xp].every(Number.isSafeInteger) || before.xp < 0 || after.xp <= before.xp) return ''
+  const level = [before.level, after.level].every(Number.isSafeInteger) &&
+    before.level > 0 && after.level > before.level ? ' · Level ' + after.level : ''
+  return 'Captain +' + (after.xp - before.xp) + ' XP' + level
+}
+
+const controllers = { captain: 'Captain', cover: 'Captain cover', linked: 'Linked guest' }
+const moves = { strike: 'Strike', mark: 'Mark', guard: 'Guard', rest: 'Rest' }
+
 export function storyboard({ from, to }, replay, shots, captain) {
   const reel = []
   const voiced = new Set()
@@ -66,16 +79,20 @@ export function storyboard({ from, to }, replay, shots, captain) {
     const entry = replay[index]
     const { action, member: { name } } = entry
     const shot = shots[index]
-    function speak([mood, text, sounds, direction], start, partner, delivery) {
+    const delivery = deliveryFor(entry, captain)
+    const move = delivery ? styles[delivery] + ' Strike' : moves[action]
+    const context = [controllers[decisionBy(entry)], move].filter(Boolean).join(' · ')
+    function speak([mood, text, sounds, direction], start, partner, reaction = false) {
       const line = scoreLine(name, mood, text, sounds, { close: !partner, ...direction })
       if (partner) line.trailListener = partner
-      const summary = name + (delivery ? ' · ' + styles[delivery] : '') + ' · ' + text
-      reel.push({ line, partner, index, start, end: start, duration: line.duration + 0.26, summary, delivery })
+      const gain = reaction ? captainGain(entry) : ''
+      const summary = ['Scripted dialogue', name, context, gain, text].filter(Boolean).join(' · ')
+      reel.push({ line, partner, index, start, end: start, duration: line.duration + 0.26,
+        summary, context, gain, delivery: reaction ? undefined : delivery })
     }
     // A solo pilot need not call the same attack on every turn.
     const key = name + '/' + action
     const n = seen.get(action) ?? 0
-    const delivery = deliveryFor(entry, captain)
     // Keep the existing limit of two different callers per support move.
     // Each explicit Strike choice gets a performance, even on repeated turns.
     if (delivery || (!voiced.has(key) && (action === 'strike' || n < 2))) {
@@ -88,14 +105,14 @@ export function storyboard({ from, to }, replay, shots, captain) {
         tactics: { ...shot.start.tactics, guarding },
       } : shot.start
       const script = action === 'strike' ? opening(name, delivery) : partyLine(name, action)
-      speak(script, ready, undefined, delivery)
+      speak(script, ready)
       voiced.add(key)
       seen.set(action, n + 1)
     }
     reel.push({ ...shot, index })
     if (defeated(entry) && entry.after.hp) {
       const other = replay.slice(from, index).find(e => e.member.name !== name)
-      speak(entry.after.level > entry.before.level ? lastBreath : relief, shot.end, other?.member.name)
+      speak(entry.after.level > entry.before.level ? lastBreath : relief, shot.end, other?.member.name, true)
     }
   }
   return reel

@@ -169,7 +169,10 @@
                 </svg>Journal
               </button>
             </div>
-            <div id="caption" role="status"></div>
+            <div role="status" aria-atomic="true">
+              <div id="caption"></div>
+              <div id="sceneContext"><span id="sceneMove"></span><span id="sceneGain"></span></div>
+            </div>
             <div id="transport">
               <button id="back" aria-label="Previous action">‹</button>
               <button id="play">Play</button>
