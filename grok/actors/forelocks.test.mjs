@@ -20,7 +20,7 @@ test('the front sweeps start inside the crown and clear the eyes through a turn'
       let roots = 0
       for (let i = 0; i < position.count; i++) {
         const u = uv.getX(i)
-        if (uv.getY(i) !== 0 || u < 460 || u >= 464 || u % 1 !== 0.5) continue
+        if (uv.getY(i) !== 0 || u < 460 || u >= 468 || u % 1 !== 0.5) continue
         ray.ray.origin.set(position.getX(i), position.getY(i), 1)
         ray.ray.direction.set(0, 0, -1)
         const cover = ray.intersectObject(crown, false).find((hit) => hit.uv.x < 460)
