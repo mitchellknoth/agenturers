@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     api = pw.request.new_context(base_url=origin)
     errors, writes = [], []
 
-    def player(state, token=None, size=(1280, 720), quiet=False):
+    def player(state, token=None, size=(1280, 720), quiet=False, clock=False):
         storage = None
         if token:
             storage = {
@@ -55,6 +55,24 @@ with sync_playwright() as pw:
                 else None
             ),
         )
+        if clock:
+            p.add_init_script("""{
+              const raf = window.requestAnimationFrame.bind(window)
+              let t = 2000, calls = 0
+              window.requestAnimationFrame = f => raf(() => f(t))
+              window.step = (dt=70) => new Promise(done => {
+                t += dt
+                raf(() => raf(() => done(calls)))
+              })
+              const proto = WebGL2RenderingContext.prototype
+              for (const name of ['drawArrays', 'drawElements']) {
+                const draw = proto[name]
+                proto[name] = function(...args) {
+                  calls++
+                  return draw.apply(this, args)
+                }
+              }
+            }""")
         p.goto(origin if token else origin + "/?watch=" + state["self"]["id"])
         if token:
             p.locator("#join").tap()
@@ -116,11 +134,48 @@ with sync_playwright() as pw:
     p.keyboard.press("Escape")
     expect(p.locator("#company")).to_be_focused()
     p.close()
+    # Keep a spectator on the last line. A motion preference switch
+    # mid-blink must repaint the open-eyed pose without a resize or tap.
+    still = player(s, size=(320, 568), clock=True)
+    def step(ms=70):
+        return still.evaluate("ms => window.step(ms)", ms)
+    start(still, "Blink Twice")
+    play = still.locator("#playStory")
+    play.press("Enter")
+    step()
+    # A tab that was hidden for a minute resumes the same line.
+    still.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    step(60000)
+    expect(still.locator("#speaker")).to_have_text(party[0])
+    for name in party[1:]:
+        step(6500)
+        expect(still.locator("#speaker")).to_have_text(name)
+    # Render through the final line and the first idle blink. A single
+    # jump leaves scene setup invalidations that can hide a missed redraw.
+    for _ in range(52):
+        step(140)
+    step(75)
+    expect(play).to_have_text("Play all")
+    expect(still.locator("#nextLine")).to_have_text("Finish")
+    if out:
+        still.screenshot(path=out / "held-blink.jpg", quality=95)
+    before = step(0)
+    still.emulate_media(reduced_motion="reduce")
+    expect(play).to_be_hidden()
+    after = step(250)
+    if out:
+        still.screenshot(path=out / "motion-still.jpg", quality=95)
+    settled = step(250)
+    assert after > before and settled == after, (before, after, settled)
+    print("Reduced motion redrew and settled on the final line", before, after, settled, flush=True)
+    still.close()
     view = player(s, size=(390, 844))
     start(view, "Blink Twice")
     with view.expect_request("**/world/watch"):
         view.locator("#nextLine").tap()
     expect(view.locator("#speaker")).to_have_text("Pathfinder")
+    view.locator("#playStory").tap()
+    expect(view.locator("#playStory")).to_have_text("Stop")
     # Return to camp on a real spectator poll. The old animation must go away.
     s = act(s, auth, "move", x=0, z=0)
     assert s["town"] == "Cinderwatch"

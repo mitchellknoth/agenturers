@@ -93,9 +93,12 @@
             <p id="words"></p>
           </div>
           <div class="replies">
-            <button id="repeatLine" aria-label="Replay line" title="Replay line">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5v6h6M4 11a8.2 8.2 0 1 1 2 7"/></svg>
-            </button>
+            <div class="lineTools">
+              <button id="repeatLine" aria-label="Replay line" title="Replay line">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5v6h6M4 11a8.2 8.2 0 1 1 2 7"/></svg>
+              </button>
+              <button id="playStory" title="Play every line from the beginning" aria-controls="line">Play all</button>
+            </div>
             <span id="lineNumber"></span>
             <button id="nextLine"><span>Next</span><svg width="20" height="12" viewBox="0 0 20 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M1 6h17M12 1l6 5-6 5"/></svg></button>
           </div>

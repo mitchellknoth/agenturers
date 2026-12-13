@@ -104,10 +104,25 @@
 }
 .replies {
   display: grid;
-  grid-template-columns: 1fr 88px 1fr;
+  grid-template-columns: 1fr clamp(62px, 19vw, 88px) 1fr;
 }
-#repeatLine {
+.lineTools {
+  display: flex;
+  align-items: center;
   justify-self: end;
+  gap: clamp(6px, 1.9vw, 12px);
+}
+#playStory {
+  border-radius: 24px;
+  padding: 0;
+  width: clamp(68px, 19vw, 87px);
+  font-size: 17px;
+  color: #fff3d1;
+  background: #081329ab;
+}
+#playStory[data-playing] {
+  background: #38465fee;
+  border-color: var(--gold);
 }
 #nextLine {
   gap: 0.75em;
@@ -127,7 +142,8 @@
 }
 #lineNumber {
   text-align: center;
-  letter-spacing: 0.13em;
+  font-size: clamp(17px, 4.8vw, 19px);
+  letter-spacing: 0.08em;
   font-variant-numeric: tabular-nums;
   color: #f6d8ae;
   grid-column: 2;
