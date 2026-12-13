@@ -87,7 +87,15 @@ export function storyboard({ from, to }, replay, shots) {
     const key = name + '/' + action
     const n = seen.get(action) ?? 0
     if (!voiced.has(key) && (action === 'strike' || n < calls[action].length)) {
-      speak(action === 'strike' ? openings[name] : calls[action][n], shot.start)
+      // A defensive action's opening frame already includes its effect.
+      // Speak from the preceding pose while retaining the acting pilot.
+      const { hp, guarding } = entry.before
+      const ready = entry.response ? {
+        ...shot.start,
+        self: { ...shot.start.self, hp, guarding },
+        tactics: { ...shot.start.tactics, guarding },
+      } : shot.start
+      speak(action === 'strike' ? openings[name] : calls[action][n], ready)
       voiced.add(key)
       seen.set(action, n + 1)
     }
