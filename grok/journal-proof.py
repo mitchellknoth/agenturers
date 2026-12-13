@@ -447,8 +447,9 @@ with sync_playwright() as pw:
     find("#live").tap()
     expect(find("#hero")).to_have_text("Marshal")
     # Reopen the original four turns after more play, including a different
-    # foe and a level gained through a shared kill. Only the initial read
-    # requests history. A late live poll cannot replace the performance.
+    # foe and a level gained through a shared kill. Changing the fragment
+    # keeps the live document, so a poll can arrive before the scene request.
+    # Only the scene asks for history. A later poll cannot replace it.
     reads = []
     page.on("request", lambda r: reads.append((r.post_data_json, r.headers.get("authorization")))
             if r.url.endswith("/world/watch") else None)
@@ -460,8 +461,11 @@ with sync_playwright() as pw:
     expect(find("#play")).to_have_text("Play")
     expect(find("#play")).to_be_focused()
     page.wait_for_event("response", predicate=lambda r:r.url.endswith("/world/watch"),timeout=15000)
-    assert reads[0] == ({"id":hero,"replay":True},None)
-    assert len(reads)>1 and all(r==({"id":hero},None) for r in reads[1:])
+    history_read = ({"id":hero,"replay":True},None)
+    live_read = ({"id":hero},None)
+    assert reads.count(history_read) == 1
+    assert all(r in (history_read, live_read) for r in reads)
+    assert reads[-1] == live_read
     expect(find("#count")).to_have_text("1 / 9")
     check_credit(credits[0])
     capture("linked-phone")
