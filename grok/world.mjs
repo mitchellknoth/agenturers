@@ -125,6 +125,7 @@ export const companionSchema = z.strictObject(companionShape).refine(
     (a.target !== undefined) === (a.action === 'strike' || a.action === 'mark')
 )
 const actions = ['move', 'strike', 'guard', 'mark', 'rest']
+const expeditionActions = battle => battle ? ['strike', 'mark', 'guard', 'rest', 'flee'] : ['move', 'engage', 'attune', 'rest']
 const fields = 'id,name,role,x,z,hp,maxHp,xp,level,kills,rev,sigil'
 const cell = (n) => Math.floor((n + 100) / 25)
 const hex = (bytes) => Array.from(bytes, (v) => v.toString(16).padStart(2, '0')).join('')
@@ -535,7 +536,17 @@ export class WorldRoom {
         const status = reason ? { status: 'finished', reason } : {
           status: 'ready', expedition: { startRev, startKills, battleTarget: mode?.battle?.target ?? null }
         }
-        return { result: { ...status, ...this.snapshot(captain, Date.now()) } }
+        const snapshot = this.snapshot(captain, Date.now())
+        if (!reason) {
+          // Start from the range-checked forecast, never add verbs the snapshot withheld.
+          const allowed = expeditionActions(mode?.battle)
+          const { tactics } = snapshot
+          snapshot.actions = tactics.afterCooldown.filter(action =>
+            allowed.includes(action) && (!guest || companionShape.action.options.includes(action)))
+          tactics.afterCooldown = snapshot.actions
+          tactics.legalActions = tactics.legalActions.filter(action => snapshot.actions.includes(action))
+        }
+        return { result: { ...status, ...snapshot } }
       }
       return { target: mode?.battle?.target }
     }
@@ -957,7 +968,7 @@ export class WorldRoom {
       // An unlinked companion is playable by the captain but cannot choose delivery.
       if (a.delivery && !grant && reviewed?.slot !== 0)
         throw new WorldError(409, 'Delivery requires your own active battle turn and target.')
-      const allowed = reviewed ? ['strike', 'mark', 'guard', 'rest', 'flee'] : ['move', 'engage', 'attune', 'rest']
+      const allowed = expeditionActions(reviewed)
       if (!allowed.includes(a.action)) throw new WorldError(409, 'Action unavailable in this expedition.')
       // A Watchfire quote cannot be validated against an expired life.
       if (ended && a.signal) throw new WorldError(409, 'Personal Guard changed. Inspect again.')
