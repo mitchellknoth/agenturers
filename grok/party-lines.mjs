@@ -42,7 +42,7 @@ const lines = {
   Thorn: {
     guard: ['wry', 'Try it. I dare you.', 'tdAi it ai dE iu', { to: 'alert', change: 3, gesture: 3 }],
     mark: ['alert', 'Oh, lovely blind spot.', 'O lAfli mlAind smAt', { to: 'grin', change: 1, jolt: 2 }],
-    rest: ['concern', 'I meant to duck.', 'ai mEnt ta dA', { to: 'wry', change: 1, wait: 0.28 }],
+    rest: ['concern', 'I meant to duck.', 'ai mEnt ta dA', { to: 'wry', change: 1, wait: 0.28, look: 'avert' }],
   },
   Astrolabe: {
     guard: ['concern', 'Three… two… now!', 'fdI tU nAu', { to: 'alert', change: 2, gesture: 2 }],
@@ -56,7 +56,7 @@ const lines = {
   },
   Goldveil: {
     guard: ['wonder', 'Oh, that’ll cost you.', 'O datl Ast iu', { to: 'wry', change: 2, gesture: 2 }],
-    mark: ['alert', 'Something shiny!', 'sAmdi sAini', { to: 'grin', change: 1, gesture: 1 }],
+    mark: ['alert', 'Something shiny!', 'sAmdi sAini', { to: 'grin', change: 1, gesture: 1, look: 'notice' }],
     rest: ['wry', 'I charge by the breath.', 'ai tAd mai da mdEf', { to: 'kind', change: 4, wait: 0.18 }],
   },
   Augur: {

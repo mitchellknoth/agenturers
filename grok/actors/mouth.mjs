@@ -20,6 +20,7 @@ vec3 articulate(vec3 base,vec2 uv,vec2 px,float fade,float worried){
   // the corners sink on stressed vowels, easing into a rounded pucker.
   float drop=worried*open*(1.-roundness);
   float cant=(.008*smile+.009*pull)*d-.038*drop*x*x;
+  cant+=.012*fluster*d*x*(1.-open);
   float y=uv.y-.808-(.032*smile+.004)*arch+cant;
   float bow=.003*open*pen(d-.035,.015,.41);
   float curve=mix(arch,sqrt(arch),.16+.72*roundness);

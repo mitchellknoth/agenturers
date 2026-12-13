@@ -99,6 +99,7 @@ export function scoreLine(speaker, mood, text, sounds, direction = {}) {
     // A negative cue starts during the pause before the first word.
     down: down?.map((i) => (i < 0 ? 0 : (starts[i] ?? t))),
     restraint: direction.restraint ?? 1,
+    look: direction.look,
     response: direction.response,
     close: direction.close,
     to,
@@ -176,7 +177,7 @@ export function performanceAt(line, seconds, still = false) {
     : ramp(t, Math.max(0, reach - 0.48), reach) *
       (1 - ramp(t, reach + hold * 0.25, Math.min(duration, reach + hold + 0.46)))
   const bound = (value) => Math.max(-1, Math.min(1, value))
-  return {
+  const pose = {
     open: mix(0),
     round: mix(1, 0.021),
     teeth: mix(2),
@@ -197,5 +198,54 @@ export function performanceAt(line, seconds, still = false) {
     tilt: tilt * (0.05 + 0.072 * attack - 0.041 * finish) + 0.041 * reply + 0.087 * jolt,
     turn: -0.105 * eyeLead - 0.089 * pulse(t, second + 0.12, 0.25) - 0.079 * glance(t - 0.127),
     blink: still ? 0 : Math.max(0.94 * flick, Math.min(1, 1.33 * smileEyes)),
+  }
+  if (line.look) directLook(pose, line, t, still)
+  return pose
+}
+
+// Line-specific eye lines, keyed to the same word marks as the delivery.
+// Only the expression changes. Lip closures and cut times stay on the score.
+function directLook(pose, line, t, still) {
+  const { accent, change, reach, duration } = line
+  if (line.look === 'avert') {
+    // Thorn looks away before the excuse, checks the listener on "duck"
+    // and keeps one corner of the mouth up, with the chin still tucked.
+    const away = ramp(t, 0.09, 0.20) * (1 - ramp(t, accent + 0.14, accent + 0.25))
+    const tuck = ramp(t, 0.23, 0.47) * (1 - ramp(t, accent + 0.30, duration - 0.32))
+    const admit = ramp(t, change, accent + 0.48)
+    pose.gaze = -0.094 * away - 0.019 * admit
+    pose.lower = 0.86 * away + 0.18 * admit
+    pose.turn = -0.055 - 0.19 * tuck
+    pose.nod = 0.028 + 0.091 * tuck + 0.036 * admit
+    pose.tilt = -0.02 - 0.084 * admit
+    pose.smile = -0.32 + 0.48 * admit
+    pose.fluster = ramp(t, 0.38, accent + 0.34) * (1 - 0.38 * ramp(t, accent + 0.62, duration))
+    pose.brow = 0.64 + 0.29 * away - 0.15 * admit
+    pose.wide = 0.18 - 0.31 * tuck - 0.22 * admit
+    pose.blink = still ? 0 : pulse(t, accent - 0.165, 0.088)
+  } else if (line.look === 'notice') {
+    // The eyes catch the glint first, then the chin. Let the viewer see
+    // the instant of recognition before her eyes shut on the smile.
+    const spot = ramp(t, 0.055, 0.15) * (1 - ramp(t, change, change + 0.15))
+    const follow = ramp(t, 0.18, accent + 0.12) * (1 - ramp(t, change + 0.1, change + 0.5))
+    pose.gaze = 0.036 * spot - 0.021
+    pose.glint = spot * 0.98
+    pose.lower = 0.51 * spot
+    pose.turn = -0.12 + 0.161 * follow
+    pose.nod = 0.128 * follow - 0.044 * pose.blink
+    pose.tilt = 0.092 * follow + 0.056 * pose.smile
+    pose.brow = -0.24 + 0.81 * spot + 0.29 * pose.smile
+    pose.wide += 0.73 * spot
+  } else if (line.look === 'hold') {
+    // Marshal waits until the signal to dip his chin.
+    const signal = ramp(t, change, reach) * (1 - 0.54 * ramp(t, reach, duration - 0.2))
+    pose.turn = -0.176
+    pose.gaze = -0.045
+    pose.nod = -0.031 + 0.097 * signal
+    pose.tilt = -0.014
+    pose.brow = -0.21 - 0.59 * signal
+    pose.wide = -0.08 - 0.35 * signal
+    pose.smile = -0.15
+    pose.blink = 0
   }
 }
