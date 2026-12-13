@@ -167,6 +167,21 @@ with sync_playwright() as pw:
     print("39 pilot performances, eight layouts, restored companion line, no world entry.")
     find("#leaveStudio").click()
     expect(find("#inspect")).to_be_focused()
+    for model,mode in [("Marshal","measured"),("Runekeeper","bold"),("Goldveil","standard")]:
+        page.goto("about:blank")
+        page.goto(url+"#lines="+model+"/"+mode)
+        expect(find("#speaker")).to_have_text(model)
+        expect(find("#sceneName")).to_have_text("Strike · "+mode.title())
+        expect(find("#nextLine")).to_be_focused()
+        capture("direct-"+model)
+        keys.press("Escape")
+        expect(find("#model")).to_have_text(model)
+        expect(find('[data-detail="face"]')).to_have_attribute("aria-pressed","true")
+    for fragment in ("#lines=constructor/bold","#lines=Marshal/whatever","#lines=Marshal/bold&join=1"):
+        page.goto("about:blank")
+        page.goto(url+fragment)
+        expect(find("#inspect")).to_be_visible()
+        expect(find("#story")).to_be_hidden()
     assert not errors and not requests, (errors, requests)
     print("Layout, focus and interruption findings", violations)
     assert not violations, violations

@@ -66,9 +66,10 @@ export function storyPanel(world, shieldRoadTransition) {
     world.dialogue(null)
     if (focus) back.focus()
   }
-  function begin(event) {
+  function begin(event, take) {
     openingTap = lastTap = event?.detail ? event : undefined
     cursor = 0
+    if (take !== undefined) showReadings(take)
     story.hidden = false
     read()
     if (!story.hidden) next.focus()
@@ -100,6 +101,13 @@ export function storyPanel(world, shieldRoadTransition) {
     },
     true,
   )
+  function showReadings(index) {
+    const takes = strikeReadings(lines[0].speaker)
+    if (!takes[index]) return
+    bridge = { lines, cursor }
+    cursor = index
+    lines = takes
+  }
   // Return to the exact bridge line, even when its partner was speaking.
   // The selected pilot stays the lead for the three battle readings.
   swap.onclick = event => {
@@ -108,13 +116,7 @@ export function storyPanel(world, shieldRoadTransition) {
       lines = bridge.lines
       cursor = bridge.cursor
       bridge = undefined
-    } else {
-      const takes = strikeReadings(lines[0].speaker)
-      if (!takes.length) return
-      bridge = { lines, cursor }
-      cursor = 0
-      lines = takes
-    }
+    } else showReadings(0)
     openingTap = event.detail ? event : undefined
     read()
     if (!story.hidden) next.focus()
@@ -133,12 +135,12 @@ export function storyPanel(world, shieldRoadTransition) {
   }
   byId('endScene').onclick = dismiss
   return {
-    open(party, event) {
+    open(party, event, take) {
       if (!world || studio.hidden || !story.hidden) return
       lines = atBridge(party)
       if (!lines.length) return
       studio.hidden = true
-      begin(event)
+      begin(event, take)
     },
     enter(s, event) {
       const play = storyAtRest(s)
