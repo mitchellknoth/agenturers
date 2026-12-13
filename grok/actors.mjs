@@ -13,6 +13,7 @@ import { secondaryMotion } from './actors/drape.mjs'
 import { moveGolemHeart } from './actors/golems.mjs'
 import { express, perform, portraitExpression } from './actors/expressions.mjs'
 import { gesture } from './actors/gestures.mjs'
+import { battleFace, catchWeight, counterPose } from './actors/battle-acting.mjs'
 import { buildEffects } from './actors/effects.mjs'
 
 const library = new Map()
@@ -53,6 +54,7 @@ export function createActor(kind, alias, id) {
     if (part.name) bone[part.name] = part
   })
   const { body, chest, head, mantle, slash, ward, seal, ascent, sparks } = bone
+  const combatPose = bone.facePaint ? {} : null
   let acting
   if (bone.facePaint) {
     // Copies share a material, while each rig has its own blink phase.
@@ -259,7 +261,9 @@ export function createActor(kind, alias, id) {
       )
       hands[i].rotation.x = -0.2 - 0.16 * Math.max(0, -leg) - 0.89 * guard - 0.41 * cast
     }
-    const sink = canEquip || floating ? 0 : yieldAtKnees(impactStyle, hurt)
+    const reacting = canEquip && inBattle && hurt < 0.38
+    const weight = reacting ? catchWeight(hurt) : 0
+    const sink = canEquip ? 0.102 * weight : floating ? 0 : yieldAtKnees(impactStyle, hurt)
     if (!floating && death < 0) {
       const driving = style === 'sweep' || style === 'rend'
       let transfer = 0.055 * cut
@@ -454,6 +458,7 @@ export function createActor(kind, alias, id) {
       } else relaxHands()
       head.rotation.x -= 0.102 * drive
       if (ready) battleCarriage(kind, ready * free, breathe, chest, head, arms, hands)
+      if (reacting) counterPose(kind, hurt, recoil, weight, guard, chest, head, arms, hands)
       const breath = Math.sin(age * 1.8)
       const sway = Math.sin(age * 1.28 + 0.7)
       // The planted legs stay on the IK chain. Upper-body counterweight and
@@ -518,10 +523,14 @@ export function createActor(kind, alias, id) {
       const smile = Math.max(rest, ease(level, 0, 0.22) * (1 - ease(level, 0.58, 1.18)))
       const focus = Math.max(tension, ready * 0.38 * (1 - smile), stride * 0.24)
       express(bone.facePaint, focus, recoil, smile)
+      if (inBattle && death < 0 && combatPose) {
+        acting = battleFace(combatPose, style, draw, cut, focus, guard, rest, hurt, recoil, smile)
+        bone.facePaint.morphTargetInfluences[3] = acting.open
+      }
       const blink = T.MathUtils.euclideanModulo(age, 4.3)
       // Reduced-motion and paused views can keep a single pose indefinitely.
       const close = Math.max(
-        1 - Math.abs(blink - 0.08) / 0.08,
+        inBattle && (attack || guard || reacting) ? 0 : 1 - Math.abs(blink - 0.08) / 0.08,
         ease(hurt, 0.038, 0.094) * (1 - ease(hurt, 0.125, 0.243)),
         rest * 0.96,
         0.18 * focus,
