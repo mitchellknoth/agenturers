@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { Match } from '../match-server/match.mjs'
-import { settlementReport } from './settlement-report.mjs'
+import { settlementReport, visitObjects } from './settlement-report.mjs'
 
 test('operator report joins only safe fields and finds the oldest pending room', t => {
   const state = mkdtempSync(join(tmpdir(), 'settlement-report-'))
@@ -55,6 +55,25 @@ test('operator report joins only safe fields and finds the oldest pending room',
   assert.deepEqual(legacy.unknownAgeOutcomeIds,[ids[3]])
   assert.deepEqual(legacy.trace,{outcomeId:ids[3],outbox:{committedAt:null,acknowledged:false},receipts:[]})
   assert.equal(legacy.oldestPending,null)
+})
+
+test('the read-only observer bounds lock waits and surfaces persistent contention', t => {
+  const state = mkdtempSync(join(tmpdir(),'settlement-busy-'))
+  t.after(() => rmSync(state,{recursive:true,force:true}))
+  const dir = join(state,'v3/do/agenturers-match-local-MatchRoom')
+  mkdirSync(dir,{recursive:true})
+  const writer = new DatabaseSync(join(dir,'0'.repeat(64)+'.sqlite'))
+  try {
+    writer.exec('CREATE TABLE outbox(id TEXT, delivered INTEGER); BEGIN EXCLUSIVE')
+    assert.throws(() => settlementReport(state), {code:'ERR_SQLITE_ERROR',errcode:5})
+    writer.exec('ROLLBACK')
+    visitObjects(state,'MatchRoom',db => {
+      const {timeout} = db.prepare('PRAGMA busy_timeout').get()
+      assert.ok(timeout > 0 && timeout <= 1000, 'expected a bounded SQLite busy wait')
+      assert.throws(() => db.exec('DELETE FROM outbox'), {code:'ERR_SQLITE_ERROR',errcode:8})
+    })
+    assert.equal(settlementReport(state).pendingCount,0)
+  } finally { writer.close() }
 })
 
 test('opening a pre-B4 Match preserves existing outbox rows with unknown commit time', () => {
