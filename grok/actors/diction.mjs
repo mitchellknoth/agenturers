@@ -253,7 +253,6 @@ function directLook(pose, line, t, still) {
     const at = change ?? reach
     const lift = (offset) => ramp(t, at - 0.78 + offset, at + offset) *
       (1 - ramp(t, duration - 0.83 + offset, duration - 0.15 + offset))
-    pose.sign = line.look
     pose.raise = lift(0)
     pose.curl = lift(line.look === 'hear' ? 0.018 : 0.079)
     if (line.look === 'hear') {

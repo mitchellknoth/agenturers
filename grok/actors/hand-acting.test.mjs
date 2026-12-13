@@ -37,6 +37,7 @@ test('the elbow leads the wrist into a single gesture, leaving speech and the qu
     for (let i = 0; i <= 150; i++) {
       const time = line.duration * i / 150
       const pose = performanceAt(line, time)
+      assert.ok(Object.values(pose).every(Number.isFinite), name)
       const expected = performanceAt(plain, time)
       for (const k of ['open', 'teeth', 'round', 'tongue']) assert.equal(pose[k], expected[k], k)
       if (pose.raise >= 0.999 && prev < 0.999) peaks++
@@ -65,6 +66,7 @@ test('the speaking face and raised glove share the frame in Inspect and Journal'
         for (let i = 0; i <= 32; i++) {
           const view = shot.frame((line.duration * 1000 * i) / 32, false, w, h)
           const mark = view.mark(name)
+          assert.equal(mark.acting.sign, line.look)
           root.rotation.y = mark.yaw
           root.position.set(mark.x, 0.1, mark.z)
           actor.update(i ? line.duration / 32 : 0)

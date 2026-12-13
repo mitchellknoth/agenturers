@@ -89,6 +89,8 @@ export function dialogueShot(line, other, side, facingFoe = false) {
         yaw: facingFoe ? 0.37 : other ? side * (two ? 0.43 : 0.328) : line.puppy ? side * 0.173 : 0,
         acting: {
           ...focus,
+          // A gesture selects a rig pose. Only its weights are sampled.
+          sign: hands ? line.look : undefined,
           listen: false,
           side: other || facingFoe ? side : 0,
           turn: side * (focus.turn + (two ? 0.214 : other || facingFoe ? 0.12 : 0)),
