@@ -15,7 +15,7 @@ function portraitOffsets(line) {
   return [0.162, 0.226]
 }
 
-export function dialogueShot(line, other, side) {
+export function dialogueShot(line, other, side, facingFoe = false) {
   const [foreground, background] = portraitOffsets(line)
   let previous,
     elapsed = 0
@@ -64,13 +64,13 @@ export function dialogueShot(line, other, side) {
       const main = {
         x: -side * offset,
         z: 0,
-        yaw: other ? side * (two ? 0.43 : 0.328) : 0,
+        yaw: facingFoe ? 0.37 : other ? side * (two ? 0.43 : 0.328) : 0,
         acting: {
           ...focus,
           listen: false,
-          side: other ? side : 0,
-          turn: side * (focus.turn + (two ? 0.214 : other ? 0.12 : 0)),
-          gaze: side * (focus.gaze + (two ? 0.038 : other ? 0.015 : 0)),
+          side: other || facingFoe ? side : 0,
+          turn: side * (focus.turn + (two ? 0.214 : other || facingFoe ? 0.12 : 0)),
+          gaze: side * (focus.gaze + (two ? 0.038 : facingFoe ? 0.039 : other ? 0.015 : 0)),
         },
       }
       // The long gauntlet would pass over the listener’s eye on the right-hand cut.

@@ -53,7 +53,8 @@
   margin: auto;
   width: min(1050px, 94vw);
 }
-#speaker {
+#speaker,
+.speaking #decision {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -63,7 +64,9 @@
   letter-spacing: 0.08em;
 }
 #speaker::before,
-#speaker::after {
+#speaker::after,
+.speaking #decision::before,
+.speaking #decision::after {
   content: '';
   width: min(20vw, 183px);
   height: 8px;
@@ -80,7 +83,8 @@
     0 60%
   );
 }
-#speaker::after {
+#speaker::after,
+.speaking #decision::after {
   transform: scaleX(-1);
 }
 #words {
