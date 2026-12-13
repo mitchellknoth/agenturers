@@ -253,6 +253,7 @@ export function huntList(root, state, watch, start, review) {
   const list = document.createElement('div')
   list.id = 'hunts'
   const heading = document.createElement('h3')
+  heading.tabIndex = -1
   const key = document.createElement('span')
   key.textContent = 'Captain XP → level after a credited kill. Linked assists earn base XP only.'
   list.append(heading, key)

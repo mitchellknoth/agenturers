@@ -708,11 +708,16 @@ kbd {
 #hunts {
   display: flex;
   flex-direction: column;
+  scroll-margin-block: 6px;
+}
+#hunts h3:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
 }
 #hunts h3 {
   font: 16px Cinzel;
   color: var(--gold);
-  margin: 0;
+  margin: 0 0 7px;
   padding: 4px 0;
   letter-spacing: 0.06em;
 }

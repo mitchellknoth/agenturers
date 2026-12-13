@@ -59,7 +59,25 @@ with sync_playwright() as pw:
     target = hunt['id']
     assert hunt['hp'] == hunt['maxHp'] and not hunt['contributors']
     assert not any(e['id'] == target for e in joined['enemies'])
-    player.locator('#ledger').tap()
+
+    def open_hunts(p):
+        p.locator('#ledger').focus()
+        p.keyboard.press('Enter')
+        title = p.locator('#hunts h3')
+        expect(title).to_be_focused()
+        expect(title).to_be_in_viewport(ratio=1)
+        p.keyboard.press('Enter')
+        expect(p.locator('#panel')).to_be_visible()
+        expect(title).to_be_focused()
+
+    for w, h in [(568, 280), (1366, 768), (1280, 720)]:
+        player.set_viewport_size(dict(width=w, height=h))
+        open_hunts(player)
+        player.keyboard.press('Tab')
+        expect(player.locator('#hunts .hunt').first).to_be_focused()
+        if w != 1280:
+            player.keyboard.press('Escape')
+            expect(player.locator('#ledger')).to_be_focused()
     row = player.locator('#hunts').get_by_role('button', name='Mire Lantern')
     expect(row.locator('em')).to_have_text('+140 XP')
     expect(row.locator('.prize')).to_contain_text('75 base + 65 first clear')
@@ -85,14 +103,16 @@ with sync_playwright() as pw:
     assert state['rallies'][0]['creditMs'] == 60000
     expect(row).to_contain_text('1 hunter', timeout=12000)
     expect(row).to_contain_text('96 / 120 HP')
-    expect(row).to_contain_text('Charged')
+    expect(row.locator('.report b')).to_be_visible()
+    expect(row.locator('.report b')).to_have_text('Charged')
     expect(row).to_be_focused()
     assert row.bounding_box() == origin
     row.blur()
     capture(player, 'atlas')
     for width, height in [(768, 1024), (731, 420), (568, 280), (320, 568), (390, 844)]:
+        player.keyboard.press('Escape')
         player.set_viewport_size({'width': width, 'height': height})
-        player.locator('#hunts').evaluate("el => el.scrollIntoView({block:'start'})")
+        open_hunts(player)
         expect(row).to_be_in_viewport(ratio=1)
         capture(player, 'atlas-' + str(width))
 
@@ -118,7 +138,7 @@ with sync_playwright() as pw:
     capture(player, 'shared')
     observer = page(1280, 720)
     observer.goto(url + '/?watch=' + hero)
-    observer.locator('#ledger').click()
+    open_hunts(observer)
     expect(observer.locator('button.hunt')).to_have_count(0)
     expect(observer.locator('.rally')).to_contain_text('2 hunters')
     expect(observer.locator('.rally em')).to_have_text('+140 XP')
@@ -135,6 +155,7 @@ with sync_playwright() as pw:
         expect(p.locator('.hunt.earned .prize b')).to_have_text('→ Lv 5')
         expect(p.locator('#hunts .hunt').first.locator('.prize b')).to_have_text('→ Lv 5')
         expect(p.locator('.rally')).to_have_count(0)
+        expect(p.locator('.hunt.earned .report b')).to_be_hidden()
         expect(p.locator('#ledger')).to_have_text('Hunts · 1 / 8')
         expect(p.locator('#level')).to_have_text('3')
     capture(player, 'trophy')
