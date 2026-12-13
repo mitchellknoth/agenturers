@@ -24,8 +24,8 @@ test('distinguishes orders from linked portraits and the party member executing 
 test('the journal separates off-turn XP from a finish and handles gaps without attribution', () => {
   const after = { rev: 4, xp: 25, level: 1 }
   assert.equal(betweenTurns(after, after), '')
-  assert.equal(betweenTurns(after, { rev: 4, xp: 50, level: 2 }), 'Between turns · +25 XP · Level 2')
-  assert.equal(betweenTurns(after, { rev: 4, xp: 125, level: 3 }), 'Between turns · +100 XP · Level 3')
+  assert.equal(betweenTurns(after, { rev: 4, xp: 50, level: 2 }), 'Between turns · Captain +25 XP · Level 2')
+  assert.equal(betweenTurns(after, { rev: 4, xp: 125, level: 3 }), 'Between turns · Captain +100 XP · Level 3')
   assert.equal(betweenTurns(after, { rev: 6, xp: 50, level: 2 }), 'Break in the record')
   assert.equal(betweenTurns(after, { rev: 7, xp: 25, level: 1 }), 'Break in the record')
 })

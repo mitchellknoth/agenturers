@@ -39,6 +39,8 @@ async function connect(name, role, party, saved) {
       assert.ok(reply.isError && reply.content[0].text.includes(reject), tool)
       return
     }
+    if (reply.isError && args.expedition && ['act_in_world', 'companion_turn'].includes(tool) &&
+        reply.content[0].text.startsWith('REPLAN ')) return { replan: reply.content[0].text }
     assert.ok(!reply.isError, tool)
     return reply.structuredContent
   }
@@ -79,7 +81,7 @@ function command(state, [x,z]) {
 async function adventure(bot, baseline, route) {
   const guest = bot.id !== baseline.captain
   const moves = []
-  let waiting = 0
+  let waiting = 0, replans = 0
   for (let i = 0; i < 32; i++) {
     const state = await bot.wait(baseline)
     if (state.status === 'waiting') {
@@ -100,6 +102,11 @@ async function adventure(bot, baseline, route) {
     const args = { ...command(state, route[state.self.kills]), rev, expedition: state.expedition }
     if (guest) args.captain = baseline.captain
     const result = await bot.play(args, guest)
+    if (result.replan) {
+      assert.ok(++replans <= 2, 'Replan limit reached')
+      console.log({ guest, rev, action: args.action, reason: result.replan })
+      continue // Count this wait. Discard the action and keep the original baseline.
+    }
     assert.equal(result.self.rev, rev + 1)
     assert.equal(result.self.id, baseline.captain)
     moves.push(rev)

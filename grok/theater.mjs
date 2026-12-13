@@ -89,7 +89,8 @@ export function theater(world, paint, request, resume, notice) {
     impact = true
     paint(shot.end, captainName)
     $('caption').textContent = shot.summary
-    if (!simple() && shot.end.self.level > shot.start.self.level) world.cue('level')
+    if (!simple() && shot.end.self.name === captainName && shot.end.self.level > shot.start.self.level)
+      world.cue('level')
   }
   function contact(id) {
     const foe = shot.start.enemies[0]

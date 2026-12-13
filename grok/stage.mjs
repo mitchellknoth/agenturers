@@ -329,7 +329,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
     roadAxis = -0.52
     ceremony.clear()
     onImpact = null
-    watchingHistory = history
+    hud.history = watchingHistory = history
     frozen = false
     cut = true
     for (const id of actors.keys()) remove(id)
@@ -808,6 +808,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
             ? foe.root.position
             : null,
         crown: foe && heightOf(foe),
+        history: watchingHistory,
         yaw,
         pitch,
         zoom: zoom + (members.length > 1 ? 2.6 : 0),

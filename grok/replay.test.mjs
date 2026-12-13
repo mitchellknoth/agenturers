@@ -289,3 +289,16 @@ test('only a demonstrated signal travels with its historical Guard, without a se
       (signal === 'flare' ? 'Flare' : 'Shelter · Cover ready') + ' · −4 HP')
   }
 })
+
+test('a finishing companion never appears to take the captain’s trophy XP', () => {
+  for (const via of ['companion_turn','act_in_world','/world/act']) {
+    const shot = encounter(self, {
+      via, action: 'strike', turn: 6, member: { name: 'Glasswing', role: 'seer', controlled: true },
+      before: { ...before, xp: 0 }, after: { ...after, xp: 100, level: 3 },
+      foe: { ...foe, id: 'e-39', name: 'Ivory Castellan' }, damage: 6,
+    })
+    assert.match(shot.summary, /Glasswing · Strike · 6 damage · Captain \+100 XP · Level 3/)
+    assert.match(shot.details, /Captain \+100 XP · Level 3/)
+    assert.doesNotMatch(shot.opening, /XP/)
+  }
+})

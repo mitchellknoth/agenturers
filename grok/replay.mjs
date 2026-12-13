@@ -69,7 +69,8 @@ export function encounter(self, entry) {
     if (entry.setup) summary += ' · ' + skillName(entry.setup) + ' ready'
     if (counter) summary += ' · −' + counter + ' HP'
     if (!after.hp) summary += ' · Fallen'
-    if (xp) summary += ' · +' + xp + ' XP'
+    // Companions may receive a different award on their own saves.
+    if (xp) summary += (member ? ' · Captain +' : ' · +') + xp + ' XP'
     if (after.level > before.level) summary += ' · Level ' + after.level
     details = summary
     summary = prefix + summary
