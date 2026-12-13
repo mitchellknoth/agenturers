@@ -45,6 +45,8 @@ test('draft only for linked seats and captain, using catalog data and one immuta
         text.includes('captain="' + id + '" startRev=' + hero.rev + ' startKills=' + hero.kills),
       )
       assert.match(text, /await_party_turn.*ready.*ONE move.*finished.*32 waits/)
+      assert.ok(text.includes('REPLAN error? Drop move, await anew (2 max).'))
+      assert.ok(text.includes('Stop on mismatch/other error, finished, 4 straight waiting, 32 waits, +2 party kills, +24 rev or defeat.'))
       assert.match(text, /expectedHero.*rev=self.rev and expedition unchanged from ready/)
       assert.match(text, /expectedHero=own saved ID.*inspect_world.*own Watchfire signal.*charged Guard/)
       assert.doesNotMatch(text, /enter_world|PRIVATE/)
