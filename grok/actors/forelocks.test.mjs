@@ -20,7 +20,7 @@ test('the front sweeps start inside the crown and clear the eyes through a turn'
       let roots = 0
       for (let i = 0; i < position.count; i++) {
         const u = uv.getX(i)
-        if (uv.getY(i) !== 0 || u < 460 || u >= 464 || u % 1 !== 0.5) continue
+        if (uv.getY(i) !== 0 || u < 460 || u >= 468 || u % 1 !== 0.5) continue
         ray.ray.origin.set(position.getX(i), position.getY(i), 1)
         ray.ray.direction.set(0, 0, -1)
         const cover = ray.intersectObject(crown, false).find((hit) => hit.uv.x < 460)
@@ -42,5 +42,25 @@ test('the front sweeps start inside the crown and clear the eyes through a turn'
     } finally {
       actor.dispose()
     }
+  }
+})
+
+test('Marshal’s crown covers the seam above either ear independently of the swinging hair', () => {
+  const actor = createActor('warden', 'Marshal')
+  try {
+    const crown = actor.root.getObjectByName('hairCrown').clone(false)
+    const ray = new Raycaster()
+    for (const side of [-1, 1]) {
+      ray.ray.direction.set(-side, 0, 0)
+      for (const y of [0.01, 0.025, 0.04]) {
+        for (const z of [-0.01, 0, 0.01]) {
+          ray.ray.origin.set(side, y, z)
+          const [hit] = ray.intersectObject(crown, false)
+          assert.ok(hit && side * hit.point.x > 0.215, `exposed temple at ${side}, ${y}, ${z}`)
+        }
+      }
+    }
+  } finally {
+    actor.dispose()
   }
 })

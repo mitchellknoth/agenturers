@@ -223,6 +223,16 @@ export function hairMaterial(base, shine, gilded) {
           col=mix(col,silk,bevel*(.14*crown+.23*curl)*detail);
           col*=1.-.17*gate*detail*stroke(s-.055,.015,aa+.03);
         }
+        // Draw the highlight along the convex face of the turned fringe.
+        // Narrow each end and keep the broad wash off the part.
+        if(k>=464. && k<468.) {
+          float axis=s-.49-.20*sin(t*4.6+1.71*(k-464.));
+          float span=clamp(1.-abs(t-.44-.12*sin(2.*(k-464.)))/.31,0.,1.);
+          float flick=stroke(axis,.051*span,aa+.028);
+          float ridge=stroke(axis+.14,.014,aa+.025);
+          col*=1.-.39*span*ridge*detail;
+          col=mix(col,silk,span*flick*(.38+.36*lightSide));
+        }
         vec3 amber=silk*vec3(1.12,.86,.72)+vec3(.15,.049,.021);
         col=mix(col,amber,rim*(.058+.32*lip*(.32+.68*throughLight)));
         float crop=1.-smoothstep(.695,.715,dye);
