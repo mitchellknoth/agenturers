@@ -64,3 +64,29 @@ test('Marshal’s crown covers the seam above either ear independently of the sw
     actor.dispose()
   }
 })
+
+test('cheek locks clear the near iris through both profile turns', () => {
+  const ray = new Raycaster()
+  for (const name of ['Ironwright', 'Marshal', 'Runekeeper']) {
+    const actor = createActor(name === 'Runekeeper' ? 'seer' : 'warden', name)
+    try {
+      // The locks and eyes share the head transform. Probe from the iris
+      // outwards so a lock behind the face cannot hide a real obstruction.
+      const crown = actor.root.getObjectByName('hairCrown').clone(false)
+      for (const side of [-1, 1]) {
+        for (let degrees = 0; degrees <= 90; degrees += 5) {
+          const yaw = side * degrees * Math.PI / 180
+          ray.ray.direction.set(Math.sin(yaw), 0, Math.cos(yaw))
+          for (const x of [0.066, 0.078, 0.09]) {
+            for (const y of [0.05, 0.064]) {
+              ray.ray.origin.set(side * x, y, 0.158)
+              assert.equal(ray.intersectObject(crown, false).length, 0, name + ' at ' + side * degrees)
+            }
+          }
+        }
+      }
+    } finally {
+      actor.dispose()
+    }
+  }
+})
