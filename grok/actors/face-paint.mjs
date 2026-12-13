@@ -1,7 +1,7 @@
 import { bakeContact } from './contact-print.mjs'
 import * as T from 'three'
 import { eyeUniforms, eyeShader } from './eyes.mjs'
-import { mouthShader } from './mouth.mjs'
+import { mouthLead, mouthShader } from './mouth.mjs'
 import { portraitLighting } from './face-light.mjs'
 import { pilots } from '../pilots.mjs'
 
@@ -235,6 +235,7 @@ export function faceMaterial(alias, skin, eyelids) {
       skin: { value: new T.Color(skin) },
       ground: { value: new T.Color(paper[i]) },
       openLid: { value: 1 },
+      leadLip: { value: mouthLead(alias) },
       vowel: { value: new T.Vector4(0, 0, 0, -1) },
       lowerGaze: { value: 0 },
       riverLight: { value: 0 },

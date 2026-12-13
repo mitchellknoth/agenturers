@@ -1,4 +1,5 @@
 import { BufferGeometry, MathUtils } from 'three'
+import { mouthLead } from './mouth.mjs'
 
 // Build once per head. Use the actual painted landmarks to place the muscle
 // groups, preserving the different jaw lengths and lash angles of the cast.
@@ -13,7 +14,7 @@ export function sculptExpressions(geometry, alias) {
   const [focus, flinch, relief, speak] = shapes
   const open = alias === 'goldveil'
   const smiling = ['pathfinder', 'glasswing', 'thorn', 'augur', 'oathkeeper'].includes(alias)
-  const lead = ['pathfinder', 'marshal', 'augur', 'thorn', 'herald'].includes(alias) ? -1 : 1
+  const lead = mouthLead(alias)
   const falloff = (x) => Math.exp(-x * x)
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i),
@@ -22,14 +23,19 @@ export function sculptExpressions(geometry, alias) {
     // Rotate the lower face around the hinge behind the cheek. Include
     // the underside and the pole so they follow the tip of the chin.
     const hinge = MathUtils.smoothstep(-y, 0.048, 0.129) * MathUtils.smoothstep(z, -0.048, 0.114)
-    const angle = hinge * 0.146
+    const angle = hinge * 0.188
+    // Ease the chin back, but roll the lower lip forward as the mouth
+    // opens. Keep the nasal tip fixed throughout the stroke.
+    const mask = MathUtils.smoothstep(z, 0.088, 0.15) * MathUtils.smoothstep(-y, 0.034, 0.056)
+    const roll = mask * falloff(x / 0.042) * falloff((y + 0.091) / 0.017)
+    const draw = mask * falloff((x - lead * 0.033) / 0.027) * falloff((y + 0.068) / 0.021)
     const dy = y + 0.028,
       dz = z + 0.022
     speak.setXYZ(
       i,
-      x,
-      dy * Math.cos(angle) - dz * Math.sin(angle) - 0.028,
-      dy * Math.sin(angle) + dz * Math.cos(angle) - 0.022,
+      x + lead * (0.002 * hinge + 0.004 * draw),
+      dy * Math.cos(angle) - dz * Math.sin(angle) - 0.028 + 0.003 * draw,
+      dy * Math.sin(angle) + dz * Math.cos(angle) - 0.022 + 0.007 * roll,
     )
     if (z <= 0.075) continue
     const u = uv.getX(i) - 0.5,
