@@ -81,12 +81,16 @@ vec3 gemstone(vec2 q,float aa) {
   col+=irisLight*(.62*dab(q,vec2(-.38,.50),vec2(.089,.117),aa*4.5)
               +.47*dab(q,vec2(.43,.33),vec2(.062,.154),aa*4.5));
   // A high key and a small cool return, both clipped by the moving lid.
-  vec2 keySize=vec2(.095,.089)+.017*flourish+min(.178,aa*.66);
+  vec2 keySize=vec2(.156,.133)+.014*flourish+min(.178,aa*.66);
   float hi=dab(q,lens.zw,keySize,min(1.,aa*4.2));
-  float fleck=dab(q,vec2(.593,.215),vec2(.064,.041),min(1.,aa*8.));
-  float dust=dab(q,lens.zw+vec2(.198,.044),vec2(.037,.041),min(1.,aa*12.));
+  float fleck=dab(q,vec2(.517,.296),vec2(.091,.052),min(1.,aa*8.));
+  float dust=dab(q,lens.zw+vec2(.234,.075),vec2(.044,.054),min(1.,aa*12.));
   float sky=pen(q.y+.31+.36*q.x,.067,.046+aa)*smoothstep(.13,.57,abs(q.x));
-  col=mix(col,vec3(.53,.651,.819),.20*sky);
+  // A curved reflection connects the key to the side of the iris.
+  float skyLine=pen(q.y+.51+.18*q.x-.34*q.x*q.x,.095,aa+.062);
+  col=mix(col,vec3(.49,.54,.88),.21*sky+.19*skyLine);
+  float pool=pen(length((q-vec2(.04,-.09))*vec2(.87,1.))-.746,.115,aa+.047);
+  col+=irisLight*pool*smoothstep(.18,.72,q.y)*.42;
   float flame=abs(q.x)-(.158+.41*q.y);
   float arc=pen(length(q*vec2(.971,.888))-.691,.028,aa)*smoothstep(.2,.52,q.y);
   float knot=pen(flame,.025,.013+aa)*pen(q.y-.375,.102,.041+aa);
@@ -109,15 +113,18 @@ vec3 eyePaint(vec3 skinBase,vec2 uv,vec2 px,float openness,float fade){
   float t=abs(d);
   // The same three weights deform the mesh and drive the painted lid.
   // Focus lowers it, flinch opens it and relief softens its corner.
-  float size=eyeShape.y*(1.-.125*reaction.x+.15*reaction.y-.035*reaction.z+.25*feeling.z);
+  // Concern lifts the inner lid, a smile carries the lower lid upward.
+  float worry=smoothstep(.0,.61,-feeling.x)*max(0.,feeling.y);
+  float size=eyeShape.y*(1.087-.125*reaction.x+.15*reaction.y-.035*reaction.z+.209*feeling.z);
   float center=.5*(lash.x+lash.y);
   float s=z*z;
   float k=mix(s,s*s,eyeShape.w);
-  float arc=center-size*((eyeShape.z+.082*reaction.x-.037*reaction.y-.069*feeling.y)*z-.055*s);
+  float arc=center-size*((eyeShape.z+.082*reaction.x-.037*reaction.y-.103*feeling.y-.159*worry)*z-.055*s);
   float tail=smoothstep(.49,1.,z);
   float upper=arc+.008*lowerGaze-size*((.54+.048*z)*(1.-k)+.344*tail)+.002;
   float lower=arc+size*((.47+.01*z)*(1.-mix(s,s*s,.29))-.344*tail)+.004;
-  lower-=.012*max(0.,feeling.x)*(1.-s);
+  lower-=.016*max(0.,feeling.x)*(1.-s);
+  upper-=.009*worry*(1.-s);
   float fold=1.-smoothstep(.08,1.,openness);
   float delight=smoothstep(.58,.94,feeling.x);
   float shut=arc+size*mix(.50-.485*s,-.012+.31*s,delight);
@@ -134,7 +141,7 @@ vec3 eyePaint(vec3 skinBase,vec2 uv,vec2 px,float openness,float fade){
   col*=1.-vec3(.019,.262,.227)*tear*flourish;
   float socket=smoothstep(-aa,aa,gap)*(1.-smoothstep(lower-aa,lower+aa,uv.y))
         *(1.-smoothstep(.907,1.003+aa,t))*(1.-smoothstep(.43,.82,fold));
-  vec3 white=mix(vec3(.247,.174,.265),vec3(.858,.74,.70),smoothstep(.014,.036+aa,gap));
+  vec3 white=mix(vec3(.21,.171,.26),vec3(.938,.825,.781),smoothstep(.014,.036+aa,gap));
   white=mix(white,skinBase,smoothstep(.698,1.,t)*.34);
   vec2 reflection=signX<0.?glints.xy:glints.zw;
   vec2 pupil=reflection-lens.xy*lens.zw;
@@ -144,7 +151,7 @@ vec3 eyePaint(vec3 skinBase,vec2 uv,vec2 px,float openness,float fade){
   float irisAA=clamp(aa/lens.y,.011,.69);
   // Let the lid cut the full iris and both lights in the same pass.
   vec3 jewel=gemstone(eye,irisAA)*(1.-.9*fold);
-  float lidShadow=1.-smoothstep(.006,.036+aa,gap);
+  float lidShadow=1.-smoothstep(.004,.031+aa,gap);
   jewel*=1.-lidShadow*vec3(.48,.49,.37);
   vec3 inside=mix(white,jewel,1.-smoothstep(1.-irisAA,1.+irisAA,length(eye)));
   col=mix(col,inside,socket);
@@ -159,7 +166,7 @@ vec3 eyePaint(vec3 skinBase,vec2 uv,vec2 px,float openness,float fade){
   float upturn=arc-size*.387-.002-slope*extension-.195*extension*extension;
   float centerLine=mix(mix(upper-.003,upturn,wing),closed,fold);
   float pressure=smoothstep(-1.08,.43,d)*(1.-smoothstep(.678,arcLength+.03,d));
-  float width=(.0025+mix(.0089,.014,flourish)*pressure)*(1.-.10*fold);
+  float width=(.0025+mix(.0105,.016,flourish)*pressure)*(1.-.10*fold);
   // Widen the stroke at roster distance, without thickening a close-up.
   float distant=smoothstep(.006,.025,aa);
   width+=.004*distant*pressure;

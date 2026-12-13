@@ -49,10 +49,10 @@ const proportions = {
 const sections = new T.CatmullRomCurve3(
   [
     [-0.161, 0.006, 0.022],
-    [-0.157, 0.016, 0.041],
-    [-0.146, 0.039, 0.066],
-    [-0.119, 0.084, 0.106],
-    [-0.083, 0.118, 0.136],
+    [-0.157, 0.022, 0.041],
+    [-0.146, 0.046, 0.066],
+    [-0.119, 0.088, 0.106],
+    [-0.083, 0.124, 0.136],
     [-0.049, 0.144, 0.151],
     [-0.012, 0.16, 0.166],
     [0.015, 0.168, 0.17],
@@ -118,7 +118,7 @@ function sculpt(
         0.008 * gaussian(x, y, 0, -0.119, 0.05, 0.023)
       // Taper the underside toward the ear and keep the mouth fixed. This
       // gives the chin a readable edge in profile without stretching the lips.
-      const rise = 0.021 * (1 - c) * T.MathUtils.smoothstep(cheek, 0.02, 0.117) * underside
+      const rise = 0.013 * (1 - c) * T.MathUtils.smoothstep(cheek, 0.02, 0.145) * underside
       vertices.push(x, y - extension * underside + rise, chin + r.z * c + relief * Math.max(0, c))
       // Preserve the painted width of the nose and mouth in elevation. Wrap
       // the outer lash over the cheek rather than projecting through the ear.

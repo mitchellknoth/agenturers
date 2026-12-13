@@ -195,6 +195,17 @@ export function hairMaterial(base, shine) {
           col=mix(col,silk,(.25*returnLight+.21*fine)*pressure*detail);
           col=mix(col,silk,.23*catchLight*pressure*(1.-low));
         }
+        // Ink the turning edge of the forelock. A broken highlight
+        // follows the tangent, fading before its width falls below a pixel.
+        float brow=smoothstep(.096,.175,local.z)*smoothstep(.04,.12,local.y)
+                  *(1.-smoothstep(.26,.36,local.y))*detail;
+        float taper=smoothstep(.05,.38,t)*(1.-smoothstep(.84,1.,t));
+        float seam=s-.23-.085*sin(5.6*t+k);
+        float split=stroke(seam,.013,aa+.022);
+        float gleam=stroke(seam-.083,.008,aa+.021);
+        float turnInk=1.-smoothstep(.0,.14+aa,min(s,1.-s));
+        col*=1.-brow*(.21*turnInk+.35*split*taper);
+        col=mix(col,silk,brow*taper*gleam*(.086+.30*envelope));
         vec3 amber=silk*vec3(1.12,.86,.72)+vec3(.15,.049,.021);
         col=mix(col,amber,rim*(.058+.32*lip*(.32+.68*throughLight)));
         float crop=1.-smoothstep(.695,.715,dye);
