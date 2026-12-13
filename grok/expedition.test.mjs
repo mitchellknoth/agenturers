@@ -88,13 +88,19 @@ test('reject unlinked parties, forged names, invalid counters and missing saves'
     assert.equal(expeditionPlan({ ...state, self: { ...self, ...values } }), null)
 })
 
+// Model the complete public window, including the revision on either side of
+// each turn. A separate set of tests covers partial or interrupted histories.
+const historySince = (rev, moves) => Array.from({length: moves}, (_, i) => ({
+  action: 'move', before: { rev: rev + i, kills: self.kills }, after: { rev: rev + i + 1, hp: 80 },
+}))
+
 test('party progress tracks captain cover, linked turns, shared credit, formation and cutoff', () => {
   const plan = expeditionPlan(state)
   const progress = (delta = {}, extra = {}) =>
     expeditionProgress(plan, { ...state, ...extra, self: { ...self, ...delta } })
   assert.equal(progress().acting, 'Marshal')
   assert.equal(progress({}, { battle: { slot: 2 } }).acting, 'Marshal')
-  assert.deepEqual(progress({ rev: 15, xp: 125, kills: 3 }, { battle: { slot: 1 } }), {
+  assert.deepEqual(progress({ rev: 15, xp: 125, kills: 3 }, { battle: { slot: 1 }, replay: historySince(self.rev, 2) }), {
     acting: 'Ironwright',
     wins: 1,
     moves: 2,
@@ -121,7 +127,7 @@ test('returning to a revived hero invalidates old drafts even if the current par
   const progress = (replay) => expeditionProgress(plan, { ...current, replay })
   assert.equal(progress([death, revive]).end, 'Party defeated')
   assert.equal(progress([reassignment]).end, 'Party changed')
-  assert.equal(progress([{ ...death, after: { rev: 13, hp: 0 } }]).end, '')
+  assert.equal(progress([{ ...death, after: { rev: 13, hp: 0 } }, ...historySince(self.rev, 2)]).end, '')
 })
 
 test('return draft pins only a living field Marshal using public fields', () => {
@@ -143,8 +149,7 @@ test('return draft pins only a living field Marshal using public fields', () => 
 test('a return requires a witnessed cutoff and complete public history without an intervening run', () => {
   const plan = expeditionPlan(state)
   const check = (moves, wins, mutate = () => {}) => {
-    const replay = Array.from({length:moves}, (_, i) => ({action:'move',
-      before:{kills:self.kills}, after:{rev:self.rev+i+1,hp:80}}))
+    const replay = historySince(self.rev, moves)
     const current = {...state, town:null, battle:null, replay,
       self:{...self, level:3, rev:self.rev+moves, kills:self.kills+wins}}
     mutate(current)
@@ -173,8 +178,8 @@ test('captain training expires only drafts older than the public change, even if
   assert.equal(expeditionProgress(next,{...later,events:[event],replay:[train]}).end,'')
   const noEvents = expeditionPlan(later)
   assert.equal(expeditionProgress(noEvents, {...later,self:{...later.self,rev:17},
-    events:[event],replay:[train,{action:'rest',after:{rev:17,hp:80}}]}).end,'')
-  assert.equal(progress({replay:[{...train,after:{rev:self.rev,hp:80}}]}),'')
+    events:[event],replay:[train,{action:'rest',before:{rev:16},after:{rev:17,hp:80}}]}).end,'')
+  assert.equal(progress({replay:[{...train,after:{rev:self.rev,hp:80}}, ...historySince(self.rev, 3)]}),'')
 })
 
 test('only complete observed combat seats count, including captain cover and a shared finish', () => {
@@ -233,4 +238,45 @@ test('finish notice waits for the cutoff and includes only verified seat totals'
   assert.equal(finish(4, 13, []), xp + '\nLinked seats used · 0 of 2')
   assert.equal(finish(4, 13, undefined), xp)
   assert.equal(finish(4, 15, []), xp)
+})
+
+test('retire a run on the first missing committed revision without attributing the private action', () => {
+  const plan = expeditionPlan(state)
+  const step = rev => ({ action: 'move',
+    before: { rev: rev - 1, hp: 80, kills: 2 }, after: { rev, hp: 80, kills: 2 } })
+  const read = (rev, replay, extra = {}) => expeditionProgress(plan, {
+    ...state, self: { ...self, rev }, replay, ...extra,
+  })
+  for (const view of [
+    read(14, []), read(14, [step(13)]),
+    read(16, [step(14), step(16)]),
+    read(16, [step(14), step(14), step(16)]),
+    read(16, [step(15), step(14), step(16)]),
+    read(14, [{ ...step(14), before: step(13).before }]),
+  ]) {
+    assert.equal(view.end, 'History incomplete')
+    assert.equal(view.acting, undefined)
+    assert.equal(view.seats, undefined)
+    assert.doesNotMatch(expeditionNotice(view), /light|bell|pennant|PRIVATE/i)
+  }
+  const pending = read(14)
+  assert.equal(pending.end, '')
+  assert.equal(pending.awaiting, true)
+  assert.equal(pending.acting, undefined)
+  assert.equal(read(14,[step(13),step(14)]).acting, 'Marshal')
+  assert.equal(read(13, [], {
+    self: { ...self, xp: 125, kills: 3 },
+    keepLight: { state: 'paired', generation: 'new' },
+  }).acting,'Marshal')
+  assert.equal(read(13, []).end, '')
+})
+
+test('a duplicate revision cannot replace a missing turn to enable the return draft', () => {
+  const plan = expeditionPlan(state)
+  const row = { action: 'move', before: { rev: 13, kills: 2 }, after: { rev: 14, hp: 80 } }
+  const snapshot = { ...state, battle: null, town: null, replay: [row, row],
+    self: { ...self, rev: 15, level: 3, kills: 4 } }
+  const progress = expeditionProgress(plan, snapshot)
+  assert.equal(progress.end, 'Two victories')
+  assert.equal(observedReturn(plan, snapshot, progress), null)
 })

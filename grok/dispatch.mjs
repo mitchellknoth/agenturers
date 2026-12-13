@@ -176,7 +176,8 @@ export function expeditionPanel(root, plan, watch, validate) {
   rewards.textContent = 'Progress tracks the captain. Linked Bots can earn personal base XP for effective turns when reward places are available.'
   const seats = document.createElement('span')
   const decisions = document.createElement('span')
-  progress.append(seats, decisions)
+  const review = document.createElement('span')
+  progress.append(seats, decisions, review)
   const goal = document.createElement('label')
   goal.className = 'seat-goal'
   const everySeat = document.createElement('input')
@@ -197,7 +198,7 @@ export function expeditionPanel(root, plan, watch, validate) {
   }
   explain()
   root.append(progress, goal, help, rewards)
-  let checking = false
+  let checking = false, epoch = 0, wasBlocked = false
   const lines = plan.orders.map(order => {
     const { pilot, leader } = order
     const line = row(pilot, pilot.name, (leader ? 'Captain' : 'Companion') + ' · ' + pilot.role)
@@ -211,7 +212,8 @@ export function expeditionPanel(root, plan, watch, validate) {
         checking = true
         everySeat.disabled = true
         clear()
-        const active = () => !copy.disabled && root.isConnected && root.closest('dialog')?.open
+        const attempt = epoch
+        const active = () => attempt === epoch && !copy.disabled && root.isConnected && root.closest('dialog')?.open
         try {
           if (!await validate() || !active()) {
             if (active()) message.textContent = 'The party updated. Check the current turn and copy again.'
@@ -243,11 +245,12 @@ export function expeditionPanel(root, plan, watch, validate) {
     return { line, name: pilot.name }
   })
   root.append(message, manual)
-  return ({ end, acting, wins, moves, xp, seats: evidence }, canReturn) => {
+  return ({ end, awaiting, acting, wins, moves, xp, seats: evidence }, canReturn) => {
+    const blocked = Boolean(end || awaiting)
     // Disabling Copy may synchronously move focus to the document body.
-    const panel = end && root.closest('dialog[open]')
+    const panel = blocked && !wasBlocked && root.closest('dialog[open]')
     const prior = panel && panel.contains(document.activeElement) ? document.activeElement : null
-    const title = end || acting + ' to act'
+    const title = end || (awaiting ? 'Checking history…' : acting + ' to act')
     const details = wins + ' / 2 wins · ' + moves + ' / 24 actions · Captain +' + xp + ' XP'
     if (progress.firstChild.textContent !== title) progress.firstChild.textContent = title
     if (progress.children[1].textContent !== details) progress.children[1].textContent = details
@@ -260,20 +263,28 @@ export function expeditionPanel(root, plan, watch, validate) {
     decisions.hidden = !by
     if (moves || wins || end) plan.locked = true
     everySeat.disabled = checking || Boolean(plan.locked)
-    goal.hidden = help.hidden = Boolean(end)
+    const reason = awaiting ? 'Drafts paused until the captain’s turns are verified.' :
+      end === 'History incomplete' ? 'Drafts closed. Check the original chats before starting again.' : ''
+    if (review.textContent !== reason) review.textContent = reason
+    review.hidden = !reason
+    rewards.hidden = Boolean(reason)
+    goal.hidden = help.hidden = blocked
+    root.classList.toggle('finished', blocked)
+    wasBlocked = blocked
     if (evidence) rewards.textContent = 'The captain can cover a seat. Check personal XP in each Bot’s Hero record.'
     for (const { line, name } of lines) {
       line.classList.toggle('due', !end && acting === name)
       const copy = line.querySelector('button')
-      if (copy) copy.disabled = Boolean(end)
+      if (copy) copy.disabled = blocked
     }
-    if (end) {
+    if (blocked) {
+      epoch++
       // The progress region announces the result. Retire copy instructions
       // and reveal the heading without moving focus on any live poll.
-      message.removeAttribute('role')
-      root.classList.add('finished')
+      if (end) message.removeAttribute('role')
       clear()
-      message.textContent = canReturn ? 'Open Party for a fresh expedition or a return to Cinderwatch.' :
+      if (!reason) message.textContent = canReturn ?
+        'Open Party for a fresh expedition or a return to Cinderwatch.' :
         'These drafts have ended. Open Party for a new expedition.'
       if (panel?.open && panel.contains(root)) {
         panel.scrollTop = 0

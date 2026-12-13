@@ -41,6 +41,8 @@ with sync_playwright() as pw:
             middle = sample()
             act('move', x=-6, z=1)
         act('engage', target=foe)
+        if foe == 'e-0':
+            one = sample()
         act('strike', target=foe)
         act('strike', target=foe)
     end = sample()
@@ -50,8 +52,11 @@ with sync_playwright() as pw:
 
     # Replay native responses with controlled poll boundaries. The browser
     # itself may only inspect, including the owner's skipped-revision read.
-    for case in ['copy', 'manual', 'open', 'gap', 'watch', 'owner']:
+    for case in ['owner-gap', 'watch-gap', 'owner-lag', 'owner-failure', 'copy', 'manual', 'open', 'gap', 'watch', 'owner']:
         active = start
+        owner = case.startswith("owner")
+        matched = False
+        reads = []
         page = browser.new_page(viewport=dict(width=320, height=568), reduced_motion='reduce')
         page.on('pageerror', lambda error: errors.append(str(error)))
 
@@ -63,9 +68,19 @@ with sync_playwright() as pw:
                 op = req.url.split('/')[-1]
                 data = active[op].copy()
                 if op == 'look':
-                    assert case == 'owner'
+                    assert owner
+                elif 'authorization' in req.headers:
+                    raise AssertionError("Public replay received a bearer")
                 elif not req.post_data_json.get('replay'):
                     data.pop('replay')
+                elif active is one:
+                    reads.append(req.post_data_json)
+                    if case.endswith('-gap'):
+                        data['replay'] = data['replay'][:-1]
+                    if case == 'owner-lag' and not matched:
+                        data = start['watch']
+                    if case == 'owner-failure' and not matched:
+                        return route.fulfill(status=503, json={'error':'Unavailable'})
                 elif case == 'gap' and active is end:
                     data['replay'] = data['replay'][:-2] + data['replay'][-1:]
                 return route.fulfill(json=data)
@@ -73,14 +88,52 @@ with sync_playwright() as pw:
             route.abort()
 
         page.route('**/*', intercept)
-        page.goto(base + ('/' if case == 'owner' else '/?watch=' + hero))
-        if case == 'owner':
+        page.goto(base + ('/' if owner else '/?watch=' + hero))
+        if owner:
             page.evaluate("t=>localStorage.setItem('frontier:Marshal',t)", token)
             page.locator('#join').click()
         page.locator('#company').click()
         page.get_by_role('button', name='Shared expedition').click()
         progress = page.locator('#expeditionProgress')
         expect(progress).to_contain_text('0 / 2 wins')
+        if '-' in case:
+            # A private transaction increments rev without a replay row. Exercise
+            # the same public projection with an otherwise real one-step sample.
+            page.evaluate("""Object.defineProperty(navigator, 'clipboard', {value: {
+                writeText: async () => {throw Error('Unavailable')}
+            }})""")
+            copy = page.get_by_role('button', name='Copy expedition for Ironwright')
+            copy.press('Enter')
+            manual = page.locator('#dispatch textarea')
+            expect(manual).to_be_focused()
+            active = one
+            gap = case.endswith('-gap')
+            expect(progress).to_contain_text('History incomplete' if gap else 'Checking history', timeout=11000)
+            expect(page.locator('#dispatch button:enabled')).to_have_count(0)
+            expect(page.locator('#dispatch .due')).to_have_count(0)
+            expect(manual).to_be_hidden()
+            expect(manual).to_have_value('')
+            expect(page.locator('#close')).to_be_focused()
+            assert reads and all(q == dict(id=hero,replay=True) for q in reads), reads
+            assert 'light' not in progress.inner_text().lower()
+            expect(progress).to_contain_text('Drafts closed' if gap else 'Drafts paused')
+            expect(progress).to_be_in_viewport(ratio=1)
+            expect(page.locator('#dispatch .seat-goal')).to_be_hidden()
+            if out:
+                Path(out).mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=Path(out)/(case+'.jpg'), quality=90)
+            if not gap:
+                matched = True
+                expect(progress).to_contain_text('1 / 24 actions')
+                expect(progress).to_contain_text('Marshal to act')
+                expect(copy).to_be_enabled()
+                count = len(reads)
+                copy.press('Enter')
+                expect(manual).to_be_focused()
+                assert len(reads) == count, 'Re-read already verified revision'
+            print(case, len(reads), 'public reads', flush=True)
+            page.close()
+            continue
         panel_open = case in ('open', 'copy', 'manual')
         if panel_open:
             focused = page.locator('#close')
