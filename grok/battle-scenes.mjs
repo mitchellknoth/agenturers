@@ -1,3 +1,4 @@
+import { deliveryFor, pilotLine, styles } from './pilot-lines.mjs'
 import { pilots } from './pilots.mjs'
 import { encounterName } from './regions.mjs'
 import { scoreLine } from './actors/diction.mjs'
@@ -64,13 +65,13 @@ export function battleScenes(replay) {
       scenes.push(scene)
     }
     scene.to = i
-    scene.title = encounterName(foe.id) + ' · ' + replay[scene.from].turn + (scene.from === i ? '' : '–' + turn)
+    scene.title = replay[scene.from].turn + (scene.from === i ? '' : '–' + turn) + ' · ' + encounterName(foe.id)
     prev = defeated(entry) || !after.hp ? null : { id: foe.id, turn, rev: after.rev }
   }
   return scenes
 }
 
-export function storyboard({ from, to }, replay, shots) {
+export function storyboard({ from, to }, replay, shots, captain) {
   const reel = []
   const voiced = new Set()
   const seen = new Map()
@@ -78,15 +79,18 @@ export function storyboard({ from, to }, replay, shots) {
     const entry = replay[index]
     const { action, member: { name } } = entry
     const shot = shots[index]
-    function speak([mood, text, sounds, direction], start, partner) {
+    function speak([mood, text, sounds, direction], start, partner, delivery) {
       const line = scoreLine(name, mood, text, sounds, { close: !partner, ...direction })
       if (partner) line.trailListener = partner
-      reel.push({ line, partner, index, start, end: start, duration: line.duration + 0.26, summary: name + ' · ' + text })
+      const summary = name + (delivery ? ' · ' + styles[delivery] : '') + ' · ' + text
+      reel.push({ line, partner, index, start, end: start, duration: line.duration + 0.26, summary, delivery })
     }
     // A solo pilot need not call the same attack on every turn.
     const key = name + '/' + action
     const n = seen.get(action) ?? 0
-    if (!voiced.has(key) && (action === 'strike' || n < calls[action].length)) {
+    const delivery = deliveryFor(entry, captain)
+    // Each explicit choice gets its own performance, even on repeated turns.
+    if (delivery || (!voiced.has(key) && (action === 'strike' || n < calls[action].length))) {
       // A defensive action's opening frame already includes its effect.
       // Speak from the preceding pose while retaining the acting pilot.
       const { hp, guarding } = entry.before
@@ -95,7 +99,8 @@ export function storyboard({ from, to }, replay, shots) {
         self: { ...shot.start.self, hp, guarding },
         tactics: { ...shot.start.tactics, guarding },
       } : shot.start
-      speak(action === 'strike' ? openings[name] : calls[action][n], ready)
+      if (delivery) speak(pilotLine(name, delivery), ready, undefined, delivery)
+      else speak(action === 'strike' ? openings[name] : calls[action][n], ready)
       voiced.add(key)
       seen.set(action, n + 1)
     }

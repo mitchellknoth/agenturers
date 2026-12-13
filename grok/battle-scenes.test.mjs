@@ -17,7 +17,7 @@ function turn(turn, action='strike', pilot=pilots[0]) {
 }
 test('stage only consecutive recorded turns from the same encounter and life', () => {
   const entries = [turn(1), turn(2,'guard'), turn(3,'mark'), turn(4,'rest')]
-  assert.deepEqual(battleScenes(entries), [{from: 0, to: 3, title: 'Wraith 1 · 1–4'}])
+  assert.deepEqual(battleScenes(entries), [{from: 0, to: 3, title: '1–4 · Wraith 1'}])
   for (const change of [
     e => e.turn++, e => { e.before.rev++; e.after.rev++ }, e => e.response.foe.id='e-2',
     (_,p) => p.after.hp=0, (_,p) => p.damage=p.foe.hp,
@@ -121,4 +121,69 @@ test('the reaction to a solo finish stays with that fighter across a chapter bou
     assert.deepEqual(reaction.start, shots.at(-1).end)
     assert.ok(reaction.line.keys.every(k => Object.values(performanceAt(reaction.line, k.at)).every(Number.isFinite)))
   }
+})
+
+function cutFor(entries, leader = captain) {
+  return storyboard(battleScenes(entries)[0], entries, sequence(leader, entries), leader)
+}
+
+test('each pilot can perform a measured or bold Strike with a distinct expression, cadence and script', () => {
+  const written = new Set()
+  for (const pilot of pilots) {
+    const lead = { ...captain, name: pilot.name, role: pilot.role }
+    const entry = { ...turn(1, 'strike', pilot), via: 'act_in_world' }
+    const [standard, hit] = cutFor([entry], lead)
+    const takes = ['measured','bold'].map(delivery => {
+      const [spoken, move] = cutFor([{ ...entry, delivery }], lead)
+      assert.deepEqual(move, hit)
+      assert.equal(spoken.delivery, delivery)
+      assert.equal(spoken.line.speaker, lead.name)
+      const { line } = spoken
+      assert.notEqual(line.text, standard.line.text)
+      assert.doesNotMatch(JSON.stringify(line), /PRIVATE/)
+      assert.equal(line.text.split(' ').length, line.sounds.split(' ').length)
+      assert.match(line.sounds, /^[mfslndtaeiou ]+$/i)
+      assert.ok(line.accent > 0 && line.duration > 1 && line.duration < 5)
+      for (const key of line.keys) {
+        const pose = performanceAt(line, key.at)
+        assert.ok(Object.values(pose).every(Number.isFinite), line.text)
+      }
+      assert.equal(performanceAt(line, line.duration + 2).open, 0)
+      assert.equal(performanceAt(line, 0, true).open, 0)
+      written.add(line.text)
+      return line
+    })
+    assert.notEqual(takes[0].mood, takes[1].mood)
+    assert.ok(takes[0].restraint < takes[1].restraint)
+    assert.notEqual(takes[0].duration, takes[1].duration)
+  }
+  assert.equal(written.size, pilots.length * 2)
+})
+
+test('only the recorded pilot can select delivery, even if a captain covers the same seat next turn', () => {
+  const guest = { ...turn(1, 'strike', pilots[1]), delivery: 'bold', via: 'companion_turn' }
+  guest.member.controlled = true
+  const spoken = cutFor([guest])[0]
+  assert.equal(spoken.delivery, 'bold')
+  const original = cutFor([{ ...guest, delivery: undefined }])[0]
+  for (const patch of [
+    { via: 'act_in_world' }, { via: '/world/act' }, { via: undefined },
+    { member: { ...guest.member, controlled: false } },
+    { member: { ...guest.member, controlled: false }, via: 'act_in_world' },
+    { delivery: 'constructor' }, { delivery: 'PRIVATE' }, { delivery: ['bold'] },
+  ]) assert.deepEqual(cutFor([{ ...guest, ...patch }])[0], original)
+  for (const type of ['mark','guard','rest']) {
+    const entry = { ...turn(1, type), via: 'act_in_world' }
+    assert.deepEqual(cutFor([{ ...entry, delivery:'bold' }]), cutFor([entry]))
+  }
+  const own = { ...turn(1), delivery: 'measured', via: 'act_in_world' }
+  for (const via of ['/world/act','companion_turn',undefined])
+    assert.equal(cutFor([{ ...own, via }])[0].delivery, undefined)
+  assert.equal(cutFor([{ ...own, via:'companion_turn', member:{...own.member,controlled:true} }])[0].delivery, undefined)
+  const turns = ['bold', 'measured', 'measured', undefined].map((delivery, i) => ({
+    ...turn(i+1), via:'act_in_world', delivery,
+  }))
+  const takes = cutFor(turns)
+  assert.deepEqual(takes.filter(x=>x.line).map(x=>x.delivery), ['bold','measured','measured'])
+  assert.deepEqual(takes.filter(x=>!x.line).map(x=>x.index), [0,1,2,3])
 })
