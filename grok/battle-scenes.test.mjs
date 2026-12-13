@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { performanceAt } from './actors/diction.mjs'
 import { pilots } from './pilots.mjs'
 import { sequence } from './replay.mjs'
-import { battleScenes, storyboard } from './battle-scenes.mjs'
+import { battleScenes, storyboard, strikeReadings } from './battle-scenes.mjs'
 
 const captain = { id: 'p-1', name: 'Marshal', role: 'warden', maxHp: 90 }
 function turn(turn, action='strike', pilot=pilots[0]) {
@@ -186,4 +186,19 @@ test('only the recorded pilot can select delivery, even if a captain covers the 
   const takes = cutFor(turns)
   assert.deepEqual(takes.filter(x=>x.line).map(x=>x.delivery), ['bold','measured','measured'])
   assert.deepEqual(takes.filter(x=>!x.line).map(x=>x.index), [0,1,2,3])
+})
+
+test('Inspect and live recordings share every key in the three readings of each pilot', () => {
+  for (const pilot of pilots) {
+    const lead = { ...captain, name: pilot.name, role: pilot.role }
+    const samples = strikeReadings(pilot.name)
+    assert.deepEqual(samples.map(x => x.reading), ['Standard', 'Measured', 'Bold'])
+    for (const [index, delivery] of [undefined, 'measured', 'bold'].entries()) {
+      const entry = { ...turn(1, 'strike', pilot), via: 'act_in_world', delivery }
+      const { reading, ...score } = samples[index]
+      assert.deepEqual(cutFor([entry], lead)[0].line, score)
+    }
+  }
+  assert.deepEqual(strikeReadings('constructor'), [])
+  assert.deepEqual(strikeReadings('private label'), [])
 })

@@ -1945,5 +1945,15 @@ if (parentCard) {
         $('exit').click()
         notice('No adventurer found for that watch link.')
       })
-  } else select(0)
+  } else {
+    // A local reading is a catalog selection. Watch and embedded cards
+    // keep their own entry paths, and no fragment can select a saved hero.
+    const preview = /^#lines=([A-Za-z]+)\/(standard|measured|bold)$/.exec(location.hash)
+    const lead = preview && world ? roster.findIndex(p => p.name === preview[1]) : -1
+    select(Math.max(0, lead))
+    if (lead >= 0) {
+      setDetail('face')
+      story.open(cast, undefined, ['standard', 'measured', 'bold'].indexOf(preview[2]))
+    }
+  }
 }

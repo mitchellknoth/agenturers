@@ -195,13 +195,15 @@
   }
 }
 
-/* The normal game has a taller minimum at this width. Keep both
-   portrait and dialogue controls in view when the phone rotates. */
-@media (max-width: 559px) and (max-height: 549px) {
+/* Address bars can leave less than 320px even on wide phones. Focus
+   must never scroll the title and the way back out of the frame. */
+@media (max-height: 549px) {
   #realm.inspecting,
   #realm.telling {
     min-height: min(320px, 100dvh);
   }
+}
+@media (max-width: 559px) and (max-height: 549px) {
   #studio #angles {
     bottom: 6px;
   }
@@ -229,4 +231,36 @@
 #realm.telling :is(#game, #labels, header, #notice) {
   visibility: hidden;
   pointer-events: none;
+}
+
+#switchLines {
+  position: absolute;
+  top: clamp(12px, 3.5vh, 40px);
+  right: calc(4% + 54px);
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 17px;
+  color: #ffe6b3;
+  background-color: #08132994;
+  border-radius: 24px;
+}
+@media (max-width: 450px) {
+  #switchLines {
+    right: calc(4% + 50px);
+    padding: 0 10px;
+    font-size: 15px;
+  }
+  #story:has(#switchLines:not([hidden])) .sceneTitle { gap: 5px; }
+  #story:has(#switchLines:not([hidden])) #sceneName { font-size: 13px; letter-spacing: .025em; }
+}
+@media (max-height: 480px) {
+  #switchLines { top: 5px; }
+}
+@media (max-width: 359px) {
+  #story:has(#switchLines:not([hidden])) .sceneTitle span { display: none; }
+}
+@media (max-height: 420px) {
+  #story:not(.reading) #switchLines { left: 10px; right: auto; }
+  #switchLines { right: 60px; top: 8px; }
+  #story.reading .sceneTitle { display: flex; top: 8px; }
 }
