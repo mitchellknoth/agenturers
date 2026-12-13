@@ -583,6 +583,57 @@ test('SDK companion uses its own bearer and captain watch, browser assigns priva
   for (const secret of [guest.self.id, guest.token, lead.token, twin.self.id]) assert.ok(!turns.includes(secret))
 })
 
+function assertReadyActions(state, expected) {
+  assert.equal(state.status, 'ready')
+  assert.deepEqual(state.actions, expected)
+  assert.deepEqual(state.tactics.afterCooldown, expected)
+  assert.deepEqual(state.tactics.legalActions, state.tactics.cooldownMs ? [] : expected)
+}
+
+test('expedition choices distinguish solo, unlinked and legacy captains without changing ordinary reads', async t => {
+  const worker = await testWorld(t)
+  const client = new Client({ name: 'ready-actions', version: '1' })
+  t.after(() => client.close())
+  await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', worker.origin)))
+  async function play(name, args) {
+    const r = await client.callTool({ name, arguments: args })
+    assert.ok(!r.isError, r.content[0]?.text)
+    return r.structuredContent
+  }
+  for (const party of [undefined, [], ['Glasswing']]) {
+    const { self, token } = await play('enter_world', { name: 'Marshal', role: 'warden', party })
+    const auth = { token, expectedHero: self.id }
+    const wait = () => play('await_party_turn', { ...auth, captain: self.id, startRev: 0, startKills: 0 })
+    const field = await wait()
+    assertReadyActions(field, party ? ['move', 'engage', 'rest'] : ['move', 'rest'])
+    const ordinary = party ? ['move', 'engage', 'rest', 'party', ...(party.length ? ['assign'] : [])]
+      : ['move', 'strike', 'guard', 'mark', 'rest']
+    for (const s of [await play('inspect_world', auth), await play('watch_world', { id: self.id })]) {
+      assert.deepEqual(s.actions, ordinary)
+      assert.deepEqual(s.tactics.legalActions, ordinary)
+      assert.deepEqual(s.tactics.afterCooldown, ordinary)
+    }
+    if (!party) continue
+    const entered = await play('act_in_world', { ...auth, action: 'engage', rev: 0,
+      target: 'e-0', expedition: field.expedition })
+    await waitForCooldown(entered)
+    const first = await wait()
+    const combat = ['strike', 'mark', 'guard', 'rest', 'flee']
+    assertReadyActions(first, combat)
+    await play('act_in_world', { ...auth, action: 'guard', rev: 1, expedition: first.expedition })
+    const next = await wait()
+    assert.equal(next.battle.slot, party.length)
+    assertReadyActions(next, combat)
+    await waitForCooldown(next)
+    const recovered = await wait()
+    assert.equal(recovered.tactics.cooldownMs, 0)
+    assertReadyActions(recovered, combat)
+    const fled = await play('act_in_world', { ...auth, action: 'flee', rev: 2, expedition: recovered.expedition })
+    assert.equal(fled.battle, null)
+    assertReadyActions(await wait(), ['move', 'engage', 'rest'])
+  }
+})
+
 test('independent workerd SDK sessions wait for committed party turns and revocations', async (t) => {
   const worker = await testWorld(t)
   async function connect(name) {
@@ -610,7 +661,7 @@ test('independent workerd SDK sessions wait for committed party turns and revoca
   for (const extra of [{ startRev: 2 }, { startKills: 1 }, { expectedHero: l.self.id }, { waitMs: 15001 }])
     assert.ok((await wait(guest, g, extra)).isError)
   const field = (await wait(lead, l)).structuredContent
-  assert.equal(field.status, 'ready')
+  assertReadyActions(field, ['move', 'engage', 'rest'])
   assert.deepEqual(field.expedition, { startRev: 1, startKills: 0, battleTarget: null })
   const enter = { ...auth(l), rev: 1, action: 'engage', target: 'e-0', expedition: field.expedition }
   assert.ok((await lead('act_in_world', { ...enter, expectedHero: undefined })).isError)
@@ -635,13 +686,22 @@ test('independent workerd SDK sessions wait for committed party turns and revoca
   await act(2, 'guard')
   const ready = (await waiting).structuredContent
   assert.equal(ready.status, 'ready')
+  const linkedChoices = ['strike', 'mark', 'guard', 'rest']
+  assertReadyActions(ready, linkedChoices)
   assert.equal(ready.battle.slot, 1)
   assert.equal(ready.self.rev, 3)
   assert.ok(ready.tactics.cooldownMs > 0)
   assert.ok(!('controllers' in ready.tactics || 'training' in ready.tactics))
   assert.deepEqual(ready.expedition, { ...field.expedition, battleTarget: 'e-0' })
   const captainWait = wait(lead, l)
-  await delay(350)
+  await waitForCooldown(ready)
+  const recovered = (await wait(guest, g)).structuredContent
+  assert.equal(recovered.tactics.cooldownMs, 0)
+  assertReadyActions(recovered, linkedChoices)
+  const ordinary = (await guest('watch_world', { id: l.self.id })).structuredContent
+  assert.ok(ordinary.tactics.legalActions.includes('flee'))
+  assert.ok((await guest('companion_turn', { ...auth(g), captain: l.self.id, rev: 3,
+    action: 'flee', expedition: ready.expedition })).isError)
   assert.ok((await lead('act_in_world', { ...auth(l), rev: 3, action: 'rest', expedition: ready.expedition })).isError)
   const guestArgs = { ...auth(g), captain: l.self.id, rev: 3, action: 'guard', expedition: ready.expedition }
   const turn = await guest('companion_turn', guestArgs)
@@ -650,7 +710,7 @@ test('independent workerd SDK sessions wait for committed party turns and revoca
     assert.ok((await guest('companion_turn', { ...guestArgs, expedition })).isError)
   assert.ok(!turn.isError)
   const captainTurn = (await captainWait).structuredContent
-  assert.equal(captainTurn.status, 'ready')
+  assertReadyActions(captainTurn, ['strike', 'mark', 'guard', 'rest', 'flee'])
   assert.equal(captainTurn.self.rev, 4)
 
   const revoked = wait(guest, g)
@@ -675,7 +735,7 @@ test('independent workerd SDK sessions wait for committed party turns and revoca
   const kill = await ally('act_in_world', { ...auth(a), rev: 0, action: 'strike', target: 'e-0' })
   assert.ok(!kill.isError)
   const backInField = (await afterKill).structuredContent
-  assert.equal(backInField.status, 'ready')
+  assertReadyActions(backInField, ['move', 'rest'])
   assert.equal(backInField.self.rev, 9)
   assert.equal(backInField.self.kills, 1)
   assert.equal(backInField.battle, null)
@@ -728,6 +788,7 @@ test('independent workerd SDK sessions wait for committed party turns and revoca
   await act(11, 'strike', { target: next.id, expedition: attack.expedition })
   const resumed = (await waitingAgain).structuredContent
   assert.equal(resumed.status, 'ready')
+  assertReadyActions(resumed, linkedChoices)
   assert.equal(resumed.self.rev, 12)
   assert.equal(resumed.expedition.battleTarget, next.id)
   await waitForCooldown(resumed)
@@ -1326,6 +1387,9 @@ test('returning pilots can distinguish a first trophy from a linked assist after
     await turn('strike', { target, delivery: s.battle.slot ? 'bold' : 'measured' })
   assert.equal(s.battle, null)
   assert.equal(keep(s).earned, true)
+  const postKill = await play(lead, 'await_party_turn', { ...owner, captain: owner.expectedHero,
+    startRev: s.self.rev, startKills: s.self.kills })
+  assertReadyActions(postKill, ['move', 'rest', 'attune'])
   assert.equal(s.tactics.assists, undefined)
   const returned = await connect('returning-guest')
   const mine = await play(returned, 'inspect_world', pilot)
@@ -1347,4 +1411,14 @@ test('returning pilots can distinguish a first trophy from a linked assist after
   assert.match(description('inspect_world'), /25 XP per enemy level.*bonusXp.*earned.*xpToLevel/)
   assert.match(description('companion_turn'), /inspect_world.*tactics.assists/)
   assert.match(description('watch_world'), /delivery/)
+
+  for (let i = 0; i < 3; i++) await turn('move', { x: 0, z: 0 })
+  await waitForCooldown(s)
+  const home = await play(lead, 'inspect_world', owner)
+  assert.equal(home.town, 'Cinderwatch')
+  assert.ok(home.tactics.legalActions.includes('train'))
+  const departure = await play(lead, 'await_party_turn', { ...owner, captain: owner.expectedHero,
+    startRev: home.self.rev, startKills: home.self.kills })
+  assert.equal(departure.self.rev, home.self.rev)
+  assertReadyActions(departure, ['move', 'engage', 'rest', 'attune'])
 })
