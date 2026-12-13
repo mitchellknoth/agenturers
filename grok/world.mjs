@@ -1,4 +1,4 @@
-import { sceneFragment } from './battle-index.mjs'
+import { latestScene, sigils } from './battle-index.mjs'
 import { canSignal, eligibleOwner, guardBasis, guardSignal, openingForecast, watchfireKind, watchfireTrainingOpen } from './watchfire.mjs'
 import { runeTrainingOpen } from './rune-rules.mjs'
 import { regentId, hallAction, inHall, hallView, bellTurn, forfeitBell, settleBell } from './hunt-hall.mjs'
@@ -27,7 +27,6 @@ const roles = {
   seer: { hp: 65, reach: 14, hit: 10 },
   ranger: { hp: 75, reach: 18, hit: 9 }
 }
-const sigils = ['ember', 'stone', 'bloom']
 const counters = {
   king: ['Royal Riposte', 'Crownfall'],
   wraith: ['Spectral Cut', 'Soul Rend'],
@@ -636,7 +635,7 @@ export class WorldRoom {
         // One explicit card render uses the same bounded public history as
         // a spectator. Routine inspections and scripted turns do not read it.
         if (op === 'look' && p.rev && url.searchParams.get('scene') === '1')
-          snapshot.scene = sceneFragment(this.publicReplay(p.id))
+          snapshot.scene = latestScene(this.publicReplay(p.id), p)
         return snapshot
       })
       if (changed.size) this.waits.committed(changed)

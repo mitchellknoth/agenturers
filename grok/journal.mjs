@@ -21,7 +21,7 @@ export function fieldJournal({ self, replay }, shots, jump, perform) {
   const list = document.getElementById('journalSteps')
   // A scene is a read-only cut of the same record. Keep text-only replay
   // available when the stage could not initialize.
-  const scenes = perform ? battleScenes(replay) : []
+  const scenes = perform ? battleScenes(replay, self) : []
   const choose = document.getElementById('chooseScene')
   document.getElementById('journalScenes').hidden = !scenes.length
   const base = window.parent === window && publicWatchBase(new URL(location.href), self.id)
@@ -81,7 +81,7 @@ export function fieldJournal({ self, replay }, shots, jump, perform) {
       if (position === i) row.setAttribute('aria-current', 'step')
       else row.removeAttribute('aria-current')
     }
-    const next = scenes.findIndex(({ to }) => to >= position)
+    const next = scenes.findIndex(({ to, attune }) => (attune ?? to) >= position)
     choose.selectedIndex = next < 0 ? scenes.length - 1 : next
     resetLink()
     panel.showModal()

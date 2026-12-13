@@ -1,9 +1,10 @@
-import { decisionBy } from './decisions.mjs'
+import { byline, decisionBy } from './decisions.mjs'
 import { deliveryFor, pilotLine, styles } from './pilot-lines.mjs'
 import { actionNames, partyLine } from './party-lines.mjs'
 import { lessonFor, lessonLine, lessons } from './watchfire-lines.mjs'
 import { skillName } from './party.mjs'
-import { defeated } from './battle-index.mjs'
+import { firstSigilLine } from './sigil-lines.mjs'
+import { defeated, firstChoice, sigils } from './battle-index.mjs'
 export { battleScenes } from './battle-index.mjs'
 import { scoreLine } from './actors/diction.mjs'
 
@@ -30,11 +31,12 @@ function opening(name, delivery) {
   return delivery ? pilotLine(name, delivery) : openings[name]
 }
 const strikes = ['standard', 'measured', 'bold']
-export const readings = [...strikes, ...actionNames, ...lessons]
+export const readings = [...strikes, ...actionNames, ...lessons, ...sigils]
 
 export function readingGroup(index) {
   if (index < strikes.length) return 'Strike · '
-  return index < strikes.length + actionNames.length ? 'Action · ' : 'Lesson · '
+  if (index < strikes.length + actionNames.length) return 'Action · '
+  return index < readings.length - sigils.length ? 'Lesson · ' : 'Sigil · '
 }
 
 export function strikeReadings(name) {
@@ -54,6 +56,7 @@ export function battleReadings(name) {
   }
   for (const action of actionNames) add(action, partyLine(name, action))
   for (const signal of lessons) add(signal, lessonLine(name, signal))
+  for (const sigil of sigils) takes.push({ ...firstSigilLine(name, sigil), reading: skillName(sigil) })
   return takes
 }
 
@@ -74,7 +77,7 @@ function captainGain({ before, after }) {
 const controllers = { captain: 'Captain', cover: 'Captain cover', linked: 'Linked guest' }
 const moves = { strike: 'Strike', mark: 'Mark', guard: 'Guard', rest: 'Rest' }
 
-export function storyboard({ from, to }, replay, shots, captain) {
+export function storyboard({ from, to, attune }, replay, shots, captain) {
   const reel = []
   const voiced = new Set()
   const seen = new Map()
@@ -123,7 +126,18 @@ export function storyboard({ from, to }, replay, shots, captain) {
       seen.set(action, n + 1)
     }
     reel.push({ ...shot, index })
-    if (defeated(entry) && entry.after.hp) {
+    // The last turn stays with the fighter. Only a pinned, adjacent
+    // choice moves the final reaction to the captain at their new level.
+    const sigil = index === to && attune === to + 1 && firstChoice(entry, replay[attune], captain)
+    if (sigil) {
+      const line = firstSigilLine(captain.name, sigil)
+      const choice = replay[attune]
+      const context = byline(choice) + ' · ' + skillName(sigil)
+      const gain = 'Level ' + choice.after.level + ' · ' + choice.after.xp + ' XP'
+      const start = shots[attune].end
+      const summary = ['Scripted dialogue', line.speaker, context, gain, line.text].join(' · ')
+      reel.push({ line, index: attune, start, end: start, duration: line.duration + 0.26, summary, context, gain })
+    } else if (defeated(entry) && entry.after.hp) {
       const other = replay.slice(from, index).find(e => e.member.name !== name)
       speak(entry.after.level > entry.before.level ? lastBreath : relief, shot.end, other?.member.name, true)
     }
