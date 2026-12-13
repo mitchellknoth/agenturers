@@ -79,6 +79,17 @@ with sync_playwright() as pw:
     # Hold a single render cycle while resizing below. A ResizeObserver
     # may schedule drawing but must never clear the WebGL buffer on its own.
     page.add_init_script("""{
+      // Observe real WebGL draws, without changing their arguments or result.
+      // Each cut must have a draw for its own overlay before the next frame.
+      const gl = WebGL2RenderingContext.prototype
+      for (const name of ['drawElements', 'drawArrays']) {
+        const draw = gl[name]
+        gl[name] = function(...args) {
+          const result = draw.apply(this,args)
+          if (this.canvas.id === 'view') window.lastPaint = document.getElementById('count').textContent
+          return result
+        }
+      }
       const frame = requestAnimationFrame, deferred = []
       window.requestAnimationFrame = callback => frame(time => {
         if (window.holdFrame) deferred.push(callback)
@@ -126,6 +137,11 @@ with sync_playwright() as pw:
     expect(find("#play")).to_be_focused()
     expect(find("#count")).to_have_text("1 / 9")
     expect(find("#replayMode")).to_have_text("Scene")
+    def step():
+        assert page.evaluate("""() => {
+            document.getElementById('advance').click()
+            return window.lastPaint === document.getElementById('count').textContent
+        }"""), "new caption before the matching WebGL frame"
     for i, name in enumerate(["Marshal","Ironwright","Pathfinder","Runekeeper"]):
         expect(find("#subject")).to_have_text("Scripted dialogue")
         expect(find("#decision")).to_have_text(name)
@@ -133,11 +149,11 @@ with sync_playwright() as pw:
         expect(find("#status")).to_be_hidden()
         expect(find("#play")).to_have_text("Play")
         capture("line-" + name)
-        find("#advance").press("Enter")
+        step()
         expect(find("#caption")).to_contain_text("Turn " + str(i+1) + " · " + name)
         expect(find("#hero")).to_be_visible()
         expect(find("#hero")).to_have_text("Marshal")
-        find("#advance").press("Enter")
+        step()
     expect(find("#count")).to_have_text("9 / 9")
     expect(find("#caption")).to_have_text("It’s quiet again.")
     capture("line-relief")

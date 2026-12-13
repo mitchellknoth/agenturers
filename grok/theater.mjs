@@ -140,9 +140,10 @@ export function theater(world, paint, request, resume, notice) {
       $('decision').textContent = shot.line.speaker
       $('caption').textContent = shot.line.text
     } else beginMove(foe)
+    controls()
+    world?.presentCut()
     startTime = world?.time
     last = performance.now()
-    controls()
     frame = requestAnimationFrame(tick)
   }
   function beginMove(foe) {
@@ -215,6 +216,7 @@ export function theater(world, paint, request, resume, notice) {
   $('live').onclick = () => {
     reset()
     resume()
+    world?.presentCut()
     $('replay').focus({ preventScroll: true })
   }
   document.addEventListener('keydown', (e) => {
