@@ -18,6 +18,9 @@ export function encounter(self, entry) {
   const cut = revive || action === 'flee'
   const snapshot = (state, opponent) => ({
     self: { id, name, role, maxHp: self.maxHp, ...state },
+    // Stage an encounter as the two recorded fighters. The theater has
+    // only one actor slot even if this pilot was fourth in the live party.
+    ...(member && opponent && { battle: { target: opponent.id, turn: entry.turn, slot: 0 } }),
     tactics: { guarding: state.guarding },
     players: [],
     enemies: opponent ? [opponent] : [],
@@ -32,7 +35,7 @@ export function encounter(self, entry) {
   const opponent = foe && { ...foe, hp: foe.hp - damage }
   const travel = Math.hypot(after.x - before.x, after.z - before.z)
   const xp = after.xp - before.xp
-  let summary, outgoing, opening
+  let summary, outgoing, opening, details
   let duration = 1.6
   let impact = 0
   let start = cut ? after : before
@@ -44,7 +47,7 @@ export function encounter(self, entry) {
     duration = impact + (entry.counter ? 1.65 : 1.45)
     const prefix = member ? 'Turn ' + entry.turn + ' · ' + name + ' · ' : ''
     if (response) {
-      opening = prefix + (action === 'guard' ? 'Guard raised' : 'Rest · +' + entry.heal + ' HP')
+      opening = action === 'guard' ? 'Guard raised' : 'Rest · +' + entry.heal + ' HP'
       if (signal) opening += ' · ' + skillName(signal)
       // The defensive action resolves before the enemy's contact callback.
       start = {
@@ -53,20 +56,24 @@ export function encounter(self, entry) {
         guarding: action === 'guard' || before.guarding,
       }
     } else {
-      opening = prefix + (action === 'strike' ? 'Strike' : 'Mark')
+      opening = action === 'strike' ? 'Strike' : 'Mark'
     }
     for (const benefit of [entry.applied, entry.passive])
       if (benefit) opening += ' · ' + skillName(benefit)
-    outgoing = response ? opening : opening + ' · ' + damage + ' damage'
-    summary = outgoing
+    summary = response ? opening : opening + ' · ' + damage + ' damage'
+    opening = prefix + opening
+    outgoing = prefix + summary
     if (entry.shield === 'asked') summary += ' · Called for Guard'
     if (entry.shield === 'answered') summary += ' · Answered a call'
     if (entry.rune) summary += ' · ' + runeResult(entry.rune)
     if (entry.setup) summary += ' · ' + skillName(entry.setup) + ' ready'
     if (counter) summary += ' · −' + counter + ' HP'
     if (!after.hp) summary += ' · Fallen'
-    if (xp) summary += ' · +' + xp + ' XP'
+    // Companions may receive a different award on their own saves.
+    if (xp) summary += (member ? ' · Captain +' : ' · +') + xp + ' XP'
     if (after.level > before.level) summary += ' · Level ' + after.level
+    details = summary
+    summary = prefix + summary
   } else if (action === 'move') {
     summary = 'Travel · ' + Math.round(travel) + ' m'
     if (battle) summary += ' · Encounter ' + encounterName(battle.target)
@@ -88,6 +95,7 @@ export function encounter(self, entry) {
     look: foe || (action === 'move' && travel > 0.1 ? after : null),
     events,
     summary,
+    details: details ?? summary,
     opening,
     outgoing,
     duration,

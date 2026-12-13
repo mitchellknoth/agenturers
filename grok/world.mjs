@@ -605,7 +605,8 @@ export class WorldRoom {
           this.act(captain, body, now, changed, { ...grant, guest: p.id })
           return this.snapshot(captain.id, now)
         }
-        if (op === 'act') this.act(p, body, now, changed)
+        if (op === 'act')
+          this.act(p, body, now, changed, null, url.searchParams.get('mcp') === '1' ? 'act_in_world' : '/world/act')
         if (now - p.seen > 30000) this.sql.exec('UPDATE players SET seen=? WHERE id=?', now, p.id)
         const brief = op === 'act' && url.searchParams.get('brief') === '1'
         return this.snapshot(p.id, now, { owner: true, inspect: op === 'look', briefAction: brief ? body : null })
@@ -897,7 +898,7 @@ export class WorldRoom {
       historySize
     )
   }
-  act(p, a, now, changed, grant) {
+  act(p, a, now, changed, grant, route) {
     const window = a.expedition
     const lighting = a.action === 'keep_light'
     if (lighting && (window || grant)) throw new WorldError(409, 'Use your own save outside an expedition.')
@@ -1062,6 +1063,10 @@ export class WorldRoom {
     )
     const { enemyLife, ...detail } = combat ?? {}
     const entry = { action: a.action, before, after: replayState(after), ...detail }
+    // A linked seat can also be played by the captain. Record only the route
+    // that committed the decision, never the guest, grant, prompts or token.
+    if (actions.includes(a.action) || ['engage', 'flee', 'attune'].includes(a.action))
+      entry.via = grant ? 'companion_turn' : route
     rememberSigil(this, p.id, entry, enemyLife)
     if (!lighting && !hallAction(a.action)) this.sql.exec(
       'INSERT INTO hero_replay(player,rev,entry) VALUES(?,?,?)',

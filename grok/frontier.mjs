@@ -987,8 +987,8 @@ function showForecast(enemy) {
       b.classList.toggle('raised', !!snapshot.tactics?.guarding && !!snapshot.self.hp)
   }
 }
-function paintHero(self) {
-  $('hero').textContent = display(self)
+function paintHero(self, name = display(self)) {
+  $('hero').textContent = name
   $('level').textContent = self.level
   const unlocked = self.level >= 2 && !self.sigil && !watch
   const label = sigilTitle(self.sigil)
@@ -1038,8 +1038,8 @@ async function replayData() {
 }
 const historyView = theater(
   world,
-  (state) => {
-    paintHero(state.self)
+  (state, captainName) => {
+    paintHero(state.self, captainName)
     $('near').textContent = 'Recorded expedition'
     drawMap($('radar'), false, state)
   },

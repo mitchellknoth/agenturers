@@ -110,7 +110,12 @@ try {
     const observed = await seats[1].watch(captain)
     const progress = expeditionProgress(plan, observed)
     assert.equal(progress.end, 'Two victories')
-    assert.deepEqual(progress.seats, { used: 3, total: 3, unused: [] })
+    // Count the guest clients' own accepted actions, independent of replay
+    // projections. Every controlled seat here is played by its linked Bot.
+    const linked = records.slice(1).reduce((n, actions) => n + actions.length, 0)
+    assert.deepEqual(progress.seats, {
+      used: 3, total: 3, unused: [], turns: { linked, cover: 0 },
+    })
     // An interrupted reader cannot fill a missing action from seat rotation.
     const interrupted = observed.replay.filter(entry => entry.after.rev !== startRev + 2)
     assert.equal(expeditionProgress(plan, { ...observed, replay: interrupted }).seats, undefined)

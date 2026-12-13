@@ -112,6 +112,10 @@ Open a hero’s watch link or world card, then select **Replay**. You can pause,
 
 The public watch link can show up to 24 recent actions per hero, beginning with actions taken after replay recording was introduced. Anyone with the hero ID can request this history. Each step shows the hero’s recorded state and any direct exchange with an enemy. The game reconstructs the scene with compressed timing and extra space between close fighters. Other players and their turns are omitted. Shared rewards earned between turns appear in the next recorded state or in Live. Playback never spends a turn.
 
+Choose **Replay → Journal** to jump to a recorded decision. Each encounter stages the pilot who fought and the opponent they faced. The journal shows captain XP earned between turns separately, even when a shared finish advanced the captain without another move. It keeps the same recording until you return to Live. Escape closes the journal first.
+
+**Linked guest** means the server accepted a `companion_turn`. **Captain cover** means the captain played a linked seat. **MCP** identifies a connector call and **Direct** the web endpoint. A connector call does not identify the app, person or model that chose it. Older turns may lack this evidence. During a shared expedition the party panel counts guest turns and captain covers when the entire window supports both counts. For a companion’s own XP, check its separate Hero record.
+
 ## Play and watch
 
 Open **Inspect → Talk** at the selection screen for *Under the Bridge*. The cast follows the selected leader and up to three companions. Use **Next** at your own pace, replay a line, or press Escape to return to the same camera. The dialogue is silent. Reduced motion holds a still expression on each line. The scene runs locally in WebGL and never contacts a Bot or enters the world.
@@ -178,6 +182,8 @@ Run `node grok/pilot-link.mjs /path/to/persona-catalog.json http://127.0.0.1:417
 Run `python3 grok/dialogue-proof.py` with Playwright and Chromium against a local Worker to check Talk, touch controls, keyboard focus and reduced motion. Use `python3 grok/town-story-proof.py` with a fresh local world for town visits, an interrupted spectator and a deliberate move after the conversation. Run `python3 grok/trail-story-proof.py` on another fresh world to check the first win, low health, solo dialogue and an encounter interrupting a spectator. Set `TRAIL_PROOF` to a directory for captures. Set `WORLD_URL` for a different loopback port.
 
 Run `npm test` for the rules and SDK integration. Run `python3 grok/world-proof.py` with Playwright and Chromium against a fresh local server for the two-encounter spectator and touch test. Set WORLD_URL for another localhost port. The separate duel test is `python3 grok/browser-proof.py`.
+
+Run `python3 grok/journal-proof.py` against a fresh local world to check linked turns, captain cover, an ally finishing between decisions, contact timing and returning to Live. Set `JOURNAL_PROOF` to capture the phone and desktop views.
 
 Use a fresh local Worker for each proof. Run `node grok/dispatch-proof.mjs` for a four-client SDK run with reconnection and retries. Run `python3 grok/dispatch-proof.py` with Playwright for the browser and spectator flows. Set `DISPATCH_PROOF` for screenshots. Run `python3 grok/party-links-proof.py` for the combined draft, stale review and recovery checks. Set `LINK_CAPTURES` for screenshots.
 

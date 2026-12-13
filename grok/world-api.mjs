@@ -20,7 +20,7 @@ const schemas = { join: joinSchema, look: empty, act: actSchema, watch: watchSch
 const worldUri = 'ui://agenturers/world.html'
 const privateHeaders = { 'cache-control': 'no-store' }
 
-async function invoke(env, op, body, token, brief = false, expectedHero, expedition) {
+async function invoke(env, op, body, token, { brief, expectedHero, expedition, mcp } = {}) {
   const parsed = schemas[op].safeParse(body)
   if (!parsed.success)
     return Response.json({ error: 'Invalid ' + op + ' parameters.' }, { status: 400 })
@@ -28,9 +28,12 @@ async function invoke(env, op, body, token, brief = false, expectedHero, expedit
     return Response.json({ error: 'A valid bearer is required.' }, { status: 401 })
   }
   const stub = env.WORLD.get(env.WORLD.idFromName('frontier-v1'))
-  // Response format belongs to the private transport, never the action receipt.
-  const format = op === 'act' && brief ? '?brief=1' : ''
-  return stub.fetch('https://world.internal/' + op + format, {
+  // Rebuild the internal request. Neither public headers nor search parameters
+  // can turn a direct action into a tool call. Keep retries transport-independent.
+  const url = new URL('https://world.internal/' + op)
+  if (op === 'act' && brief) url.searchParams.set('brief', '1')
+  if (op === 'act' && mcp) url.searchParams.set('mcp', '1')
+  return stub.fetch(url.href, {
     method: 'POST',
     headers: {
       ...(token && { authorization: 'Bearer ' + token }),
@@ -69,7 +72,7 @@ export async function browserWorld(req, env, url) {
     return new Response(null, { status: 400 })
   }
   const token = /^Bearer ([0-9a-f]{64})$/i.exec(req.headers.get('authorization') || '')?.[1]
-  const response = await invoke(env, op, body, token, false, req.headers.get('x-expected-hero'))
+  const response = await invoke(env, op, body, token, { expectedHero: req.headers.get('x-expected-hero') })
   return new Response(response.body, {
     status: response.status,
     headers: { ...privateHeaders, 'content-type': 'application/json' }
@@ -98,7 +101,7 @@ export function registerWorld(server, env, origin) {
       },
       async (args) => {
         const { token, brief, expectedHero, expedition, ...body } = args
-        const response = await invoke(env, op, body, token, brief, expectedHero, expedition)
+        const response = await invoke(env, op, body, token, { brief, expectedHero, expedition, mcp: true })
         const data = await response.json()
         if (!response.ok)
           return {
@@ -176,7 +179,7 @@ export function registerWorld(server, env, origin) {
   tool('view_world', 'Render your current world card.', 'look', z.strictObject(auth), card, true)
   tool(
     'watch_world',
-    'Follow a public hero without a bearer. Optional sigilRecord describes observed turns by seat. Set replay to true to include up to 24 recent actions in chronological order. A move may record pass with the nearest living foe ID and observed distance in metres. An encounter takes priority.',
+    'Follow a public hero without a bearer. Optional sigilRecord describes observed turns by seat. Set replay to true to include up to 24 recent actions in chronological order. Optional via records the accepted route. Only companion_turn proves a linked guest command. A captain can cover that seat through act_in_world or /world/act. Neither route verifies a specific Bot or an XP award. A move may record pass with the nearest living foe ID and observed distance in metres. An encounter takes priority.',
     'watch',
     watchSchema,
     { visibility: ['model', 'app'] },

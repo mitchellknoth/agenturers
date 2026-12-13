@@ -113,6 +113,23 @@ with sync_playwright() as pw:
     expect(captain_page.locator("#readout")).to_have_text("Victory · +100 XP · Level 3")
     expect(guest_page.locator("#readout")).to_have_text("XP gained · +50 XP · Level 2", timeout=15000)
     expect(guest_page.locator("#progress")).to_contain_text("0 slain")
+    # The captain earns the first trophy. The guest has a different award.
+    captain_page.set_viewport_size(dict(width=390, height=844))
+    captain_page.locator("#replay").click()
+    expect(captain_page.locator("#seek")).to_be_visible()
+    captain_page.locator("#seek").press("End")
+    expect(captain_page.locator("#caption")).to_contain_text("Captain +100 XP · Level 3")
+    expect(captain_page.locator("#hero")).to_have_text("Marshal")
+    capture(captain_page, "guardian-replay")
+    captain_page.locator("#openJournal").click()
+    last = captain_page.locator("#journalSteps button").last
+    expect(last).to_contain_text("Glasswing")
+    expect(last).to_contain_text("Captain +100 XP · Level 3")
+    expect(last).to_contain_text("Linked guest")
+    assert not last.evaluate("e=>e.classList.contains('promotion')")
+    capture(captain_page, "guardian-journal")
+    captain_page.keyboard.press("Escape")
+    captain_page.locator("#live").click()
     for page in [owner, guest_page]:
         expect(page.locator(".xp-totals dd").first).to_have_text("50", timeout=15000)
         expect(page.locator(".xp-totals dd").last).to_have_text("0")

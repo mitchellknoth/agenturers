@@ -109,6 +109,8 @@ with sync_playwright() as pw:
     expect(find("#expeditionProgress")).to_contain_text("+25 XP",timeout=12000)
     expect(find("#expeditionProgress")).to_contain_text("Linked seats used · 2 of 3")
     expect(find("#expeditionProgress")).to_contain_text("No turn · Runekeeper")
+    expect(find("#expeditionProgress")).to_contain_text("Guest turns · 0 / Captain covers · 2")
+    capture("covered")
     assert state["town"] and not state["battle"]
     act("assign",member="Ironwright",controller=None)
     expect(find("#expeditionProgress")).to_contain_text("Party changed",timeout=12000)

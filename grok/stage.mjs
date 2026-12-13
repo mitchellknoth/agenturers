@@ -329,7 +329,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
     roadAxis = -0.52
     ceremony.clear()
     onImpact = null
-    watchingHistory = history
+    hud.history = watchingHistory = history
     frozen = false
     cut = true
     for (const id of actors.keys()) remove(id)
@@ -422,7 +422,8 @@ export function stage(canvas, labels, onPoint, onBeat) {
         const enemy = s.enemies.find((e) => e.id === battle.target)
         battleAxis = Math.atan2(s.self.x - enemy.x, s.self.z - enemy.z) + 1.03
         route = null
-        ceremony.enter(motion.matches)
+        // Scrubbing a recording should land directly on the fighter.
+        ceremony.enter(motion.matches || watchingHistory)
       } else ceremony.clear()
       cut = true
     }
@@ -489,11 +490,14 @@ export function stage(canvas, labels, onPoint, onBeat) {
       }
     field = members.map((d) => actors.get(d.id))
     if (battle) field.push(actors.get(target))
-    const seats = battle ? encounterSeats(events, hero, members.length, lastBattle, incoming) : null
+    const seats = battle && !watchingHistory
+      ? encounterSeats(events, hero, members.length, lastBattle, incoming) : null
     const involvesHero = (event) => event.actor === hero || event.target === hero
     for (const e of events) {
       if (battle && !involvesHero(e)) continue
-      const slot = motionSeat(e, members, seats?.get(e))
+      // Each history shot already resolves the exact pilot, even on turn
+      // one. Live turns still use the public event and slot evidence.
+      const slot = watchingHistory && battle ? 0 : motionSeat(e, members, seats?.get(e))
       // Leave an ambiguous counter on the wide shot. The HUD reports the
       // shared HP change without assigning a reaction to the wrong pilot.
       if (slot === null) continue
@@ -804,6 +808,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
             ? foe.root.position
             : null,
         crown: foe && heightOf(foe),
+        history: watchingHistory,
         yaw,
         pitch,
         zoom: zoom + (members.length > 1 ? 2.6 : 0),
