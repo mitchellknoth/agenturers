@@ -127,8 +127,10 @@ const fragmentShader = /* glsl */ `
     vec2 art=uv;
     if(inDialogue){
       float inner=1.-smoothstep(.1,.36,x);
-      float arch=feeling.y*(.014+.032*inner)+.017*sign(uv.x-.5)*feeling.x;
-      art.y+=arch*(1.-smoothstep(.245,.348,uv.y));
+      float worried=smoothstep(.0,.61,-feeling.x)*max(0.,feeling.y);
+      float arch=feeling.y*(.009+.050*inner)+.014*sign(uv.x-.5)*feeling.x
+                +worried*(.104-.297*x);
+      art.y+=arch*(1.-smoothstep(.264,.358,uv.y));
     }
     vec2 source=(cell+clamp(art,.022,.978))*.25;
     vec3 ink=texture2D(atlas,source,-.29).rgb;
@@ -170,16 +172,21 @@ const fragmentShader = /* glsl */ `
     // cutting a horizontal shadow across the tip of the chin.
     float underside = (1.-smoothstep(-.16,-.088,local.y-.075*side*side))
                     * (1.-smoothstep(.071,.14,local.z));
-    float transition = max(.063, fwidth(shade));
+    float transition = max(.137, fwidth(shade));
     float lit = mix(smoothstep(-.47,.26,shade),smoothstep(-.065-transition,-.065+transition,shade),.62);
-    vec3 band = mix(vec3(.817,.656,.748),vec3(1.112,1.073,1.06),lit*(1.-.78*underside));
+    vec3 band = mix(vec3(.743,.544,.645),vec3(1.112,1.073,1.06),lit*(1.-.78*underside));
     vec2 maskUV = (local.xy + vec2(.2,.1) + light.xy * vec2(.022,.031)) / .4;
-    float contact = texture2D(fringe,maskUV,1.38).r * smoothstep(.014,.11,local.z)
+    float contact = texture2D(fringe,maskUV,1.9).r * smoothstep(.014,.11,local.z)
       * smoothstep(.013,.085,local.y);
-    band *= mix(vec3(1.),vec3(.748,.574,.656),contact);
+    band *= mix(vec3(1.),vec3(.664,.444,.545),contact);
     band *= mix(vec3(1.),vec3(.84,.72,.73),smoothstep(.085,.19,local.y));
     float edge = max(dot(normalize(n),normalize(view)),0.);
+    // Turn the cheek into the ear with a cooler half tone, then let
+    // the foreground cheek catch a ribbon of warm reflected light.
+    float turn=smoothstep(.60,.95,abs(side))*(1.-smoothstep(.04,.118,local.y));
+    band*=mix(vec3(1.),vec3(.88,.74,.81),turn);
     vec3 outgoing = albedo * band;
+    outgoing+=vec3(.088,.055,.041)*glow*(1.-turn);
     float contourTint = smoothstep(-.107,-.01,local.y)*(1.-smoothstep(.01,.068,local.y));
     outgoing *= 1. - vec3(.0,.092,.072) * contourTint * (1.-lit);
     outgoing *= 1. - vec3(.019,.035,.036) * (1.-smoothstep(-.142,-.095,local.y));

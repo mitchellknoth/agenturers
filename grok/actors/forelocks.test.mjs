@@ -6,6 +6,7 @@ import { createActor } from '../actors.mjs'
 test('the front sweeps start inside the crown and clear the eyes through a turn', () => {
   const ray = new Raycaster()
   for (const [role, name] of [
+    ['warden', 'Marshal'],
     ['seer', 'Glasswing'],
     ['seer', 'Runekeeper'],
     ['ranger', 'Goldveil'],
