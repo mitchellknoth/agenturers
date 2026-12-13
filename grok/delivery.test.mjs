@@ -36,7 +36,7 @@ async function predecessor(dir, ref) {
   return join(dir, 'grok/wrangler.jsonc')
 }
 
-test('only the active pilot chooses delivery, retained through SDK retries and restart', async t => {
+async function deliveryWorld(t) {
   const dir = await mkdtemp(join(tmpdir(), 'delivery-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const config = JSON.parse(await readFile('grok/wrangler.jsonc', 'utf8'))
@@ -47,12 +47,17 @@ test('only the active pilot chooses delivery, retained through SDK retries and r
   await writeFile(current, JSON.stringify(config))
   const old = process.env.DELIVERY_LEGACY && await predecessor(dir, process.env.DELIVERY_LEGACY)
   const worker = await startNativeWorker(t, undefined, current)
-  let lead, guest
   async function connect(name) {
     const client = new Client({ name, version: '1' })
     await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', worker.origin)))
     return client
   }
+  return { worker, current, old, connect }
+}
+
+test('only the active pilot chooses delivery, retained through SDK retries and restart', async t => {
+  const { worker, current, old, connect } = await deliveryWorld(t)
+  let lead, guest
   async function close() {
     await lead?.close()
     await guest?.close()
@@ -196,4 +201,77 @@ test('only the active pilot chooses delivery, retained through SDK retries and r
   await turn(last, true)
   await act({ ...assign, rev: after.self.rev + 1 })
   await turn(last, true)
+})
+
+test('a rival finish lets only the reviewed pilot replan a styled expedition Strike', async t => {
+  const { connect } = await deliveryWorld(t)
+  const captain = await connect('captain')
+  const guest = await connect('guest')
+  const rival = await connect('rival')
+  t.after(() => Promise.all([captain, guest, rival].map(c => c.close())))
+  async function play(client, name, args) {
+    const r = await client.callTool({ name, arguments: args })
+    assert.ok(!r.isError, name)
+    return r.structuredContent
+  }
+  async function joinAs(client, name, party) {
+    const hero = await play(client, 'enter_world', { name, role: name === 'Glasswing' ? 'seer' : 'warden', party })
+    return { token: hero.token, expectedHero: hero.self.id }
+  }
+  const owner = await joinAs(captain, 'Marshal', [])
+  const linked = await joinAs(captain, 'Marshal', ['Glasswing'])
+  const unlinked = await joinAs(captain, 'Marshal', ['Glasswing'])
+  const custom = await joinAs(captain, 'Traveler', [])
+  const pilot = await joinAs(guest, 'Glasswing', [])
+  const other = await joinAs(rival, 'Rival')
+  async function move(client, hero, rev, args) {
+    const s = await play(client, 'act_in_world', { ...hero, rev, ...args })
+    if (s.tactics.cooldownMs) await delay(s.tactics.cooldownMs + 5)
+  }
+  await move(captain, linked, 0, { action: 'assign', member: 'Glasswing', controller: pilot.expectedHero })
+  for (const hero of [owner, linked, unlinked, custom]) {
+    const rev = Number(hero === linked)
+    await move(captain, hero, rev, { action: 'engage', target })
+    if (hero === linked || hero === unlinked) await move(captain, hero, rev + 1, { action: 'guard' })
+  }
+  const ready = async (client, hero, party, startRev) => {
+    const s = await play(client, 'await_party_turn', {
+      ...hero, captain: party.expectedHero, startRev, startKills: 0, waitMs: 50
+    })
+    assert.equal(s.status, 'ready')
+    assert.equal(s.battle.target, target)
+    return { ...hero, ...strike, rev: s.self.rev, expedition: s.expedition }
+  }
+  const own = await ready(captain, owner, owner, 0)
+  const assigned = { ...await ready(guest, pilot, linked, 1), captain: linked.expectedHero, delivery: 'bold' }
+  const cover = await ready(captain, unlinked, unlinked, 0)
+  const stranger = await ready(captain, custom, custom, 0)
+  const attack = { action: 'strike', target }
+  await move(rival, other, 0, attack)
+  await move(rival, other, 1, attack)
+
+  const errors = []
+  async function rejected(args) {
+    const client = args.captain ? guest : captain
+    const r = await client.callTool({ name: args.captain ? 'companion_turn' : 'act_in_world', arguments: args })
+    assert.ok(r.isError)
+    return r.content[0].text
+  }
+  for (const args of [own, assigned]) {
+    errors.push(await rejected({ ...args, delivery: undefined }), await rejected(args))
+    for (const extra of [{ expedition: undefined }, { target: 'e-1' }, { rev: args.rev - 1 },
+      { expedition: { ...args.expedition, battleTarget: 'e-1' } }, { expectedHero: other.expectedHero }])
+      assert.doesNotMatch(await rejected({ ...args, ...extra }), /REPLAN/)
+  }
+  for (const denied of [cover, stranger, { ...assigned, expedition: { ...assigned.expedition, startRev: 0 } },
+    { ...linked, ...strike, rev: assigned.rev, expedition: assigned.expedition },
+    { ...assigned, captain: owner.expectedHero, rev: own.rev, expedition: own.expedition }])
+    assert.doesNotMatch(await rejected(denied), /REPLAN/)
+  for (const [hero, rev] of [[owner, own.rev], [linked, assigned.rev]]) {
+    const s = await play(captain, 'watch_world', { id: hero.expectedHero, replay: true })
+    assert.equal(s.self.rev, rev)
+    assert.equal(s.battle, null)
+    assert.ok(s.replay.every(e => !e.delivery))
+  }
+  assert.deepEqual(errors, Array(4).fill('REPLAN 409 Expedition battle changed.'))
 })

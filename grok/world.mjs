@@ -927,7 +927,7 @@ export class WorldRoom {
     }
     const mode = this.partyState(p)
     const battle = mode?.battle
-    if (a.delivery) {
+    if (a.delivery && !window) {
       const seat = battle && mode.party[battle.slot]
       const own = grant ? seat?.controlled && seat.name === grant.member : battle?.slot === 0
       if (!own || battle.target !== a.target)
@@ -953,6 +953,10 @@ export class WorldRoom {
         throw new WorldError(409, 'Wait for the assigned battle slot.')
       if (!grant && seat?.controlled)
         throw new WorldError(409, 'Wait for the assigned companion.')
+      // The checks above already bind a guest to the reviewed seat and target.
+      // An unlinked companion is playable by the captain but cannot choose delivery.
+      if (a.delivery && !grant && reviewed?.slot !== 0)
+        throw new WorldError(409, 'Delivery requires your own active battle turn and target.')
       const allowed = reviewed ? ['strike', 'mark', 'guard', 'rest', 'flee'] : ['move', 'engage', 'attune', 'rest']
       if (!allowed.includes(a.action)) throw new WorldError(409, 'Action unavailable in this expedition.')
       // A Watchfire quote cannot be validated against an expired life.
