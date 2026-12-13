@@ -63,46 +63,38 @@ float pen(float d,float radius,float aa) {
 }
 
 vec3 gemstone(vec2 q,float aa) {
-  float r=length(q);
-  vec3 night=lineInk*.19+irisHue*.021;
-  float band=smoothstep(-.45,.9,q.y);
-  vec3 col=mix(night,irisHue*.84,band*.87);
-  float horizon=.16-.35*q.x*q.x;
-  float lower=smoothstep(horizon-aa-.008,horizon+aa+.008,q.y);
-  col=mix(col,mix(irisHue,irisLight,smoothstep(.18,.91,q.y)),.64*lower);
-  // A ring of cut light climbs each side of the pupil.
-  float fire=pen(length(q*vec2(1.,.88)-vec2(0.,-.12))-.71,.049,aa)*smoothstep(-.12,.4,q.y);
-  col=mix(col,irisLight,fire*.63);
-  col=mix(col,mix(night,irisHue*.22,lower),smoothstep(.82-aa,.96+aa,r));
-  vec2 pup=(q-vec2(0.,-.11))*vec2(1.18,.83);
-  float pupil=length(pup);
-  col=mix(col,irisHue*.3+night,.89*(1.-smoothstep(.43-aa,.56+aa,pupil)));
-  col=mix(col,night*.6,.96*(1.-smoothstep(.29-aa,.33+aa,pupil)));
-  col+=irisLight*(.62*dab(q,vec2(-.38,.50),vec2(.089,.117),aa*4.5)
-              +.47*dab(q,vec2(.43,.33),vec2(.062,.154),aa*4.5));
-  // A high key and a small cool return, both clipped by the moving lid.
-  vec2 keySize=vec2(.156,.133)+.014*flourish+min(.178,aa*.66);
-  float hi=dab(q,lens.zw,keySize,min(1.,aa*4.2));
-  float fleck=dab(q,vec2(.517,.296),vec2(.091,.052),min(1.,aa*8.));
-  float dust=dab(q,lens.zw+vec2(.234,.075),vec2(.044,.054),min(1.,aa*12.));
-  float sky=pen(q.y+.31+.36*q.x,.067,.046+aa)*smoothstep(.13,.57,abs(q.x));
-  // A curved reflection connects the key to the side of the iris.
-  float skyLine=pen(q.y+.51+.18*q.x-.34*q.x*q.x,.095,aa+.062);
-  col=mix(col,vec3(.49,.54,.88),.21*sky+.19*skyLine);
-  float pool=pen(length((q-vec2(.04,-.09))*vec2(.87,1.))-.746,.115,aa+.047);
-  col+=irisLight*pool*smoothstep(.18,.72,q.y)*.42;
-  float flame=abs(q.x)-(.158+.41*q.y);
-  float arc=pen(length(q*vec2(.971,.888))-.691,.028,aa)*smoothstep(.2,.52,q.y);
-  float knot=pen(flame,.025,.013+aa)*pen(q.y-.375,.102,.041+aa);
-  col=mix(col,vec3(.47,.31,.42),.061);
-  col=mix(col,irisLight,.53*max(arc,knot));
-  col+=.47*dab(q,vec2(.027,.644),vec2(.143,.036),aa*6.)*irisLight;
+  // A dark pupil set against a single rising crescent. Keep the
+  // brightest pigment low enough to read through a narrowed lid.
+  vec3 night=lineInk*.26+irisHue*.021;
+  float waterline=.21-.53*q.x*q.x;
+  float light=smoothstep(waterline-.085-aa,waterline+.055+aa,q.y);
+  vec3 body=mix(night,irisHue*.49,smoothstep(-.4,.48,q.y));
+  vec3 pool=mix(irisHue*.92,irisLight,smoothstep(.27,.87,q.y));
+  vec3 col=mix(body,pool,.84*light);
+  vec2 pupil=(q-vec2(0.,-.093))*vec2(1.18,.81);
+  float r=length(pupil);
+  col=mix(col,mix(night,irisHue*.28,smoothstep(.04,.49,q.y)),1.-smoothstep(.46-aa,.54+aa,r));
+  col=mix(col,night*.63,1.-smoothstep(.331-aa,.369+aa,r));
+  float caustic=pen(length((q-vec2(.05,-.17))*vec2(1.,.85))-.718,.065,aa+.026);
+  float facet=smoothstep(.23,.57,abs(q.x+.094));
+  float well=dab(q,vec2(-.07,.617),vec2(.173,.072),min(1.,aa*6.));
+  col+=irisLight*(caustic*(.05+.57*facet)*smoothstep(-.04,.28,q.y)+.42*well);
+  col=mix(col,night,smoothstep(.78-aa,.99+aa,length(q)));
+  // A cool arch sits behind the reflection. Give the key a slightly
+  // angled facet and soften its edge at phone and party distance.
+  float sky=pen(q.y+.45+.14*q.x-.27*q.x*q.x,.102,.08+aa);
+  col=mix(col,vec3(.354,.389,.676),.30*sky);
+  vec2 delta=q-lens.zw;
+  delta.y-=.32*delta.x;
+  vec2 keySize=vec2(.167,.138)+.01*flourish+min(.141,aa*.6);
+  float hi=dab(delta,vec2(0.),keySize,min(1.,aa*4.2));
+  float fleck=dab(q,vec2(.475,.313),vec2(.084,.062),min(1.,aa*7.));
   // The answering light belongs inside the iris and disappears under a blink.
   if(riverLight>0.001){
     float glint=dab(q,vec2(.28,.18),vec2(.12,.102),min(1.,aa*4.4));
     col+=vec3(1.,.67,.16)*glint*riverLight;
   }
-  return mix(col,vec3(1.09,1.069,1.06),max(hi,max(fleck*.97,dust*.82)));
+  return mix(col,vec3(1.32,1.28,1.22),max(hi,fleck*.85));
 }
 
 vec3 eyePaint(vec3 skinBase,vec2 uv,vec2 px,float openness,float fade){
@@ -121,8 +113,8 @@ vec3 eyePaint(vec3 skinBase,vec2 uv,vec2 px,float openness,float fade){
   float k=mix(s,s*s,eyeShape.w);
   float arc=center-size*((eyeShape.z+.082*reaction.x-.037*reaction.y-.103*feeling.y-.159*worry)*z-.055*s);
   float tail=smoothstep(.49,1.,z);
-  float upper=arc+.008*lowerGaze-size*((.54+.048*z)*(1.-k)+.344*tail)+.002;
-  float lower=arc+size*((.47+.01*z)*(1.-mix(s,s*s,.29))-.344*tail)+.004;
+  float upper=arc+.008*lowerGaze-size*((.54+.078*z)*(1.-k)+.344*tail)+.002;
+  float lower=arc+size*((.47-.026*z)*(1.-mix(s,s*s,.2))-.344*tail)+.004;
   lower-=.016*max(0.,feeling.x)*(1.-s);
   upper-=.009*worry*(1.-s);
   float fold=1.-smoothstep(.08,1.,openness);
@@ -132,16 +124,19 @@ vec3 eyePaint(vec3 skinBase,vec2 uv,vec2 px,float openness,float fade){
   float gap=uv.y-lane;
   float edge=smoothstep(-1.035,-.8,d)*(1.-smoothstep(.72,.995,d));
 
-  float glaze=pen(uv.y-upper+.021,.022,.033)*edge;
-  vec3 col=mix(skinBase,skinBase*vec3(.97,.471,.555),glaze*(.28+.32*flourish));
-  float line=smoothstep(-.91,-.38,d)*(1.-smoothstep(.13,.74,d));
-  col=mix(col,lineInk,.73*line*pen(uv.y-(upper-.036-.009*z),.0028,aa)*(.82-.53*fold));
+  // The crease recedes into the socket as the lashes shut. Pigment
+  // follows the local skin value on either side of the face.
+  float crease=upper-.041-.009*z+.008*fold;
+  float glaze=pen(uv.y-upper+.019,.031,.042)*edge;
+  vec3 col=mix(skinBase,skinBase*vec3(.88,.355,.456),glaze*(.52+.22*flourish)*(1.-.55*fold));
+  float line=smoothstep(-.86,-.28,d)*(1.-smoothstep(.24,.83,d));
+  col=mix(col,lineInk,.73*line*pen(uv.y-crease,.0036,aa)*(.74-.57*fold));
 
   float tear=pen(uv.y-lower-.009,.011,aa+.012)*edge;
   col*=1.-vec3(.019,.262,.227)*tear*flourish;
   float socket=smoothstep(-aa,aa,gap)*(1.-smoothstep(lower-aa,lower+aa,uv.y))
         *(1.-smoothstep(.907,1.003+aa,t))*(1.-smoothstep(.43,.82,fold));
-  vec3 white=mix(vec3(.21,.171,.26),vec3(.938,.825,.781),smoothstep(.014,.036+aa,gap));
+  vec3 white=mix(vec3(.29,.247,.372),vec3(.953,.83,.812),smoothstep(.016,.035+aa,gap));
   white=mix(white,skinBase,smoothstep(.698,1.,t)*.34);
   vec2 reflection=signX<0.?glints.xy:glints.zw;
   vec2 pupil=reflection-lens.xy*lens.zw;
@@ -151,8 +146,8 @@ vec3 eyePaint(vec3 skinBase,vec2 uv,vec2 px,float openness,float fade){
   float irisAA=clamp(aa/lens.y,.011,.69);
   // Let the lid cut the full iris and both lights in the same pass.
   vec3 jewel=gemstone(eye,irisAA)*(1.-.9*fold);
-  float lidShadow=1.-smoothstep(.004,.031+aa,gap);
-  jewel*=1.-lidShadow*vec3(.48,.49,.37);
+  float lidShadow=1.-smoothstep(.005,.033+aa,gap);
+  jewel*=1.-lidShadow*vec3(.41,.445,.32);
   vec3 inside=mix(white,jewel,1.-smoothstep(1.-irisAA,1.+irisAA,length(eye)));
   col=mix(col,inside,socket);
 
@@ -165,17 +160,17 @@ vec3 eyePaint(vec3 skinBase,vec2 uv,vec2 px,float openness,float fade){
   float slope=.01+eyeShape.z*.29+.05*(1.-eyeShape.w);
   float upturn=arc-size*.387-.002-slope*extension-.195*extension*extension;
   float centerLine=mix(mix(upper-.003,upturn,wing),closed,fold);
-  float pressure=smoothstep(-1.08,.43,d)*(1.-smoothstep(.678,arcLength+.03,d));
-  float width=(.0025+mix(.0105,.016,flourish)*pressure)*(1.-.10*fold);
+  float pressure=smoothstep(-1.05,.34,d)*(1.-smoothstep(.57,arcLength,d));
+  float width=(.0022+mix(.013,.018,flourish)*pressure)*(1.-.10*fold);
   // Widen the stroke at roster distance, without thickening a close-up.
   float distant=smoothstep(.006,.025,aa);
   width+=.004*distant*pressure;
-  float trace=pen(uv.y-centerLine,width,aa)*smoothstep(-1.09,-.84,d)
+  float trace=pen(uv.y-centerLine+.002*pressure,width,aa)*smoothstep(-1.09,-.84,d)
       *(1.-smoothstep(arcLength-.16,arcLength,d));
   float corner=smoothstep(.26,.77,d)*(1.-smoothstep(.89,1.008,d));
   float outer=pen(uv.y-lower+.001,.0046+.0023*eyeShape.w,aa)*corner;
   float lowerLine=pen(uv.y-lower-.0005,.00285,aa)*edge;
-  col=mix(col,lineInk*1.16,min(1.,.61*lowerLine+.86*outer)*(1.-fold));
+  col=mix(col,lineInk*.84,min(1.,.73*lowerLine+.93*outer)*(1.-fold));
 
   // Three fine strokes fan out with diminishing curvature.
   float splash=0.;
@@ -196,6 +191,9 @@ vec3 eyePaint(vec3 skinBase,vec2 uv,vec2 px,float openness,float fade){
   vec3 ink=mix(lineInk*.16,lineInk*.93,smoothstep(.48,1.15,d));
   ink=mix(ink,vec3(.205,.03,.035),.48*flourish*wing);
   col=mix(col,ink,trace);
+  // A tapered return picks up the pilot's ink hue at the outer corner.
+  float returnLight=pen(uv.y-centerLine+.009,.0033,aa)*pen(d-.66,.1,.16);
+  col=mix(col,lineInk*2.3+.095*irisHue*(1.-fold),returnLight*.66*(1.-distant));
   float inner=pen(uv.y-centerLine+.007,.002,aa)*pen(d-.157,.114,.059);
   col=mix(col,lineInk*2.21,.43*inner*(1.-distant));
   // Small glint on the lower lid and a single highlight above the crease.
