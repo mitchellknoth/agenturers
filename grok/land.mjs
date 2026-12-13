@@ -442,6 +442,7 @@ export function landscape(scene, dial) {
   return {
     env,
     floor,
+    setLights: instruments.setLights,
     beginView: sight.beginView,
     reveal: sight.reveal,
     aimArena: arena.aim,
@@ -485,7 +486,7 @@ export function landscape(scene, dial) {
             (sphere.radius + batch.userData.viewDistance) ** 2
       }
       houses.update(camera, !preview && !battle, sight)
-      instruments.update(camera, dt, !preview && !battle, sight)
+      instruments.update(camera, dt, !preview && !battle, sight, player)
       for (const fixture of fixtures) {
         const visible = !preview && !battle && !sight.obstructs(fixture.bounds)
         if (visible !== fixture.visible) {
