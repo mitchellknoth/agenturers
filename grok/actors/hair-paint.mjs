@@ -3,7 +3,7 @@ import { portraitLighting } from './face-light.mjs'
 
 // The gradients are anchored to the sculpt. Turning under the world key
 // modulates their intensity without sliding painted marks across the face.
-export function hairMaterial(base, shine) {
+export function hairMaterial(base, shine, gilded) {
   return new T.ShaderMaterial({
     side: T.DoubleSide,
     fog: true,
@@ -12,6 +12,7 @@ export function hairMaterial(base, shine) {
       T.UniformsLib.fog,
       T.UniformsLib.lights,
       {
+        gilded: { value: gilded },
         ground: { value: new T.Color(base) },
         silk: { value: new T.Color(shine) },
       },
@@ -62,6 +63,7 @@ export function hairMaterial(base, shine) {
         #include <fog_vertex>
       }`,
     fragmentShader: `
+      uniform bool gilded;
       uniform vec3 ground;
       uniform vec3 silk;
       varying vec2 brush;
@@ -206,6 +208,21 @@ export function hairMaterial(base, shine) {
         float turnInk=1.-smoothstep(.0,.14+aa,min(s,1.-s));
         col*=1.-brow*(.21*turnInk+.35*split*taper);
         col=mix(col,silk,brow*taper*gleam*(.086+.30*envelope));
+        // Let the blond locks share a broad honey-coloured light plane.
+        // Reserve narrow streaks for the crown and the bend below the ear.
+        if(gilded){
+          float wave=local.y+.23*local.z-.11*local.x;
+          float crown=1.-smoothstep(.012,.072,abs(wave-.283));
+          float curl=1.-smoothstep(.009,.066,abs(wave+.094));
+          float halfTone=smoothstep(-.12,.20,wave);
+          vec3 honey=mix(ground*vec3(.64,.55,.81),silk,.033+.185*halfTone);
+          honey=mix(honey,silk,.54*crown+.27*curl);
+          float temple=smoothstep(.11,.20,abs(local.x));
+          col=mix(col,honey,.21+.26*temple-.12*envelope);
+          float bevel=stroke(s-.38-.1*sin(5.*t+k),.044,.105+aa);
+          col=mix(col,silk,bevel*(.14*crown+.23*curl)*detail);
+          col*=1.-.17*gate*detail*stroke(s-.055,.015,aa+.03);
+        }
         vec3 amber=silk*vec3(1.12,.86,.72)+vec3(.15,.049,.021);
         col=mix(col,amber,rim*(.058+.32*lip*(.32+.68*throughLight)));
         float crop=1.-smoothstep(.695,.715,dye);

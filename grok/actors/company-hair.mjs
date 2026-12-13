@@ -17,6 +17,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
     short = cropped.has(alias),
     scout = alias === 'pathfinder'
   const trailing = long || alias === 'augur'
+  const gold = alias === 'goldveil'
   const smith = alias === 'ironwright'
   const lead = scout || smith || alias === 'marshal' || alias === 'runekeeper'
   if (lead) leadLocks(brush, head, loose, alias)
@@ -201,7 +202,22 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
           thorn ? 0.116 - 0.038 * f : 0.168 - 0.053 * f,
         ]
       }
-      if (shaped && alias !== 'runekeeper') {
+      // Goldveil's lengths fall beside the jaw first. Turn over the
+      // shoulder below the chin, with a tighter return on the fine lock.
+      if (gold) {
+        framing.splice(
+          2,
+          5,
+          [s * (0.193 + 0.016 * f), 0.085, 0.093 - 0.035 * f],
+          [s * (0.201 + 0.024 * f), 0.015, 0.078 - 0.038 * f],
+          [s * (0.195 + 0.029 * f), -0.074, 0.072 - 0.049 * f],
+          [s * (0.201 + 0.038 * f), -0.141, 0.101 - 0.05 * f],
+          [s * (0.229 + 0.044 * f), -0.195, 0.169 - 0.043 * f],
+          [s * (0.236 + 0.046 * f), -0.253, 0.237 - 0.048 * f],
+          [s * (0.211 + 0.088 * f), -0.327 + 0.024 * f, 0.265 - 0.019 * f],
+          [s * (0.181 + 0.1 * f), -end * (dominant ? 1 : 0.91), 0.256],
+        )
+      } else if (shaped && alias !== 'runekeeper') {
         // Thin the inner jaw-line strand and curl the outer strand back
         // towards the ear. Keep the moving tips below the lower eyelid.
         if (scout && i) continue
@@ -297,9 +313,11 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
           const t = i / 27,
             a = t * 18 + (j * tau) / 3
           path.push([
-            s * (0.167 + 0.047 * Math.sin(Math.PI * t) + 0.02 * Math.cos(a)),
+            s * (0.167 + 0.047 * Math.sin(Math.PI * t) + 0.02 * Math.cos(a) +
+              (gold ? 0.018 * (1 - T.MathUtils.smoothstep(t, 0.08, 0.28)) : 0)),
             0.11 - t * (alias === 'goldveil' ? 0.65 : 0.48),
-            0.092 + 0.122 * t + 0.02 * Math.sin(a),
+            0.092 + 0.122 * t + 0.02 * Math.sin(a) -
+              (gold ? 0.052 * Math.sin(Math.PI * t) ** 2 : 0),
           ])
         }
         ribbon(loose, path, 0.021, 0.77 + 0.17 * j)
@@ -367,9 +385,9 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
         surface(uFor(s * 1.32), 0.76),
         [s * 0.204, 0.132, 0.098],
         [s * 0.214, 0.037, 0.115],
-        [s * 0.201, -0.046, 0.131],
+        [s * 0.201, -0.046, gold ? 0.078 : 0.131],
         // Sweep the scout's temple curl forward of the rising storm flap.
-        scout ? [s * 0.228, -0.113, 0.157] : [s * 0.228, -0.139, 0.139],
+        scout ? [s * 0.228, -0.113, 0.157] : [s * 0.228, -0.139, gold ? 0.066 : 0.139],
       ],
       0.005,
       1.04,
