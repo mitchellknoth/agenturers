@@ -3,6 +3,7 @@ import { runeTrainingOpen } from './rune-rules.mjs'
 import { regentId, hallAction, inHall, hallView, bellTurn, forfeitBell, settleBell } from './hunt-hall.mjs'
 import { crossings, nearestPass, stride } from './crossings.mjs'
 import { lodgeSurvey } from './survey.mjs'
+import { lightTable, lightReview, placeLight, stand } from './keep-light.mjs'
 import { PartyWaits } from './world-waits.mjs'
 import { z } from 'zod'
 import { assistTables, payGuests, readAssists, rememberTurn } from './assists.mjs'
@@ -55,7 +56,11 @@ export const joinSchema = z.strictObject({
 })
 export const watchSchema = z.strictObject({ id, replay: z.boolean().optional() })
 export const actShape = {
-  action: z.enum(['move', 'strike', 'guard', 'mark', 'rest', 'attune', 'party', 'engage', 'flee', 'train', 'assign', 'pin_bell', 'mount_pennant']),
+  action: z.enum(['move', 'strike', 'guard', 'mark', 'rest', 'attune', 'party', 'engage', 'flee', 'train', 'assign', 'pin_bell', 'mount_pennant', 'keep_light']),
+  light: z.strictObject({
+    choice: z.enum(['leave', 'answer']),
+    generation: z.union([z.literal('initial'), z.uuidv4()])
+  }).optional().describe('Only keep_light. Copy the exact reviewed tactics.keepLight.offer with the same expectedHero and rev. No expedition.'),
   party: partySchema.optional(),
   signal: guardSignal,
   watchfire: watchfireKind.optional().describe('Personal lesson in town. Only with train, expectedHero and rev. No member, skill, drill or expedition. Requires inspect_world tactics.watchfire.canTrain. Flare marks the guardian for all for 8s. Shelter prepares Cover against the next counter on Strike or Mark. Learn one or switch freely.'),
@@ -79,6 +84,8 @@ export const actShape = {
     .optional()
 }
 export const actSchema = z.strictObject(actShape).refine((a) => {
+  if (a.light || a.action === 'keep_light')
+    return a.action === 'keep_light' && !!a.light && Object.keys(a).every(k => ['action','rev','light'].includes(k))
   const move = a.action === 'move'
   if (a.watchfire) return a.action === 'train' && Object.keys(a).every(k => ['action','rev','watchfire'].includes(k))
   const combat = ['strike', 'mark', 'engage'].includes(a.action)
@@ -135,6 +142,7 @@ function receiptFields(a, grant) {
   if (a.guardCall) return ['shield', a.guardCall, a.action, a.target, a.shieldQuote?.damage, a.shieldQuote?.cost]
   if (a.opener) return ['engage', a.target, a.opener]
   switch (a.action) {
+    case 'keep_light': return ['keep_light', a.light.choice, a.light.generation]
     case 'assign': return ['assign', a.member, a.controller]
     case 'party': return ['party', a.party]
     case 'train': return a.drill
@@ -396,6 +404,7 @@ export class WorldRoom {
       CREATE TABLE IF NOT EXISTS hits(enemy TEXT,player TEXT,time INTEGER,PRIMARY KEY(enemy,player));
       CREATE TABLE IF NOT EXISTS companion_credit(enemy TEXT,life INTEGER,captain TEXT,guest TEXT,time INTEGER,PRIMARY KEY(enemy,life,captain,guest));
       ${assistTables}
+      ${lightTable}
       CREATE TABLE IF NOT EXISTS sigil_record(player TEXT PRIMARY KEY,rev INTEGER NOT NULL,choice TEXT,moments TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS hero_replay(player TEXT NOT NULL,rev INTEGER NOT NULL,entry TEXT NOT NULL,PRIMARY KEY(player,rev));
       CREATE TABLE IF NOT EXISTS watchfire_room(id INTEGER PRIMARY KEY CHECK(id=1),salt TEXT NOT NULL);
@@ -487,6 +496,7 @@ export class WorldRoom {
     if (p.rev - startRev >= 24) return 'revision_limit'
     if (this.first('SELECT learnedRev FROM watchfire WHERE player=?', p.id)?.learnedRev > startRev) return 'training_changed'
     if (this.first('SELECT runeRev FROM parties WHERE player=?', p.id)?.runeRev > startRev) return 'rune_changed'
+    if (this.first('SELECT placedRev FROM keep_lights WHERE player=? AND placedRev>?', p.id, startRev)) return 'light_changed'
     // At most 23 accepted actions since the baseline, all within replay retention.
     const stop = this.first(
       `SELECT json_extract(entry,'$.action') AS action FROM hero_replay
@@ -581,7 +591,7 @@ export class WorldRoom {
         if (!p) throw new WorldError(401, 'Invalid bearer.')
         // A public ID can narrow the bearer to a watched save, never grant access.
         const expected = req.headers.get('x-expected-hero')
-        if ((hallAction(body.action) || body.guardCall || body.signal || body.watchfire || body.opener || (body.action === 'train' && body.member === 'Runekeeper')) && !expected) throw new WorldError(400, 'Pin the captain with expectedHero.')
+        if ((body.action === 'keep_light' || hallAction(body.action) || body.guardCall || body.signal || body.watchfire || body.opener || (body.action === 'train' && body.member === 'Runekeeper')) && !expected) throw new WorldError(400, 'Pin the captain with expectedHero.')
         if (body.expedition && !expected) throw new WorldError(400, 'An expedition requires expectedHero.')
         if (expected && expected !== p.id)
           throw new WorldError(409, 'This token belongs to a different hero. Stop this quest.')
@@ -766,7 +776,14 @@ export class WorldRoom {
     const regions = hunts.map((h) => ({ ...h, ...huntStates.get(h.id), earned: earned.has(h.id) }))
     const routes = owner && inspect && crossings(self, mode, reach, regions, enemies)
     const assists = owner && inspect && readAssists(this.sql, id)
+    const keepLight = !briefAction && stand(this)
+    const review = owner && inspect && lightReview(this, keepLight, hero, mode, now, earned.has('e-39'))
+    if (review?.offer) {
+      available.push('keep_light')
+      afterCooldown.push('keep_light')
+    }
     const tactics = {
+      ...(review && { keepLight: review }),
       ...(assists && { assists }),
       ...((lesson || canTrain) && { watchfire: { kind: null, learnedRev: null, ...lesson, canTrain, formation } }),
       ...(routes && { crossings: routes }),
@@ -860,7 +877,7 @@ export class WorldRoom {
         return event
       })
     const sigilRecord = sigilHistory && readSigilRecord(this, self)
-    return { ...(sigilRecord && { sigilRecord }), self, players, enemies, events, actions: available, tactics, hunts: regions, ...partyView }
+    return { keepLight, ...(sigilRecord && { sigilRecord }), self, players, enemies, events, actions: available, tactics, hunts: regions, ...partyView }
   }
   event(actor, target, action, amount, x, z, companion = null, signal = null) {
     this.sql.exec(
@@ -883,6 +900,8 @@ export class WorldRoom {
   }
   act(p, a, now, changed, grant, route) {
     const window = a.expedition
+    const lighting = a.action === 'keep_light'
+    if (lighting && (window || grant)) throw new WorldError(409, 'Use your own save outside an expedition.')
     if (a.guardCall && (grant || window))
       throw new WorldError(409, 'Shield Calls are independent captain decisions.')
     const fields = receiptFields(a, grant)
@@ -938,10 +957,13 @@ export class WorldRoom {
     const before = replayState(p)
     if (grant && (!battle || !battle.slot || mode.party[battle.slot].name !== grant.member))
       throw new WorldError(409, 'Wait for the assigned battle slot.')
-    if (mode && !hallAction(a.action) && !partyActions(p, mode, sigilChoices(p)).includes(a.action))
+    if (mode && !lighting && !hallAction(a.action) && !partyActions(p, mode, sigilChoices(p)).includes(a.action))
       throw new WorldError(409, 'Action unavailable. Inspect current battle and town.')
     let combat
-    if (hallAction(a.action)) {
+    if (lighting) {
+      if (!placeLight(this, p, mode, now, a.light))
+        throw new WorldError(409, 'Light unavailable or changed. Inspect again before choosing.')
+    } else if (hallAction(a.action)) {
       if (!inHall(p, mode)) throw new WorldError(409, 'Visit Dawnpost with a living party outside battle.')
       const accepted = a.action === 'pin_bell'
         ? this.first("INSERT INTO bell_contract(player,status) VALUES(?,'pinned') ON CONFLICT DO NOTHING RETURNING player", p.id)
@@ -1046,7 +1068,7 @@ export class WorldRoom {
     if (actions.includes(a.action) || ['engage', 'flee', 'attune'].includes(a.action))
       entry.via = grant ? 'companion_turn' : route
     rememberSigil(this, p.id, entry, enemyLife)
-    if (!hallAction(a.action)) this.sql.exec(
+    if (!lighting && !hallAction(a.action)) this.sql.exec(
       'INSERT INTO hero_replay(player,rev,entry) VALUES(?,?,?)',
       p.id,
       after.rev,
