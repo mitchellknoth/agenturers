@@ -1,3 +1,4 @@
+import { deliveryFor, styles } from './pilot-lines.mjs'
 import { betweenTurns, byline, decisionBy } from './decisions.mjs'
 import { battleScenes, storyboard } from './battle-scenes.mjs'
 import { portrait } from './company.mjs'
@@ -26,7 +27,7 @@ export function fieldJournal({ self, replay }, shots, jump, perform) {
     const part = scenes[choose.selectedIndex]
     if (!panel.open || !part) return
     panel.close()
-    perform(storyboard(part, replay, shots))
+    perform(storyboard(part, replay, shots, self))
   }
   const first = replay[0].before
   document.getElementById('journalLevels').textContent =
@@ -49,7 +50,9 @@ export function fieldJournal({ self, replay }, shots, jump, perform) {
     // setup and costs from the replay captions instead of recomputing damage.
     const description = action === 'engage' ? 'Engage' + (entry.opener ? ' · ' + entry.opener + ' opens' : '') :
       shots[i].details
-    body.append(title, label('span', description))
+    const delivery = deliveryFor(entry, self)
+    const style = delivery ? styles[delivery] + ' · ' : ''
+    body.append(title, label('span', style + description))
     const via = byline(entry)
     const setup = ['party', 'assign', 'train'].includes(action)
     const order = via || (setup ? '' : 'Source unrecorded')

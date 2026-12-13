@@ -47,10 +47,10 @@ with sync_playwright() as pw:
     for seat, guest in guests.items():
         act("assign", member=seat, controller=guest["self"]["id"])
     act("engage", target="e-0")
-    act("strike", target="e-0")
+    act("strike", target="e-0", delivery="measured")
     act("guard", guest="Ironwright")
     act("mark", direct=True, target="e-0")
-    act("strike", guest="Runekeeper", target="e-0")
+    act("strike", guest="Runekeeper", target="e-0", delivery="bold")
     assert state["self"]["xp"] == 25
     act("move", x=-9, z=3)
     if not state["battle"]:
@@ -123,15 +123,20 @@ with sync_playwright() as pw:
     expect(find("#journalLevels")).to_contain_text("Lv 1 → 2 · 0 → 50 XP")
     expect(find("#journalSteps p")).to_have_text("Between turns · Captain +25 XP · Level 2")
     expect(find('[data-command="linked"]')).to_have_count(2)
+    expect(steps.nth(4)).to_contain_text("Measured")
     expect(steps.nth(5)).to_contain_text("Ironwright")
     expect(steps.nth(6)).to_contain_text("Captain cover · Direct")
     expect(steps.nth(7)).to_contain_text("Captain +25 XP")
+    expect(steps.nth(7)).to_contain_text("Bold")
+    expect(steps.nth(6)).not_to_contain_text("Bold")
+    expect(steps.nth(6)).not_to_contain_text("Measured")
     assert all(s not in journal.inner_text() for s in secrets)
     capture("shared")
     # The dramatization works on this recording. It never forwards a
     # command or changes the live captain. Reduced motion uses still poses.
     choose = find("#chooseScene")
     expect(find("#chooseScene option")).to_have_count(2)
+    expect(choose.locator("option").first).to_contain_text("1–4 · Wraith")
     choose.select_option(index=0)
     find("#playScene").press("Enter")
     expect(find("#play")).to_be_focused()
@@ -148,6 +153,22 @@ with sync_playwright() as pw:
         expect(find("#view")).to_be_visible()
         expect(find("#status")).to_be_hidden()
         expect(find("#play")).to_have_text("Play")
+        style = ["Measured", None, None, "Bold"][i]
+        if style:
+            expect(find("#sceneSlate")).to_contain_text("Scripted · " + style)
+            expect(find("#caption")).to_have_text("Wait for my hand." if i == 0 else "In ink and thunder!")
+            assert style in find("#seek").get_attribute("aria-valuetext")
+            for w,h in [(320,568),(568,280),(390,844),(1280,720)]:
+                page.set_viewport_size(dict(width=w,height=h))
+                page.wait_for_function("view.width===innerWidth && view.height===innerHeight")
+                assert find("#sceneSlate").evaluate("""slate=>{
+                    const s=slate.getBoundingClientRect(), b=document.getElementById("leaveScene").getBoundingClientRect()
+                    return s.x>=0 && s.right<=b.left && s.bottom<=innerHeight
+                }"""), (w,h,style)
+                if w==320:
+                    capture("reading-"+style)
+        else:
+            expect(find("#sceneSlate")).to_contain_text("Scripted dialogue")
         capture("line-" + name)
         step()
         expect(find("#caption")).to_contain_text("Turn " + str(i+1) + " · " + name)

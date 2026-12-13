@@ -1,3 +1,4 @@
+import { styles } from './pilot-lines.mjs'
 import './theater.css'
 import { sequence } from './replay.mjs'
 import { byline } from './decisions.mjs'
@@ -96,7 +97,8 @@ export function theater(world, paint, request, resume, notice) {
     $('back').disabled = position === 0
     $('advance').disabled = position === recording.length - 1
     $('count').textContent = position + 1 + ' / ' + recording.length
-    $('sceneSlate').textContent = shot.line ? 'Scripted dialogue · ' + $('count').textContent : ''
+    const cue = shot.delivery ? 'Scripted · ' + styles[shot.delivery] : 'Scripted dialogue'
+    $('sceneSlate').textContent = shot.line ? cue + ' · ' + $('count').textContent : ''
     seek.value = position + 1
     seek.setAttribute(
       'aria-valuetext',
