@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { storyAtRest } from './trail-stories.mjs'
 import { pilots } from './pilots.mjs'
 import { atBridge } from './dialogue.mjs'
 import { dialogueShot } from './dialogue-stage.mjs'
@@ -65,6 +66,45 @@ test('closed lips, open vowels, teeth and breath have distinct holds at the righ
     performanceAt(line, t + 1)
     assert.deepEqual(first, performanceAt(line, t))
   }
+})
+
+test('a smile answers its word instead of an unrelated stress in the line', () => {
+  for (let offset = 0; offset < pilots.length; offset++) {
+    const party = Array.from({ length: 4 }, (_, i) => pilots[(offset + i) % pilots.length])
+    for (const kills of [0, 1]) {
+      const play = storyAtRest({ town: null, party, self: { ...party[0], kills, hp: 84, maxHp: 90 } })
+      const line = play.lines.find(l => l.to === 'grin' && l.jolt === undefined)
+      assert.ok(line && line.change > 0.5)
+      const sample = dt => performanceAt(line, line.change + dt)
+      const first = sample(-0.16)
+      assert.ok(first.blink < 0.08, line.speaker + ' looked away before ' + line.text)
+      assert.ok(sample(0.24).blink > 0.96)
+      assert.ok(sample(0.24).smile > first.smile)
+      const finish = performanceAt(line, line.duration)
+      assert.ok(finish.blink < 0.01 && finish.smile > 0.7)
+      assert.equal(performanceAt(line, 0, true).blink, 0)
+    }
+  }
+})
+
+test('a change of thought reads eyes first and leaves the consonants in time', () => {
+  const talk = (direction) => scoreLine('Marshal', 'concern', 'Wait… Back here!', 'uEt mAs iA', direction)
+  const first = talk()
+  const turn = talk({ to: 'alert', change: 1 })
+  const t = turn.change
+  const before = performanceAt(first, t), during = performanceAt(turn, t)
+  assert.ok(before.brow - during.brow > 0.65)
+  assert.ok(before.wide - during.wide > 0.1)
+  assert.ok(Math.abs(before.smile - during.smile) < 0.06)
+  assert.ok(performanceAt(turn, t + 0.5).brow < -0.6)
+  assert.equal(turn.duration, first.duration)
+  for (let i = 0; i < turn.duration * 60; i++) {
+    const a = performanceAt(turn, i / 60), b = performanceAt(first, i / 60)
+    for (const key of ['open', 'round', 'teeth', 'tongue']) assert.equal(a[key], b[key])
+  }
+  const pivot = scoreLine('Pathfinder', 'grin', 'Hey! Wait for me.', 'E uEt fa mi', { to: 'concern', change: 1 })
+  for (let t = pivot.change + 0.45; t < pivot.duration; t += 0.02)
+    assert.ok(performanceAt(pivot, t).blink < 0.05)
 })
 
 test('the puppy interrupts the line and changes the face before the last syllable', () => {
