@@ -158,6 +158,15 @@ with sync_playwright() as pw:
             expect(find("#sceneSlate")).to_contain_text("Scripted · " + style)
             expect(find("#caption")).to_have_text("Wait for my hand." if i == 0 else "In ink and thunder!")
             assert style in find("#seek").get_attribute("aria-valuetext")
+            for w,h in [(320,568),(568,280),(390,844),(1280,720)]:
+                page.set_viewport_size(dict(width=w,height=h))
+                page.wait_for_function("view.width===innerWidth && view.height===innerHeight")
+                assert find("#sceneSlate").evaluate("""slate=>{
+                    const s=slate.getBoundingClientRect(), b=document.getElementById("leaveScene").getBoundingClientRect()
+                    return s.x>=0 && s.right<=b.left && s.bottom<=innerHeight
+                }"""), (w,h,style)
+                if w==320:
+                    capture("reading-"+style)
         else:
             expect(find("#sceneSlate")).to_contain_text("Scripted dialogue")
         capture("line-" + name)
