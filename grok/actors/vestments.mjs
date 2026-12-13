@@ -306,33 +306,73 @@ function stormFlap(w, arm, material, side) {
   function flap(u, t, offset = 0) {
     const a = lerp(-0.64, 3.91, u)
     const fall = t * 1.61
-    const r = 0.024 + 0.084 * Math.sin(fall) + offset
+    const roll = Math.sin(12 * u + 2.1 * t)
+    const r = 0.023 + 0.084 * Math.sin(fall) + 0.007 * roll * t + offset
     return [
       side * (Math.sin(a) * r - 0.022 * (1 - t)),
-      0.082 - 0.099 * (1 - Math.cos(fall)) - 0.055 * t * t - 0.022 * t * Math.cos(a + 0.19),
+      0.079 + offset * (1 - t) - 0.104 * (1 - Math.cos(fall)) - (0.05 + 0.022 * roll) * t * t - 0.024 * t * Math.cos(a + 0.19),
       Math.cos(a) * r,
     ]
   }
   surface(arm, 'stormFlap', material, 24, 10, (u, t) => [
-    ...flap(u, t),
+    ...flap(u, t, -0.002),
     0.028 + 0.249 * u,
-    0.361 + 0.201 * t,
+    0.486 + 0.100 * t,
     1,
   ])
-  // The storm cape continues across the articulated shoulder. Give the
-  // waxed panel a cut on the bias so the pale lining peeks out on the turn.
+  // Sweep a pressed fold from the throat down the back of the cape.
+  const crease = (u) => 0.73 - 0.34 * Math.sin(5.8 * u) - 0.39 * u
+  const tuck = (u, t) => {
+    const span = Math.sin(Math.PI * clamp((u - 0.05) / 0.49, 0, 1))
+    return span * Math.exp(-158 * (t - 0.56 - 0.39 * u) ** 2)
+  }
   w.shell(arm, (u, t) => {
-    const bias = t - (0.67 - 0.5 * u)
-    const highlight = 0.19 + 0.29 * (1 - t) + 0.31 * Math.exp(-66 * (bias + 0.11) ** 2)
-    return new T.Color(0x46523d).lerp(new T.Color(0x97a477), highlight)
-      .multiplyScalar(1 - 0.29 * Math.exp(-48 * bias ** 2)).getHex()
-  },
-    24, 5, (u, t) => {
-      const seam = 0.22 + 0.48 * u + 0.11 * Math.sin(u * Math.PI)
-      return flap(u, lerp(seam, 0.971, t), 0.0018)
-    }, true)
-  w.shell(arm, 0xd0c8a0, 24, 1, (u, t) => flap(u, 0.958 + 0.043 * t, 0.0015), true)
-  w.shell(arm, 0xb3ab55, 24, 1, (u, t) => flap(u, 1, -0.017 * t), true)
+    const d = t - crease(u)
+    const light = 0.07 + 0.36 * (1 - t) + 0.53 * Math.exp(-75 * (d + 0.11) ** 2)
+    return new T.Color(0x314237).lerp(new T.Color(0x93a472), light)
+      .multiplyScalar(1 - 0.50 * Math.exp(-93 * (d - 0.04) ** 2) - 0.52 * tuck(u, t)).getHex()
+  }, 24, 14, (u, t) => {
+    const ridge = 0.005 * Math.exp(-80 * (t - crease(u) + 0.12) ** 2)
+    return flap(u, t, 0.002 + ridge + 0.006 * tuck(u, t + 0.081))
+  }, true)
+  // A turned edge follows the ridge and tapers into the back fold.
+  w.shell(arm, 0x3b5140, 20, 2, (s, t) => {
+    const u = s * 0.57
+    return flap(u, crease(u) + (0.032 + 0.102 * t) * (1 - s * 0.72), 0.004)
+  }, true)
+  w.shell(arm, 0xc3b886, 20, 1, (s, t) => {
+    const u = s * 0.57
+    return flap(u, crease(u) + 0.037 * t * (1 - s * 0.72), 0.005)
+  }, true)
+  w.shell(arm, 0xd0c8a0, 24, 1, (u, t) => flap(u, 0.96 + 0.04 * t, 0.003), true)
+  w.shell(arm, 0xb3ab55, 24, 1, (u, t) => flap(u, 1, 0.003 - 0.023 * t), true)
+}
+
+// Ironwright’s folded leather shoulder follows the sleeve through the reach.
+// Turn the binding under to the fitted sleeve instead of leaving an open lip.
+function smithFold(w, arm, side) {
+  function panel(u, t, lift = 0) {
+    const a = lerp(-0.71, 3.84, u)
+    const fold = Math.sin(Math.PI * t)
+    const r = 0.011 + 0.081 * Math.sin(1.72 * t) + 0.007 * fold * Math.sin(12 * u + 2 * t) + lift
+    return [
+      side * (r * Math.sin(a) - 0.021 * (1 - t)),
+      0.060 - 0.081 * (1 - Math.cos(1.69 * t)) - (0.018 + 0.024 * u + 0.009 * Math.sin(9 * u)) * t * t,
+      (r + 0.005) * Math.cos(a) - 0.006 * t,
+    ]
+  }
+  w.shell(arm, (u, t) => {
+    const d = t - 0.41 - 0.28 * u
+    const light = 0.90 - 0.56 * t + 0.25 * Math.exp(-52 * (d + 0.18) ** 2)
+    return new T.Color(0x554858).lerp(new T.Color(0xffebd7), light)
+      .multiplyScalar(1 - 0.42 * Math.exp(-75 * d ** 2)).getHex()
+  }, 24, 10, (u, t) => panel(u, t), true)
+  // The narrow facing follows the load line of the cross-body strap.
+  w.shell(arm, 0x564759, 2, 9, (u, t) => panel(0.265 + 0.054 * u + 0.096 * t, 0.14 + 0.7 * t, 0.002), true)
+  w.shell(arm, 0xc8b5a0, 1, 9, (u, t) => panel(0.275 + 0.008 * u + 0.096 * t, 0.14 + 0.7 * t, 0.003))
+  w.shell(arm, 0x372c41, 24, 1, (u, t) => panel(u, 1, -0.037 * t), true)
+  w.shell(arm, 0x655567, 24, 1, (u, t) => panel(u, 0.84 + 0.16 * t, 0.0015), true)
+  w.shell(arm, 0xc8b5a0, 24, 1, (u, t) => panel(u, 0.855 + 0.043 * t, 0.0024))
 }
 
 // The outer thirds of each swatch hold the epaulet and sleeve folds. The
@@ -373,6 +413,10 @@ export function sleeve(w, arm, hand, side, style) {
     const radius =
       r * (shoulder + fullness * (1 + fold)) +
       (rolled || windbreaker ? 0.01 * Math.sin(v * Math.PI) ** 2 : 0)
+    if (windbreaker) {
+      const seat = 1 - 0.095 * smoothstep(y, -0.112, 0.034)
+      return [Math.sin(a) * radius * seat, y, Math.cos(a) * radius * 1.112 * seat]
+    }
     if (rolled) {
       // The sleeve is supported at the seam. Drop the outer shoulder,
       // slim the bicep and let the cloth gather just above the rolled cuff.
@@ -408,14 +452,16 @@ export function sleeve(w, arm, hand, side, style) {
     // over the sleeve, its back sweeps down behind the deltoid.
     if (windbreaker) {
       stormFlap(w, arm, textile, side)
+    } else if (tile === 1 && wide) {
+      smithFold(w, arm, side)
     } else if (wide || (cuirass && tile !== 1)) {
       const edge = (u, v, lift = 0) => {
         const a = lerp(-0.59, 3.51, u)
-        const fall = tile === 1 ? 0.095 : cuirass ? (wide ? 0.146 : 0.101) : scout ? 0.156 : 0.121
+        const fall = cuirass ? (wide ? 0.146 : 0.101) : scout ? 0.156 : 0.121
         const angle = v * 1.85
         const breadth = shoulder + fullness + (wide ? 0.019 : 0.011)
         const r = (0.18 + 0.89 * Math.sin(angle)) * breadth + lift
-        const split = (tile === 1 ? 0.003 : 0.009) * Math.sin(u * Math.PI * 4) ** 2
+        const split = 0.009 * Math.sin(u * Math.PI * 4) ** 2
         const x = side * (Math.sin(a) * r + (wide ? 0.011 : 0.004) * v * v - 0.016 * (1 - v))
         const y =
           0.061 -
@@ -428,7 +474,7 @@ export function sleeve(w, arm, hand, side, style) {
       surface(arm, 'epaulet', textile, 24, 10, (u, v) => [
         ...edge(u, v),
         0.5 + side * (0.486 - 0.287 * u),
-        v * (tile === 1 ? 0.194 : 0.46),
+        v * 0.46,
         1,
       ])
       w.shell(arm, gold, 24, 1, (u, t) => edge(u, 0.987 + 0.013 * t, 0.0007))
