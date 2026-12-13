@@ -919,11 +919,19 @@ export class WorldRoom {
         throw new WorldError(409, 'Wait for the assigned companion.')
       const allowed = reviewed ? ['strike', 'mark', 'guard', 'rest', 'flee'] : ['move', 'engage', 'attune', 'rest']
       if (!allowed.includes(a.action)) throw new WorldError(409, 'Action unavailable in this expedition.')
+      // A Watchfire quote cannot be validated against an expired life.
+      if (ended && a.signal) throw new WorldError(409, 'Personal Guard changed. Inspect again.')
       if (ended) throw new Replan(409, 'Expedition battle changed.')
     }
     if (a.signal && (!battle || (!grant && battle.slot !== 0)))
       throw new WorldError(409, 'A personal Guard needs your own active seat.')
-    if (!a.guardCall && p.ready > now) throw new Replan(429, 'Action cooling down.')
+    // An unspent action is recoverable only after its permanent requirements pass.
+    // A personal Guard needs the current counter and lesson checks inside fight().
+    if (!window && !a.guardCall && p.ready > now) throw new WorldError(429, 'Action cooling down.')
+    const openingSlot = a.action === 'engage' ? this.checkEngage(p, mode, a, now) : 0
+    if (a.action === 'attune' && !sigilChoices(p).includes(a.sigil))
+      throw new WorldError(409, 'Sigil unavailable. Inspect tactics.sigils.')
+    if (window && !a.signal && p.ready > now) throw new Replan(429, 'Action cooling down.')
     if (!p.hp && a.action !== 'rest') throw new WorldError(409, 'Rest to respawn.')
     changed.add(p.id)
     const before = replayState(p)
@@ -978,16 +986,7 @@ export class WorldRoom {
       this.sql.exec('UPDATE parties SET ' + a.member.toLowerCase() + '=? WHERE player=?', a.skill, p.id)
       this.event(p.id, p.id, 'train', 0, p.x, p.z)
     } else if (a.action === 'engage') {
-      if (!mode) throw new WorldError(409, 'Form a party in town.')
-      const row = this.first('SELECT * FROM enemies WHERE id=?', a.target)
-      const enemy = row && enemyAt(row, now)
-      if (!enemy) throw new WorldError(409, 'Enemy unavailable or out of range.')
-      if (!enemy.hp || Math.hypot(p.x - enemy.x, p.z - enemy.z) > roles[p.role].reach)
-        throw new Replan(409, 'Enemy unavailable or out of range.')
-      const slot = a.opener ? mode.party.findIndex(member => member.name === a.opener) : 0
-      if (a.opener && (p.level < 4 || slot < 1))
-        throw new WorldError(409, 'Take Point requires level 4 and an active companion.')
-      combat = this.startBattle(p.id, a.target, slot)
+      combat = this.startBattle(p.id, a.target, openingSlot)
       if (a.opener) combat.opener = a.opener
       this.event(p.id, a.target, 'engage', 0, p.x, p.z)
     } else if (a.action === 'flee') {
@@ -1015,8 +1014,6 @@ export class WorldRoom {
       p.guard = 1
       this.event(p.id, p.id, 'guard', 0, p.x, p.z)
     } else if (a.action === 'attune') {
-      if (!sigilChoices(p).includes(a.sigil))
-        throw new WorldError(409, 'Sigil unavailable. Inspect tactics.sigils.')
       this.sql.exec('UPDATE players SET sigil=? WHERE id=?', a.sigil, p.id)
       this.event(p.id, p.id, 'attune', 0, p.x, p.z)
     } else if (a.action === 'rest') {
@@ -1053,6 +1050,18 @@ export class WorldRoom {
     this.sql.exec('DELETE FROM hero_replay WHERE player=? AND rev<=?', p.id, after.rev - 24)
     this.sql.exec('INSERT INTO receipts VALUES(?,?,?)', p.id, a.rev, key)
     this.sql.exec('DELETE FROM receipts WHERE player=? AND rev<=?', p.id, a.rev - 16)
+  }
+  checkEngage(p, mode, a, now) {
+    if (!mode) throw new WorldError(409, 'Form a party in town.')
+    const slot = a.opener ? mode.party.findIndex(member => member.name === a.opener) : 0
+    if (a.opener && (p.level < 4 || slot < 1))
+      throw new WorldError(409, 'Take Point requires level 4 and an active companion.')
+    const row = this.first('SELECT * FROM enemies WHERE id=?', a.target)
+    if (!row) throw new WorldError(409, 'Enemy unavailable or out of range.')
+    const enemy = enemyAt(row, now)
+    if (!enemy.hp || Math.hypot(p.x - enemy.x, p.z - enemy.z) > roles[p.role].reach)
+      throw new Replan(409, 'Enemy unavailable or out of range.')
+    return slot
   }
   move(p, a, now, mode) {
     const dx = a.x - p.x,
@@ -1102,6 +1111,7 @@ export class WorldRoom {
       if (!eligibleOwner(owner) || lesson?.kind !== signal || lesson.learnedRev !== a.signal.learnedRev ||
           !basis || Object.entries(basis).some(([key,value]) => a.signal[key] !== value))
         throw new WorldError(409, 'Personal Guard changed. Inspect again.')
+      if (p.ready > now) throw new Replan(429, 'Action cooling down.')
       if (signal === 'flare') this.sql.exec('UPDATE enemies SET marked=? WHERE id=?',now+8000,e.id)
     }
     let answered, opened

@@ -674,6 +674,14 @@ test('independent workerd SDK sessions wait for committed party turns and revoca
   })
   assert.ok(stale.isError)
   assert.equal(stale.content[0].text, 'REPLAN 409 Expedition battle changed.')
+  const expiredSignal = await guest('companion_turn', {
+    ...auth(g), captain: l.self.id, rev: 9, action: 'guard',
+    expedition: { ...ready.expedition, startRev: 7 },
+    signal: { kind: 'flare', captain: l.self.id, rev: 9, target: 'e-0',
+      hp: 1, cost: 1, binding: '0'.repeat(64), learnedRev: 0 }
+  })
+  assert.ok(expiredSignal.isError)
+  assert.doesNotMatch(expiredSignal.content[0].text, /REPLAN/)
   const wrongSeat = await lead('act_in_world', {
     ...auth(l), rev: 9, action: 'rest', expedition: { ...ready.expedition, startRev: 7 }
   })
@@ -686,7 +694,7 @@ test('independent workerd SDK sessions wait for committed party turns and revoca
   assert.ok(unavailable.isError)
   assert.equal(unavailable.content[0].text, 'REPLAN 409 Enemy unavailable or out of range.')
   for (const overrides of [
-    { expedition: undefined }, { expectedHero: g.self.id }, { rev: 8 }, { target: 'e-99' },
+    { expedition: undefined }, { expectedHero: g.self.id }, { rev: 8 }, { target: 'e-99' }, { opener: 'Glasswing' },
     { expedition: { ...missed.expedition, battleTarget: 'e-2' } }
   ]) {
     const denied = await lead('act_in_world', { ...auth(l), ...missed, ...overrides })

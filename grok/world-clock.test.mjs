@@ -1156,6 +1156,10 @@ test('only expedition action cooldown allows a new decision, never a stale revis
   assert.deepEqual(await early.json(), { error: 'Action cooling down.', replan: true })
   for (const refused of [
     await act({ ...second, expedition: undefined }),
+    await act({ ...second, action: 'engage', target: 'e-99' }),
+    await act({ ...second, action: 'engage', target: 'e-0', opener: 'Pathfinder' }),
+    await act({ ...second, action: 'engage', target: 'e-39', opener: 'Glasswing' }),
+    await act({ ...second, action: 'attune', sigil: 'stone' }),
     await act({ ...first, action: 'move', x: 1, z: 1 }),
     await act(second, 'wrong')
   ]) {
@@ -3040,6 +3044,14 @@ test('only the active owner can use a reviewed Watchfire Guard within the marked
   const original = await proposal()
   assert.deepEqual(Object.keys(original.signal).sort(),
     ['binding','captain','cost','hp','kind','learnedRev','rev','target'].sort())
+  const expedition = { startRev: 2, startKills: 0, battleTarget: target }
+  const badSignal = { ...original.signal, binding: '0'.repeat(64) }
+  const invalid = await playGuest({ ...original, signal: badSignal, expedition })
+  assert.equal(invalid.status, 409)
+  assert.equal((await invalid.json()).replan, undefined)
+  const cooling = await playGuest({ ...original, expedition })
+  assert.equal(cooling.status, 429)
+  assert.equal((await cooling.json()).replan, true)
   const stable = await basis()
   db.prepare("UPDATE watchfire SET kind='shelter' WHERE player=?").run(pilot)
   assert.deepEqual(await basis(),stable)
