@@ -166,13 +166,16 @@ test('only the recorded pilot can select delivery, even if a captain covers the 
   guest.member.controlled = true
   const spoken = cutFor([guest])[0]
   assert.equal(spoken.delivery, 'bold')
-  const original = cutFor([{ ...guest, delivery: undefined }])[0]
   for (const patch of [
     { via: 'act_in_world' }, { via: '/world/act' }, { via: undefined },
     { member: { ...guest.member, controlled: false } },
     { member: { ...guest.member, controlled: false }, via: 'act_in_world' },
     { delivery: 'constructor' }, { delivery: 'PRIVATE' }, { delivery: ['bold'] },
-  ]) assert.deepEqual(cutFor([{ ...guest, ...patch }])[0], original)
+  ]) {
+    // The route can change the credit, but cannot grant a delivery.
+    const entry = { ...guest, ...patch }
+    assert.deepEqual(cutFor([entry])[0], cutFor([{ ...entry, delivery: undefined }])[0])
+  }
   for (const type of ['mark','guard','rest']) {
     const entry = { ...turn(1, type), via: 'act_in_world' }
     assert.deepEqual(cutFor([{ ...entry, delivery:'bold' }]), cutFor([entry]))
@@ -267,4 +270,42 @@ test('public scene selectors are canonical, positive one-to-four-turn ranges', (
   assert.equal(sceneFragment([]), undefined)
   assert.equal(sceneFragment([turn(1), {action:'train'}]), '#scene=5-5')
   assert.equal(sceneFragment([{action:'train'}]), undefined)
+})
+
+test('dialogue attributes the exact decision, saving captain gains for the reaction', () => {
+  const linked = (n, action, pilot) => ({
+    ...turn(n, action, pilot), via: 'companion_turn',
+    member: { ...pilot, controlled: true, label: 'PRIVATE' },
+  })
+  const first = { ...turn(1), via: 'act_in_world', delivery: 'measured' }
+  const guard = linked(2, 'guard', pilots[1])
+  const cover = { ...linked(3, 'mark', pilots[2]), via: '/world/act' }
+  const finish = { ...linked(4, 'strike', pilots[3]), delivery: 'bold', damage: 22 }
+  Object.assign(finish.after, { xp: 50, level: 2 })
+  const entries = [first, guard, cover, finish, turn(5)]
+  const later = { ...captain, xp: 200, level: 5 }
+  const shots = sequence(later, entries)
+  const spoken = storyboard({ from: 1, to: 3 }, entries, shots, later).filter(s => s.line)
+  assert.deepEqual(spoken.map(s => [s.index, s.context, s.gain]), [
+    [1, 'Linked guest · Guard', ''],
+    [2, 'Captain cover · Mark', ''],
+    [3, 'Linked guest · Bold Strike', ''],
+    [3, 'Linked guest · Bold Strike', 'Captain +25 XP · Level 2'],
+  ])
+  assert.equal(cutFor([first])[0].context, 'Captain · Measured Strike')
+  assert.equal(cutFor([{ ...cover, via: 'act_in_world' }])[0].context, 'Captain cover · Mark')
+  assert.equal(cutFor([{ ...cover, via: 'PRIVATE' }])[0].context, 'Mark')
+  assert.equal(cutFor([turn(1, 'rest')])[0].context, 'Rest')
+  assert.equal(cutFor([{ ...first, via: 'companion_turn' }])[0].context, 'Strike')
+  for (const [via, context] of [['act_in_world', 'Captain cover · Strike'], [undefined, 'Strike']]) {
+    const end = cutFor([{ ...finish, via }]).at(-1)
+    assert.equal(end.context, context)
+    assert.equal(end.gain, 'Captain +25 XP · Level 2')
+  }
+  delete finish.after.level
+  assert.equal(cutFor([finish]).at(-1).gain, 'Captain +25 XP')
+  finish.before.xp = finish.after.xp
+  assert.equal(cutFor([finish]).at(-1).gain, '')
+  delete finish.before.xp
+  assert.equal(cutFor([finish]).at(-1).gain, '')
 })

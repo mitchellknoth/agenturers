@@ -138,6 +138,8 @@ export function theater(world, paint, request, resume, notice) {
     position = index
     shot = recording[index]
     realm.classList.toggle('speaking', Boolean(shot.line))
+    $('sceneMove').textContent = shot.context ?? ''
+    $('sceneGain').textContent = shot.gain ?? ''
     running = autoplay
     elapsed = 0
     impact = false
