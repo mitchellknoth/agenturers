@@ -199,7 +199,7 @@ export function templeFalls(brush, head, alias) {
         side * (0.132 + 0.079 * (1 - v*v) + turn * arch + 0.018 * curl +
           cross * Math.cos(theta) + ridge * Math.sin(theta) + peel),
         0.277 * v + (tip - (scout ? 0.037 : 0.021)) * t + 0.006 * arch * (u - 0.5),
-        0.089 + 0.049 * arch + (scout ? 0.043 : 0.027) * t*t +
+        0.089 + (alias === 'goldveil' ? 0.015 : 0.049) * arch + (scout ? 0.043 : 0.027) * t*t +
           0.035 * Math.sin(2*pi*t)*t - cross * Math.sin(theta) + ridge * Math.cos(theta),
       ]
     }

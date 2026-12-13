@@ -7,7 +7,7 @@ import { bakeDrape } from './drape.mjs'
 import { looseLocks } from './hair-fall.mjs'
 import { hairMaterial } from './hair-paint.mjs'
 
-export function hairBrush(loose, base, shine) {
+export function hairBrush(loose, base, shine, gilded) {
   const batches = new Map()
   const tailRanges = []
   let stroke = 31
@@ -34,7 +34,8 @@ export function hairBrush(loose, base, shine) {
     const curve = new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)))
     // The locks that turn over the collar need a round bend at the jaw.
     const segments = Math.ceil(Math.max(11, path.length * (path.length > 12 ? 1.5 : 2.3)))
-    const steps = chestLift === undefined ? segments : 2 * segments
+    // Give the two turns around Goldveil's jaw a few more rows.
+    const steps = chestLift !== undefined ? 2 * segments : gilded && bend ? 32 : segments
     const frames = Array.from({ length: steps + 1 }, (_, j) => {
       const t = j / steps,
         p = curve.getPoint(t),
@@ -70,7 +71,7 @@ export function hairBrush(loose, base, shine) {
     )
   }
   function finish(hasBracerSweep) {
-    const material = hairMaterial(base, shine)
+    const material = hairMaterial(base, shine, gilded)
     for (const [joint, { p, uv, shade, ix }] of batches) {
       const g = new T.BufferGeometry()
       g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
