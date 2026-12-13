@@ -207,7 +207,31 @@ export function performanceAt(line, seconds, still = false) {
 // Only the expression changes. Lip closures and cut times stay on the score.
 function directLook(pose, line, t, still) {
   const { accent, change, reach, duration } = line
-  if (line.look === 'avert') {
+  if (line.look === 'shelter') {
+    // Check on the other traveler, then meet their eyes. Hold the
+    // last expression beyond the last syllable, even on a paused cut.
+    const check = ramp(t, 0.06, 0.26) * (1 - ramp(t, change - 0.29, change + 0.02))
+    const share = ramp(t, change - 0.06, change + 0.38)
+    pose.gaze = 0.026 * share - 0.031 * check
+    pose.lower = 0.38 * check
+    pose.turn = -0.104 * (1 - share) + 0.054 * share
+    pose.nod += 0.076 * check - 0.052 * share
+    pose.blink = still ? 0 : pulse(t, change - 0.18, 0.09)
+    pose.brow += 0.25 * check
+    pose.wide += 0.23 * share
+  } else if (line.look === 'flare') {
+    // Pick up a spark with the eyes first, then point the chin at it.
+    const sweep = ramp(t, 0.034, 0.154)
+    const lift = ramp(t, 0.15, 0.37)
+    const focus = ramp(t, change, change + 0.22)
+    pose.glint = sweep * (1 - ramp(t, accent + 0.08, accent + 0.35))
+    // The staged eyeline already aims toward the foe. Leave a strip
+    // of iris under the lid even at peak surprise.
+    pose.gaze = -0.052 + 0.049 * sweep - 0.02 * focus
+    pose.wide = Math.min(0.92, pose.wide + 0.19 * pose.glint)
+    pose.turn = -0.167 + 0.215 * lift - 0.073 * focus
+    pose.nod -= 0.049 * lift
+  } else if (line.look === 'avert') {
     // Thorn looks away before the excuse, checks the listener on "duck"
     // and keeps one corner of the mouth up, with the chin still tucked.
     const away = ramp(t, 0.09, 0.20) * (1 - ramp(t, accent + 0.14, accent + 0.25))

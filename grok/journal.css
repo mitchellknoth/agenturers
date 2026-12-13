@@ -252,6 +252,17 @@
   background: none;
   text-shadow: 0 1px 7px #0a0c19;
 }
+/* Leave the speaker's temple clear when a short viewport pushes the
+   two-shot up under the slate. Keep the line number beside its label. */
+@media (orientation: landscape) and (max-height: 440px) {
+  .speaking #sceneSlate {
+    left: 2%;
+    max-width: 110px;
+    font-size: 12.5px;
+    line-height: 1.24;
+    text-wrap: balance;
+  }
+}
 .dramatizing #map, .speaking #cinema .strip {
   display: none;
 }

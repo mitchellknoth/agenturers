@@ -122,10 +122,10 @@ with sync_playwright() as pw:
     # The rehearsals are an offline preview. Restore the exact story
     # beat after switching back, even when a companion had the line.
     switch = find("#switchLines")
-    takes = ["Standard", "Measured", "Bold", "Guard", "Mark", "Rest"]
+    takes = ["Standard", "Measured", "Bold", "Guard", "Mark", "Rest", "Shelter", "Flare"]
 
     def title(mode):
-        return ("Strike · " if mode in takes[:3] else "Action · ") + mode
+        return ("Strike · " if mode in takes[:3] else "Action · " if mode in takes[3:6] else "Lesson · ") + mode
 
     for w,h in [(320,568),(390,844),(550,320),(560,280),(568,280),(720,400),(844,280),(1280,720)]:
         page.set_viewport_size({"width":w,"height":h})
@@ -178,12 +178,13 @@ with sync_playwright() as pw:
             find("#nextLine").press("Enter")
         expect(find("#talk")).to_be_focused()
         find("#nextModel").press("Enter")
-    assert len(variants)==78 and len(models)==13
-    print("78 pilot performances, eight layouts, restored companion line, no world entry.")
+    assert len(variants)==104 and len(models)==13
+    print("104 pilot performances, eight layouts, restored companion line, no world entry.")
     find("#leaveStudio").click()
     expect(find("#inspect")).to_be_focused()
     for model,mode in [("Marshal","measured"),("Runekeeper","bold"),("Goldveil","standard"),
-                       ("Astrolabe","guard"),("Goldveil","mark"),("Thorn","rest")]:
+                       ("Astrolabe","guard"),("Goldveil","mark"),("Thorn","rest"),
+                       ("Ironwright","shelter"),("Herald","flare")]:
         page.goto("about:blank")
         page.goto(url+"#lines="+model+"/"+mode)
         expect(find("#speaker")).to_have_text(model)
@@ -233,7 +234,7 @@ with sync_playwright() as pw:
     keys.press("Escape")
     expect(find("#talk")).to_be_focused()
     print("Direct bridge performance, final hold and manual motion preference passed.")
-    # Run all six readings on the real scene clock from a direct link.
+    # Run all eight readings on the real scene clock from a direct link.
     # The last cut must stay put. Nothing can finish a conversation for us.
     page.goto("about:blank")
     page.goto(url+"#lines=Marshal/measured")
@@ -255,7 +256,8 @@ with sync_playwright() as pw:
     page.set_viewport_size({"width": 320, "height": 568})
     advance = find("#nextLine")
     auto.press("Enter")
-    expect(find("#lineNumber")).to_have_text("5 / 6", timeout=26000)
+    expect(find("#lineNumber")).to_have_text("5 / 8", timeout=26000)
+    expect(find("#lineNumber")).to_have_text("7 / 8", timeout=12000)
     advance.focus()
     keys.down("Space")
     expect(advance).to_have_text("Finish", timeout=12000)
@@ -264,7 +266,8 @@ with sync_playwright() as pw:
     expect(advance).to_be_focused()
     expect(auto).to_have_text("Play all")
     auto.tap()
-    expect(find("#lineNumber")).to_have_text("6 / 6", timeout=30000)
+    expect(find("#lineNumber")).to_have_text("6 / 8", timeout=30000)
+    expect(find("#lineNumber")).to_have_text("8 / 8", timeout=12000)
     expect(auto).to_have_text("Stop")
     touch = page.context.new_cdp_session(page)
     point = auto.evaluate("""el => {
@@ -277,17 +280,17 @@ with sync_playwright() as pw:
     touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
     touch.detach()
     expect(auto).to_have_attribute("data-released", "yes")
-    expect(find("#lineNumber")).to_have_text("6 / 6")
+    expect(find("#lineNumber")).to_have_text("8 / 8")
     expect(auto).to_have_text("Play all")
     print("Held Next and Stop kept their original meaning across the cut.")
     auto.tap()
-    expect(find("#lineNumber")).to_have_text("1 / 6")
+    expect(find("#lineNumber")).to_have_text("1 / 8")
     find("#repeatLine").press("Enter")
     expect(auto).to_have_text("Play all")
     auto.press("Enter")
     find("#nextLine").press("Enter")
     expect(auto).to_have_text("Play all")
-    expect(find("#lineNumber")).to_have_text("2 / 6")
+    expect(find("#lineNumber")).to_have_text("2 / 8")
     auto.press("Enter")
     switch.press("Enter")
     expect(auto).to_have_text("Play all")

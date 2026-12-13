@@ -229,6 +229,15 @@ function answer(pose, line, t, side, elapsed) {
     pose.smile = 0.08 * t
     pose.brow = 0.82 * t
     pose.wide = -0.56 * t
+  } else if (response === 'shelter') {
+    // The captain's nod follows the guest's change of expression.
+    const u = Math.max(0, Math.min(1, (elapsed - line.change - 0.14) / 0.52))
+    const release = u * u * (3 - 2 * u)
+    pose.lower = 0.24 * (1 - release)
+    pose.nod = 0.052 * (1 - release) + 0.115 * Math.sin(Math.PI * release)
+    pose.brow = 0.74 - 0.5 * release
+    pose.smile = -0.18 + 0.99 * release
+    pose.wide = 0.12 - 0.53 * release
   } else if (response === 'warm') {
     pose.wide = -0.36 * t
     pose.brow = 0.42 * t

@@ -135,7 +135,7 @@ export function storyPanel(world, shieldRoadTransition) {
     lines = takes
   }
   // Return to the exact bridge line, even when its partner was speaking.
-  // The selected pilot stays the lead for all six battle readings.
+  // The selected pilot stays the lead for the entire rehearsal.
   swap.onclick = event => {
     if (visit || story.hidden) return
     autoplay(false)
