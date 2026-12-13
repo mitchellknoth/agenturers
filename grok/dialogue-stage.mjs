@@ -15,8 +15,17 @@ function portraitOffsets(line) {
   return [0.162, 0.226]
 }
 
+// Compose for the face and the raised palm together. Leave space on
+// the hand side in portrait without following the wrist as it moves.
+const handFrames = {
+  hear: { height: 0.756, width: 0.58, portrait: -0.071, wide: 0.066, upper: 0.16 },
+  vow: { height: 0.862, width: 0.535, portrait: 0.042, wide: 0.154, upper: 0.2 },
+  count: { height: 0.725, width: 0.648, portrait: 0.16, wide: 0.154, upper: 0.16 },
+}
+
 export function dialogueShot(line, other, side, facingFoe = false) {
   const [foreground, background] = portraitOffsets(line)
+  const hands = line.close && handFrames[line.look]
   let previous,
     elapsed = 0
   // A listener blinks as they acknowledge the idea. Avoid closing both
@@ -42,28 +51,35 @@ export function dialogueShot(line, other, side, facingFoe = false) {
       const drift = reduced ? 0 : Math.min(1, elapsed / line.duration)
       // Isolate one thought without crossing the line between actors.
       // Preserve room in front of the speaker on the original side.
-      const span = deep
+      let span = deep
         ? Math.max(0.91, (0.735 * height) / width)
         : line.close
-          ? Math.max(0.665, (0.445 * height) / width)
+          ? Math.max(hands?.height ?? 0.665, ((hands?.width ?? 0.445) * height) / width)
           : two
             ? Math.max(0.85, (1.399 * height) / width)
             : Math.max(0.805, (0.55 * height) / width)
       // Keep the muzzle above the caption and make room for a reaction
       // behind it. On a short screen pull back before lowering the lens.
       const low = height < 420
-      const rescue = line.puppy && landscape
-      const framing = rescue ? Math.max(low ? 1.015 : 0.885, span) : span
-      const view = framing * (1 - 0.042 * drift * (2 - drift))
-      const upper = rescue ? (low ? 0.247 : 0.196) : (low ? 0.2 : line.close ? 0.119 : 0.155)
+      let upper = low ? 0.2 : (hands?.upper ?? (line.close ? 0.119 : 0.155))
+      if (line.puppy && landscape) {
+        span = Math.max(low ? 1.015 : 0.885, span)
+        upper = low ? 0.247 : 0.196
+      } else if (low && hands === handFrames.vow) {
+        // The pledge is held lower than the other two gestures.
+        span = Math.max(span, 1.013)
+        upper = 0.242
+      }
+      const view = span * (1 - 0.042 * drift * (2 - drift))
       const center = level - view * upper
       const zoom = (distance * 2 * Math.tan((fieldOfView * Math.PI) / 360)) / view
+      const closeOffset = landscape ? hands?.wide ?? 0.154 : hands?.portrait ?? 0
       const offset = deep
         ? foreground
         : two
           ? 0.333
-          : line.close && landscape
-            ? 0.154
+          : line.close
+            ? closeOffset
             : other
               ? 0.045
               : line.puppy ? 0.074 : 0

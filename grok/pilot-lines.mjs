@@ -42,7 +42,7 @@ const readings = {
   },
   Oathkeeper: {
     measured: ['kind', 'Steady. I gave my word.', 'stEdi ai Ef mai uEd', { down: [1, 3], to: 'alert', change: 4 }],
-    bold: ['alert', 'This is my promise!', 'dIs is mai mOmis', { gesture: 2, jolt: 3 }],
+    bold: ['alert', 'This is my promise!', 'dIs is mai mOmis', { gesture: 2, jolt: 3, look: 'vow' }],
   },
   Goldveil: {
     measured: ['wry', 'Don’t blink just yet.', 'dOnt mlin dast iEt', { gesture: 1, to: 'kind', change: 3 }],

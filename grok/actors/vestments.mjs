@@ -377,6 +377,20 @@ function smithFold(w, arm, side) {
 
 // The outer thirds of each swatch hold the epaulet and sleeve folds. The
 // centre strip holds the glove. Wrap the joins under the arm, out of sight.
+// Herald's listening pose turns the two open ends of the sleeve toward
+// the camera. Reuse the 24-point hem ring. The last point repeats the
+// first at the UV seam. The forearm opening faces the opposite way.
+function closeElbow(geo, forearm) {
+  const hem = forearm ? 0 : geo.attributes.position.count - 25
+  const index = Array.from(geo.index.array)
+  for (let i = 1; i < 23; i++) {
+    const a = hem + i
+    if (forearm) index.push(hem, a, a + 1)
+    else index.push(hem, a + 1, a)
+  }
+  geo.setIndex(index)
+}
+
 export function sleeve(w, arm, hand, side, style) {
   const { slim, scout, artist, skin, ink } = style
   const gold = fitting(swatch(style))
@@ -386,6 +400,7 @@ export function sleeve(w, arm, hand, side, style) {
   const split = bell && (tile === 4 || tile === 8)
   const windbreaker = tile === 2 && side === -1
   const rolled = tile === 0 || tile === 1
+  const listeningArm = tile === 12 && side === -1
   const cuirass = [1, 5, 6].includes(tile)
   const wide = tile !== 0 && side === (tile === 6 || tile === 7 ? 1 : -1)
   const shoulder = slim ? 0.05 : rolled ? 0.06 : 0.064
@@ -436,7 +451,7 @@ export function sleeve(w, arm, hand, side, style) {
   if (isBare) {
     bareSleeve(w, arm, hand, side, tile, skin)
   } else {
-    surface(arm, 'sleeve', textile, 24, cap.length - 1, (u, v) => {
+    const cloth = surface(arm, 'sleeve', textile, 24, cap.length - 1, (u, v) => {
       const xyz = cut(u, v)
       const a = tau * (u - 0.5)
       const angle = Math.sin(a - 0.41 * side)
@@ -448,6 +463,7 @@ export function sleeve(w, arm, hand, side, style) {
       const start = tile === 0 ? 0.42 : tile === 1 ? 0.28 : wide ? 0.29 : 0
       return [...xyz, 0.5 + side * (0.33 + 0.132 * side * angle), start + t * (1 - start), paint]
     })
+    if (listeningArm) closeElbow(cloth, false)
     // A second fluted leaf provides the silhouette. Its leading edge drops
     // over the sleeve, its back sweeps down behind the deltoid.
     if (windbreaker) {
@@ -574,7 +590,7 @@ export function sleeve(w, arm, hand, side, style) {
     }
     return [Math.sin(a) * r, y, Math.cos(a) * r * 1.078]
   }
-  surface(hand, 'bracer', textile, 24, 12, (u, v) => {
+  const cuffShell = surface(hand, 'bracer', textile, 24, 12, (u, v) => {
     const a = tau * (u - 0.5) - side * 0.39
     const co = Math.cos(a)
     const sleeveX = 0.5 + 0.146 * Math.sin(a)
@@ -588,6 +604,7 @@ export function sleeve(w, arm, hand, side, style) {
     const bare = rolled && v > 0.21 && v < 0.76 ? 1 : 0
     return [...forearm(u, v), x, t, 0.85 + 0.15 * smoothstep(co, -0.38, 0.1), bare]
   })
+  if (listeningArm) closeElbow(cuffShell, true)
   // Stitch both piping colors into one textile batch. This leaves the
   // extra wrist joint within the original two trim and glove draws.
   for (const [v, dist, c] of [
