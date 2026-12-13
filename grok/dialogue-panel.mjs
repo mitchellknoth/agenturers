@@ -150,25 +150,46 @@ export function storyPanel(world, shieldRoadTransition) {
   function dismiss(event) {
     close(true, event)
   }
-  next.onclick = (event) => {
+  // A cut may turn Next into Finish or Stop into Play all while a finger
+  // or the space bar is still down. The original command has already been
+  // satisfied in that case. Clicks from assistive tools need no prior press.
+  function onPress(button, command, activate) {
+    let pointer, key
+    button.onpointerdown = (event) => {
+      if (event.isPrimary && event.button === 0) pointer = command()
+    }
+    button.onpointercancel = () => { pointer = undefined }
+    button.onkeydown = (event) => {
+      if (!event.repeat && event.key === ' ') key = command()
+    }
+    button.onblur = () => { key = undefined }
+    button.onclick = (event) => {
+      const requested = event.detail ? pointer : key
+      if (event.detail) pointer = undefined
+      else key = undefined
+      if (requested !== undefined && requested !== command()) return autoplay(false)
+      activate(event)
+    }
+  }
+  onPress(next, () => lines[cursor], (event) => {
     if (story.hidden) return
     autoplay(false)
     if (cursor + 1 === lines.length) return dismiss(event)
     cursor++
     read()
-  }
+  })
   again.onclick = () => {
     autoplay(false)
     if (!story.hidden) perform()
   }
-  play.onclick = () => {
+  onPress(play, () => playing, () => {
     if (story.hidden || reduced.matches) return
     autoplay(!playing)
     if (playing) {
       cursor = 0
       read()
     }
-  }
+  })
   byId('endScene').onclick = dismiss
   return {
     open(party, event, take) {
