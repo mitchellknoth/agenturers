@@ -1,5 +1,6 @@
 // Service scenery is built once in local coordinates. Each fixed assembly is a
 // single vertex-coloured mesh; only the survey needle has a separate pivot.
+import { twoLights } from './two-lights.mjs'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -336,10 +337,13 @@ export function townInstruments(scene, towns, ground) {
       }
     return { root, bounds, vane }
   })
+  const stand = twoLights(scene, ground, workshop(material))
   let time = 0
   return {
     fixtures,
-    update(camera, dt, field, sight) {
+    setLights: stand.setLights,
+    update(camera, dt, field, sight, player = camera.position) {
+      stand.update(player, dt, field, sight)
       time += dt
       for (const { root, bounds, vane } of fixtures) {
         root.visible =
