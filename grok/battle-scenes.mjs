@@ -1,6 +1,8 @@
 import { decisionBy } from './decisions.mjs'
 import { deliveryFor, pilotLine, styles } from './pilot-lines.mjs'
 import { actionNames, partyLine } from './party-lines.mjs'
+import { lessonFor, lessonLine, lessons } from './watchfire-lines.mjs'
+import { skillName } from './party.mjs'
 import { defeated } from './battle-index.mjs'
 export { battleScenes } from './battle-index.mjs'
 import { scoreLine } from './actors/diction.mjs'
@@ -28,10 +30,11 @@ function opening(name, delivery) {
   return delivery ? pilotLine(name, delivery) : openings[name]
 }
 const strikes = ['standard', 'measured', 'bold']
-export const readings = [...strikes, ...actionNames]
+export const readings = [...strikes, ...actionNames, ...lessons]
 
 export function readingGroup(index) {
-  return index < strikes.length ? 'Strike · ' : 'Action · '
+  if (index < strikes.length) return 'Strike · '
+  return index < strikes.length + actionNames.length ? 'Action · ' : 'Lesson · '
 }
 
 export function strikeReadings(name) {
@@ -46,11 +49,11 @@ export function strikeReadings(name) {
 export function battleReadings(name) {
   const takes = strikeReadings(name)
   if (!takes.length) return []
-  for (const action of actionNames) {
-    const [mood, text, sounds, direction] = partyLine(name, action)
-    const reading = action[0].toUpperCase() + action.slice(1)
-    takes.push({ ...scoreLine(name, mood, text, sounds, { close: true, ...direction }), reading })
+  function add(key, [mood, text, sounds, direction]) {
+    takes.push({ ...scoreLine(name, mood, text, sounds, { close: true, ...direction }), reading: skillName(key) })
   }
+  for (const action of actionNames) add(action, partyLine(name, action))
+  for (const signal of lessons) add(signal, lessonLine(name, signal))
   return takes
 }
 
@@ -80,22 +83,24 @@ export function storyboard({ from, to }, replay, shots, captain) {
     const { action, member: { name } } = entry
     const shot = shots[index]
     const delivery = deliveryFor(entry, captain)
-    const move = delivery ? styles[delivery] + ' Strike' : moves[action]
+    const signal = lessonFor(entry, captain)
+    const move = signal ? skillName(signal) : delivery ? styles[delivery] + ' Strike' : moves[action]
     const context = [controllers[decisionBy(entry)], move].filter(Boolean).join(' · ')
     function speak([mood, text, sounds, direction], start, partner, reaction = false) {
       const line = scoreLine(name, mood, text, sounds, { close: !partner, ...direction })
       if (partner) line.trailListener = partner
       const gain = reaction ? captainGain(entry) : ''
-      const summary = ['Scripted dialogue', name, context, gain, text].filter(Boolean).join(' · ')
+      const lesson = signal ? 'Level 3 lesson' : ''
+      const summary = ['Scripted dialogue', name, context, lesson, gain, text].filter(Boolean).join(' · ')
       reel.push({ line, partner, index, start, end: start, duration: line.duration + 0.26,
-        summary, context, gain, delivery: reaction ? undefined : delivery })
+        summary, context, lesson, gain, delivery: reaction ? undefined : delivery })
     }
     // A solo pilot need not call the same attack on every turn.
     const key = name + '/' + action
     const n = seen.get(action) ?? 0
     // Keep the existing limit of two different callers per support move.
-    // Each explicit Strike choice gets a performance, even on repeated turns.
-    if (delivery || (!voiced.has(key) && (action === 'strike' || n < 2))) {
+    // Explicit Strike choices and demonstrated lessons always get their own beat.
+    if (delivery || signal || (!voiced.has(key) && (action === 'strike' || n < 2))) {
       // A defensive action's opening frame already includes its effect.
       // Speak from the preceding pose while retaining the acting pilot.
       const { hp, guarding } = entry.before
@@ -104,8 +109,16 @@ export function storyboard({ from, to }, replay, shots, captain) {
         self: { ...shot.start.self, hp, guarding },
         tactics: { ...shot.start.tactics, guarding },
       } : shot.start
-      const script = action === 'strike' ? opening(name, delivery) : partyLine(name, action)
-      speak(script, ready)
+      if (signal) {
+        // Include a silent listener only if this scene actually showed the
+        // captain. The current party may have changed since the recording.
+        const partner = signal === 'shelter' && captain.name !== name &&
+          replay.slice(from, index).some(e => e.member.name === captain.name &&
+            e.member.role === captain.role && decisionBy(e) === 'captain')
+        speak(lessonLine(name, signal, partner), ready, partner ? captain.name : undefined)
+      } else {
+        speak(action === 'strike' ? opening(name, delivery) : partyLine(name, action), ready)
+      }
       voiced.add(key)
       seen.set(action, n + 1)
     }

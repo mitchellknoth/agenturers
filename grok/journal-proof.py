@@ -285,7 +285,11 @@ with sync_playwright() as pw:
                 page.wait_for_function("view.width===innerWidth && view.height===innerHeight")
                 assert find("#sceneSlate").evaluate("""slate=>{
                     const s=slate.getBoundingClientRect(), b=document.getElementById("leaveScene").getBoundingClientRect()
-                    return s.x>=0 && s.right<=b.left && s.bottom<=innerHeight
+                    const short=innerHeight<=440 && innerWidth>innerHeight
+                    const text=document.createRange()
+                    text.selectNodeContents(slate)
+                    return s.x>=0 && s.right<=b.left && s.bottom<=innerHeight &&
+                      (!short || Array.from(text.getClientRects()).every(r=>r.right<=innerWidth*.22 && r.bottom<=s.bottom))
                 }"""), (w,h,style)
                 if w==320:
                     capture("reading-"+style)
