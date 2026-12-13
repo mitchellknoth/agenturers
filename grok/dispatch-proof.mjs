@@ -186,6 +186,26 @@ try {
   }
   assert.deepEqual(xpByPilot, expected)
   console.log(JSON.stringify({ xpByPilot }))
+  if (process.argv.includes('--two-lights')) {
+    for (const bot of seats.slice(1)) {
+      const s = await bot.inspect()
+      assert.ok(s.tactics.assists.some(a => a.foe === 'Ivory Castellan' && a.captain === leader.id))
+      assert.equal(s.hunts.find(h => h.id === 'e-39').earned, false)
+      assert.equal(s.tactics.keepLight.offer, null)
+    }
+    let current = await leader.inspect()
+    if (!current.town) current = await play('move', { x: 0, z: 0 })
+    await delay(current.tactics.cooldownMs + 20)
+    const home = await leader.inspect()
+    assert.equal(home.town, 'Cinderwatch')
+    assert.equal(home.hunts.find(h => h.id === 'e-39').earned, true)
+    assert.equal(home.tactics.keepLight.offer.choice, 'leave')
+    const opened = await leader.act(leader.id, 'keep_light', { light: home.tactics.keepLight.offer }, home)
+    assert.deepEqual(opened.self, { ...home.self, rev: home.self.rev + 1 })
+    assert.equal(opened.keepLight.state, 'waiting')
+    assert.deepEqual((await leader.inspect()).tactics.controllers, grants)
+    console.log('One trophy and three guest assists. Only the owner left a light.')
+  }
 } finally {
   await Promise.all(clients.map((c) => c.close()))
 }
