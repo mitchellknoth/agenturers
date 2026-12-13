@@ -22,7 +22,7 @@ const privateHeaders = { 'cache-control': 'no-store' }
 
 async function invoke(env, op, body, token, { brief, expectedHero, expedition, mcp } = {}) {
   const parsed = schemas[op].safeParse(body)
-  if (!parsed.success)
+  if (!parsed.success || (parsed.data.delivery && !mcp))
     return Response.json({ error: 'Invalid ' + op + ' parameters.' }, { status: 400 })
   if (['look', 'act', 'companion', 'await'].includes(op) && !tokenSchema.safeParse(token).success) {
     return Response.json({ error: 'A valid bearer is required.' }, { status: 401 })
@@ -157,6 +157,7 @@ export function registerWorld(server, env, origin) {
   )
   tool(
     'act_in_world',
+    'On your own captain turn (battle.slot 0) you may give Strike a public delivery of measured or bold. Pin expectedHero. Catalog pilots only, never companion seats or covers. Style only. ' +
     (keepLightOpen
       ? 'Only after all chats stop and the player confirms, use keep_light once with your own e-39 trophy in Cinderwatch. Reinspect and match choice, generation, rev and expectedHero. Never substitute or retry automatically. '
       : 'New keep_light decisions are closed. Only exact receipt retries are supported. ') +
@@ -187,6 +188,7 @@ export function registerWorld(server, env, origin) {
   )
   tool(
     'companion_turn',
+    'On your linked battle turn you may give Strike a public delivery of measured or bold. Style only. ' +
     'Use your own private guest token and expectedHero. Watch the public captain with watch_world. When your assigned companion occupies battle.slot, use the captain’s self.rev. Strike and mark require battle.target; guard and rest omit target. Returns the public captain snapshot. Combat uses the captain’s ledger and training except your personal Watchfire. To signal on charged Guard combine your own inspect_world tactics.watchfire kind and learnedRev with the public captain foe forecast.guardBasis. Flare marks for everyone for 8s. Shelter prepares Cover for the next seat. Use battle.setup and the active foe forecast; attackCounterDamage is the cost of an attack that leaves it alive. An unused setup expires on this combat turn. If your captain qualifies for the kill and you deal damage, prevent HP loss with Guard, or heal HP with Rest in the last 60 seconds, your own hero can earn 25 XP per enemy level, once per life. Direct rewards have priority in the 32-save limit, then the guest finisher and most recent eligible guests. Use markCounterDamage when present for a surviving Mark, then attackCounterDamage or the usual counter. Refresh before handing off a timed finish. Inspect your own tactics.assists for paid contributions and tactics.lastRune for your last demonstrated Mark. For a shared run send expedition on every turn.',
     'companion',
     z.strictObject({ token: tokenSchema, expectedHero: watchSchema.shape.id, ...companionShape, expedition: expeditionSchema }),

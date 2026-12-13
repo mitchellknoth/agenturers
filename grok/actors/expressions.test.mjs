@@ -239,3 +239,34 @@ test('the field blink clock cannot close an eye during a directed glance', (t) =
   actor.update(0.001)
   assert.ok(lid(actor) < 0.1)
 })
+
+test('speech pulls the painted leading corner while the nose and eyes stay still', () => {
+  for (const { name, role } of pilots) {
+    const actor = createActor(role, name)
+    try {
+      const mesh = face(actor)
+      const lead = mesh.material.uniforms.leadLip.value
+      const rest = mesh.geometry.attributes.position
+      const spoken = mesh.geometry.morphAttributes.position[mesh.morphTargetDictionary.speak]
+      let chinDrop = 0,
+        cornerPull = 0
+      for (let i = 0; i < rest.count; i++) {
+        const x = rest.getX(i),
+          y = rest.getY(i),
+          z = rest.getZ(i)
+        if (y >= -0.034) {
+          assert.equal(spoken.getX(i), x, name)
+          assert.equal(spoken.getY(i), y, name)
+          assert.equal(spoken.getZ(i), z, name)
+        }
+        if (y < -0.12 && z > 0.12) chinDrop = Math.max(chinDrop, y - spoken.getY(i))
+        if (x * lead > 0.015 && x * lead < 0.05 && Math.abs(y + 0.068) < 0.015 && z > 0.13)
+          cornerPull = Math.max(cornerPull, lead * (spoken.getX(i) - x))
+      }
+      assert.ok(chinDrop > 0.026 && chinDrop < 0.035, name)
+      assert.ok(cornerPull > 0.003 && cornerPull < 0.006, name)
+    } finally {
+      actor.dispose()
+    }
+  }
+})
