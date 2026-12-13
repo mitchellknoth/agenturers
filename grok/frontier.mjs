@@ -1064,9 +1064,11 @@ function acceptWatch(data, id) {
   lastResponse = Math.max(lastResponse, id)
   return true
 }
-async function replayData() {
+async function replayData(recent = false) {
+  // A timed-out card request must never be accepted as a numbered live poll.
   const g = generation,
-    id = ++seq
+    number = ++seq,
+    id = recent ? 'recent-' + number : number
   if (parentCard && replayRequest) throw Error('Another history read is pending')
   const data = parentCard
     ? await new Promise((resolve, reject) => {
@@ -1079,6 +1081,11 @@ async function replayData() {
       })
     : await request('watch', { id: watch, replay: true })
   if (g !== generation || data.self.id !== watch) throw Error('Spectator changed')
+  if (recent) {
+    if (data.self.rev < live.self.rev || data.self.xp < live.self.xp)
+      throw Error('Live has advanced')
+    return data
+  }
   if (acceptWatch(data, id)) live = data
   return data
 }
@@ -1187,6 +1194,7 @@ function update(s) {
   $('game').hidden = false
   $('realm').classList.add('playing')
   const { label, unlocked } = paintHero(self)
+  $('recentScene').hidden = !watch
   $('replay').hidden = !watch || !self.rev
   $('near').textContent =
     players.length + ' nearby · ' + Math.round(self.x) + ', ' + Math.round(self.z)
@@ -1262,18 +1270,21 @@ function update(s) {
   $('camp').hidden = self.hp === self.maxHp
   $('exit').hidden = parentCard
   $('share').hidden = parentCard
-  $('hint').textContent = fighting
-    ? watch
-      ? 'Spectating'
-      : ''
-    : watch
-      ? 'Spectating · Drag to orbit'
+  $('hint').textContent = watch
+    ? 'Spectating'
+    : fighting
+      ? ''
       : self.hp
         ? s.town
           ? s.town +
             (s.tactics?.huntHall && s.town === 'Dawnpost' ? ' · Party → Hunt Hall' : s.actions.includes('train') ? ' · Open Party to train' : ' · Change companions here')
           : 'Tap to travel · Drag to look · Map to explore'
         : 'Rest to revive at Cinderwatch'
+  if (watch && !fighting) {
+    const tip = document.createElement('span')
+    tip.textContent = ' · Drag to orbit'
+    $('hint').append(tip)
+  }
   // History can guide initial framing without reanimating previous turns.
   const aimed = watch && watchedOpponent(self.id, before ? fresh : events, foes, snapshot.hunts)
   const quarry = tracked && foes.find((e) => e.id === tracked.id)
@@ -1711,6 +1722,9 @@ setInterval(() => {
     act('move', { x: p.x + (pending.x - p.x) * t, z: p.z + (pending.z - p.z) * t })
   }
 }, 70)
+// On small cards a second tap on the launcher can land on Play and
+// accidentally start autoplay, even with reduced motion.
+$('recentScene').addEventListener('click', event => shieldRoadTransition(event))
 // Travel starts on pointerup on the field and click in the map. Discard
 // both parts of a repeated tap across the change of controls.
 for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'keydown']) {

@@ -1,14 +1,39 @@
+#recentScene,
 #replay {
   border-radius: 24px;
   color: var(--gold);
-  margin: 0 8px 0 0;
+  min-height: 44px;
   min-width: 92px;
 }
 #spectate {
   margin-top: 3px;
 }
-#spectate #replay:not([hidden]) + #hint {
-  display: inline;
+#realm:not(.history) #spectate:has(#recentScene:not([hidden])) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+#recentScene[aria-busy] {
+  cursor: progress;
+  opacity: .65;
+}
+#recentScene {
+  background: #302319ed;
+  border-color: var(--gold);
+}
+#spectate #recentScene:not([hidden]) ~ #hint {
+  margin: 0;
+}
+@media (max-width: 520px) {
+  #spectate button {
+    min-width: 0;
+    padding: 6px 10px;
+    font-size: 14px;
+  }
+  #hint span {
+    display: none;
+  }
 }
 .history :is(#action, #focus, #nav, #readout, #itinerary, #spectate) {
   display: none;
@@ -125,6 +150,7 @@
 /* A watch page can be narrower than a phone in landscape. Let the
    recording fit its viewport without moving the live travel controls. */
 @media (max-height: 549px) {
+  #realm.playing:not(.embed):has(#recentScene:not([hidden])),
   #realm.history:not(.embed) {
     min-height: 0;
   }

@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
+from recent_scene_proof import recent_scenes
 
 base = os.environ.get("WORLD_URL", "http://127.0.0.1:4173")
 assert urlsplit(base).hostname in ("127.0.0.1", "localhost")
@@ -64,7 +65,8 @@ with sync_playwright() as pw:
     assert live["text"] == "Spectate "+live_url
     pinned = fight["text"].split()[-1]
     assert pinned == live_url + "#scene=5-8"
-    assert answer("watch_world", id=hero, replay=True)["content"] == [live, fight]
+    recorded = answer("watch_world", id=hero, replay=True)
+    assert recorded["content"] == [live, fight]
     assert answer("watch_world", id=hero)["content"] == [live]
     assert answer("inspect_world", **auth(captain))["content"] == [live]
     act("move", x=-9, z=3)
@@ -87,6 +89,8 @@ with sync_playwright() as pw:
     errors = []
     browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"),
                                  args=["--enable-unsafe-swiftshader"])
+    recent_scenes(browser, live_url, api.get("/").text(), recorded["structuredContent"], observed,
+                  tool("watch_world", id=guests["Ironwright"]["self"]["id"], replay=True), out)
     page = browser.new_page(viewport=dict(width=1280, height=720), has_touch=True, reduced_motion="reduce")
     page.on("pageerror", lambda err: errors.append(str(err)))
     page.on("request", lambda r: errors.append("Unexpected write") if r.method != "GET"
