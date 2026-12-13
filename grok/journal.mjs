@@ -1,6 +1,8 @@
 import { deliveryFor, styles } from './pilot-lines.mjs'
 import { betweenTurns, byline, decisionBy } from './decisions.mjs'
 import { battleScenes, storyboard } from './battle-scenes.mjs'
+import { sceneFragment } from './battle-index.mjs'
+import { publicWatchBase, sceneLinks } from './scene-link.mjs'
 import { portrait } from './company.mjs'
 import { place } from './land.mjs'
 import { encounterName } from './regions.mjs'
@@ -22,7 +24,12 @@ export function fieldJournal({ self, replay }, shots, jump, perform) {
   const scenes = perform ? battleScenes(replay) : []
   const choose = document.getElementById('chooseScene')
   document.getElementById('journalScenes').hidden = !scenes.length
-  choose.replaceChildren(...scenes.map((scene, i) => new Option((i + 1) + '. ' + scene.title, i)))
+  const base = window.parent === window && publicWatchBase(new URL(location.href), self.id)
+  choose.replaceChildren(...scenes.map((scene, i) => {
+    const hash = base && sceneFragment(replay, scene)
+    return new Option((i + 1) + '. ' + scene.title, hash ? base + hash : '')
+  }))
+  const resetLink = sceneLinks(panel, choose)
   document.getElementById('playScene').onclick = () => {
     const part = scenes[choose.selectedIndex]
     if (!panel.open || !part) return
@@ -76,6 +83,7 @@ export function fieldJournal({ self, replay }, shots, jump, perform) {
     }
     const next = scenes.findIndex(({ to }) => to >= position)
     choose.selectedIndex = next < 0 ? scenes.length - 1 : next
+    resetLink()
     panel.showModal()
     const chosen = steps[position]
     chosen.focus({ preventScroll: true })

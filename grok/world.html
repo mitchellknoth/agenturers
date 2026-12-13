@@ -193,10 +193,17 @@
         </div>
         <div id="journalSteps"></div>
         <div id="journalScenes" hidden>
-          <label>Scripted dialogue<select id="chooseScene" aria-label="Choose a fight and turns"></select></label>
+          <div class="scene-choice">
+            <label id="sceneLabel" for="chooseScene">Scripted dialogue</label>
+            <select id="chooseScene" aria-label="Choose a fight and turns"></select>
+            <input id="sceneAddress" type="text" readonly hidden spellcheck="false" />
+          </div>
           <button id="playScene" type="button">
             <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2L14 8 4 14Z" fill="currentColor"/></svg>
             Play scene
+          </button>
+          <button id="copyScene" type="button" hidden title="Public scene links work while these turns remain in the last 24 actions">
+            <span id="copyCaption" role="status">Copy link</span>
           </button>
         </div>
         <p id="journalHelp">Pick a turn to replay it. MCP means a connector call. Direct means a web action. Guest XP stays in each guest’s record.</p>
