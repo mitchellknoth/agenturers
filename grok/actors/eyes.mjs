@@ -193,7 +193,7 @@ vec3 eyePaint(vec3 skinBase,vec2 uv,vec2 px,float openness,float fade){
   col=mix(col,ink,trace);
   // A tapered return picks up the pilot's ink hue at the outer corner.
   float returnLight=pen(uv.y-centerLine+.009,.0033,aa)*pen(d-.66,.1,.16);
-  col=mix(col,lineInk*2.3+.095*irisHue,returnLight*.66*(1.-distant));
+  col=mix(col,lineInk*2.3+.095*irisHue*(1.-fold),returnLight*.66*(1.-distant));
   float inner=pen(uv.y-centerLine+.007,.002,aa)*pen(d-.157,.114,.059);
   col=mix(col,lineInk*2.21,.43*inner*(1.-distant));
   // Small glint on the lower lid and a single highlight above the crease.
