@@ -42,7 +42,7 @@ export function fieldJournal({ self, replay }, shots, jump) {
     const order = via || (setup ? '' : 'Source unrecorded')
     if (order) body.append(label('em', order + (entry.turn ? ' · Turn ' + entry.turn : '')))
     row.append(label('i', String(i + 1).padStart(2, '0')), portrait(member ?? self), body)
-    if (after.level > entry.before.level) row.classList.add('promotion')
+    if (after.level > entry.before.level && name === self.name) row.classList.add('promotion')
     row.onclick = () => {
       if (!panel.open) return
       panel.close()

@@ -145,7 +145,7 @@ with sync_playwright() as pw:
     frame.locator('#seek').press('End')
     expect(frame.locator('#progress')).to_have_text('0 / 50 XP · 2 slain')
     frame.locator('#openJournal').click()
-    expect(frame.locator('#journalSteps p')).to_have_text('Between turns · +25 XP')
+    expect(frame.locator('#journalSteps p')).to_have_text('Between turns · Captain +25 XP')
     card.keyboard.press('Escape')
     expect(frame.locator('#journal')).to_be_hidden()
     expect(frame.locator('#cinema')).to_be_visible()

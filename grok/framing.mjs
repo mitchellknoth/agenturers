@@ -7,7 +7,7 @@ const tangent = Math.tan(MathUtils.degToRad(fieldOfView / 2))
 //   bottom * (distance + d) <= y - lift <= top * (distance + d).
 // Intersect those intervals for both silhouettes. Move back only when there
 // is no translation that can fit the current zoom, then recenter minimally.
-export function combatView({ player, foe, crown, yaw, pitch, zoom, width, height, bar }) {
+export function combatView({ player, foe, crown, yaw, pitch, zoom, width, height, bar, history }) {
   const free = { distance: zoom, pan: 0, lift: 0 }
   if (!foe || !width || !height) return free
   const dx = foe.x - player.x,
@@ -17,7 +17,8 @@ export function combatView({ player, foe, crown, yaw, pitch, zoom, width, height
   const range = Math.hypot(dx, dz)
   if (range > 21 || forward < 0.56 * range) return free
 
-  const top = tangent * (1 - (2 * (width <= 900 ? 158 : 98)) / height)
+  const inset = history && height < 550 ? 72 : width <= 900 ? 158 : 98
+  const top = tangent * (1 - (2 * inset) / height)
   const bottom = tangent * (2 * Math.min(0.46, (bar + height * 0.04 + 9) / height) - 1)
   const edge = tangent * (width / height) * 0.88
   const sin = Math.sin(pitch),

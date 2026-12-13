@@ -121,3 +121,43 @@
     width: 80px;
   }
 }
+
+/* A watch page can be narrower than a phone in landscape. Let the
+   recording fit its viewport without moving the live travel controls. */
+@media (max-height: 549px) {
+  #realm.history:not(.embed) {
+    min-height: 0;
+  }
+  .history #battle {
+    width: 100%;
+    bottom: 4px;
+  }
+  .history #status {
+    top: 8px;
+    line-height: 1;
+    gap: 8px;
+  }
+  .history #hero {
+    font-size: 14px;
+  }
+  .history :is(#progress, #health) {
+    font-size: 13px;
+  }
+  .history #status meter {
+    height: 6px;
+  }
+  .history #map {
+    width: 62px;
+    top: 10px;
+  }
+  .history #battle #cinema {
+    padding: 2px 5px;
+  }
+  .history #cinema #caption {
+    font-size: 15px;
+    margin: 2px auto;
+  }
+  .history #cinema .strip {
+    font-size: 12px;
+  }
+}

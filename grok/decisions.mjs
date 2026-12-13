@@ -25,5 +25,5 @@ export function betweenTurns(after, next) {
   if (next.rev !== after.rev) return 'Break in the record'
   if (next.xp <= after.xp) return ''
   const level = next.level > after.level ? ' · Level ' + next.level : ''
-  return 'Between turns · +' + (next.xp - after.xp) + ' XP' + level
+  return 'Between turns · Captain +' + (next.xp - after.xp) + ' XP' + level
 }
