@@ -1,3 +1,4 @@
+import { sceneFragment } from './battle-index.mjs'
 import { keepLightOpen } from './keep-light.mjs'
 import { hallAction } from './hunt-hall.mjs'
 import { z } from 'zod'
@@ -20,7 +21,7 @@ const schemas = { join: joinSchema, look: empty, act: actSchema, watch: watchSch
 const worldUri = 'ui://agenturers/world.html'
 const privateHeaders = { 'cache-control': 'no-store' }
 
-async function invoke(env, op, body, token, { brief, expectedHero, expedition, mcp } = {}) {
+async function invoke(env, op, body, token, { brief, expectedHero, expedition, mcp, scene } = {}) {
   const parsed = schemas[op].safeParse(body)
   if (!parsed.success || (parsed.data.delivery && !mcp))
     return Response.json({ error: 'Invalid ' + op + ' parameters.' }, { status: 400 })
@@ -33,6 +34,7 @@ async function invoke(env, op, body, token, { brief, expectedHero, expedition, m
   const url = new URL('https://world.internal/' + op)
   if (op === 'act' && brief) url.searchParams.set('brief', '1')
   if (op === 'act' && mcp) url.searchParams.set('mcp', '1')
+  if (op === 'look' && scene) url.searchParams.set('scene', '1')
   return stub.fetch(url.href, {
     method: 'POST',
     headers: {
@@ -101,7 +103,7 @@ export function registerWorld(server, env, origin) {
       },
       async (args) => {
         const { token, brief, expectedHero, expedition, ...body } = args
-        const response = await invoke(env, op, body, token, { brief, expectedHero, expedition, mcp: true })
+        const response = await invoke(env, op, body, token, { brief, expectedHero, expedition, mcp: true, scene: name === 'view_world' })
         const data = await response.json()
         if (!response.ok)
           return {
@@ -131,10 +133,14 @@ export function registerWorld(server, env, origin) {
           return { structuredContent: data, content: [{ type: 'text', text: 'Waiting for a party turn.' }] }
         const share = new URL('/', origin)
         share.searchParams.set('watch', data.self.id)
-        return {
-          structuredContent: data,
-          content: [{ type: 'text', text: 'Spectate ' + share.href }]
+        const content = [{ type: 'text', text: 'Spectate ' + share.href }]
+        const scene = data.replay ? sceneFragment(data.replay) : data.scene
+        delete data.scene
+        if (scene) {
+          share.hash = scene
+          content.push({ type: 'text', text: 'Latest battle scene with scripted dialogue. Available while these turns remain in the last 24 actions. ' + share.href })
         }
+        return { structuredContent: data, content }
       }
     )
   }
@@ -178,7 +184,7 @@ export function registerWorld(server, env, origin) {
     null,
     false
   )
-  tool('view_world', 'Render your current world card.', 'look', z.strictObject(auth), card, true)
+  tool('view_world', 'Render your current world card. If a recent battle scene is available, offer its public link separately from the live watch URL. The dialogue is scripted.', 'look', z.strictObject(auth), card, true)
   tool(
     'watch_world',
     'Follow a public hero without a bearer. Optional sigilRecord describes observed turns by seat. Set replay to true to include up to 24 recent actions in chronological order. Replay via=companion_turn shows a linked turn. A captain can cover via act_in_world or /world/act. Strike delivery is optional style. Neither field proves Bot identity or XP. A move may record pass with the nearest living foe ID and observed distance in metres. An encounter takes priority.',

@@ -1337,8 +1337,29 @@ test('returning pilots can distinguish a first trophy from a linked assist after
     [base, 2, 0, glass.self.rev, false])
   assert.equal(mine.tactics.xpToLevel, base)
   assert.ok(mine.tactics.sigils.includes('stone'))
-  const replay = await play(returned, 'watch_world', { id: owner.expectedHero, replay: true })
+  const watch = { id: owner.expectedHero }
+  const { structuredContent: replay, content } = await returned.callTool({
+    name: 'watch_world', arguments: { ...watch, replay: true }
+  })
   const last = replay.replay.at(-1)
+  const first = replay.replay.find(entry => entry.turn && entry.action === 'strike')
+  const start = first.after.rev + 4 * Math.floor((last.after.rev - first.after.rev) / 4)
+  const url = worker.origin + '/?watch=' + watch.id
+  const live = { type: 'text', text: 'Spectate ' + url }
+  assert.equal(content.length, 2)
+  assert.deepEqual(content[0], live)
+  assert.match(content[1].text, /scripted dialogue/)
+  assert.equal(content[1].text.split(' ').at(-1), url + '#scene=' + start + '-' + last.after.rev)
+  const card = await lead.callTool({ name: 'view_world', arguments: owner })
+  assert.deepEqual(card.content, content)
+  assert.ok(!('scene' in card.structuredContent || 'replay' in card.structuredContent))
+  for (const token of [owner.token, pilot.token]) assert.ok(!JSON.stringify(content).includes(token))
+  for (const [name, args] of [['watch_world', watch], ['inspect_world', owner], ['view_world', pilot]]) {
+    const plain = await lead.callTool({ name, arguments: args })
+    assert.equal(plain.content.length, 1)
+    assert.equal(plain.content[0].text, 'Spectate ' + worker.origin + '/?watch=' + plain.structuredContent.self.id)
+    assert.ok(!('scene' in plain.structuredContent || 'replay' in plain.structuredContent))
+  }
   assert.deepEqual([last.via, last.delivery], ['companion_turn', 'bold'])
   assert.deepEqual(mine.tactics.assists, [{ captain: owner.expectedHero, rev: last.before.rev,
     action: 'strike', foe: keep(mine).name, earned: base, total: base }])

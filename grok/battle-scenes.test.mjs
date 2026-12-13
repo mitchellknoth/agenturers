@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { performanceAt } from './actors/diction.mjs'
 import { pilots } from './pilots.mjs'
 import { sequence } from './replay.mjs'
+import { sceneRange, sceneFragment, findScene } from './battle-index.mjs'
 import { battleScenes, storyboard, strikeReadings } from './battle-scenes.mjs'
 
 const captain = { id: 'p-1', name: 'Marshal', role: 'warden', maxHp: 90 }
@@ -201,4 +202,38 @@ test('Inspect and live recordings share every key in the three readings of each 
   }
   assert.deepEqual(strikeReadings('constructor'), [])
   assert.deepEqual(strikeReadings('private label'), [])
+})
+
+test('a scene link follows only the selected turns as the replay window moves', () => {
+  const history = Array.from({length: 8}, (_,i) => turn(i+1))
+  const scene = battleScenes(history)[1]
+  const ref = sceneFragment(history, scene)
+  assert.equal(ref, '#scene=9-12')
+  const range = sceneRange(ref)
+  assert.deepEqual(findScene(history, range), scene)
+  // The new chapter boundary no longer coincides with the shared range.
+  assert.deepEqual(findScene(history.slice(2), range), {from: 2, to: 5, title: '5–8 · Wraith 1'})
+  assert.equal(findScene(history.slice(5), range), undefined)
+  assert.equal(findScene(history.slice(0,-1), range), undefined)
+  assert.equal(findScene(history.filter((_,i)=>i!==5), range), undefined)
+  assert.equal(findScene(history, sceneRange('#scene=8-8')).title, '4 · Wraith 1')
+  for (const change of [
+    e => e.turn++, e => e.foe.id='e-1', e => e.damage=e.foe.hp, e => e.after.hp=0,
+    e => e.action='train', e => delete e.member, e => e.member.name='PRIVATE'
+  ]) {
+    const mixed = structuredClone(history)
+    change(mixed[5])
+    assert.equal(findScene(mixed,range), undefined)
+  }
+})
+
+test('public scene selectors are canonical, positive one-to-four-turn ranges', () => {
+  for (const raw of ['','#lines=Marshal/bold','#scene=0-1','#scene=1-5','#scene=3-2',
+    '#scene=02-3','#scene=+1-2','#scene=3.0-4','#scene=1-2&token=PRIVATE',
+    '#scene=1-2/something','#scene=9007199254740992-9007199254740992']) {
+    assert.equal(sceneRange(raw), undefined, raw)
+  }
+  assert.equal(sceneFragment([]), undefined)
+  assert.equal(sceneFragment([turn(1), {action:'train'}]), '#scene=5-5')
+  assert.equal(sceneFragment([{action:'train'}]), undefined)
 })

@@ -1,6 +1,6 @@
 import { deliveryFor, pilotLine, styles } from './pilot-lines.mjs'
-import { pilots } from './pilots.mjs'
-import { encounterName } from './regions.mjs'
+import { defeated } from './battle-index.mjs'
+export { battleScenes } from './battle-index.mjs'
 import { scoreLine } from './actors/diction.mjs'
 
 // The journal is the record. These are scripted performances, never
@@ -51,38 +51,6 @@ const lastBreath = ['wonder', 'Oh… still standing.', 'O stil stAndi',
   { down: [0, 2], to: 'grin', change: 2, jolt: 2, response: 'delight', hold: 0.53 }]
 const relief = ['concern', 'It’s quiet again.', 'its uAiAt aEn',
   { down: [-1, 1], to: 'kind', change: 2, wait: 0.26, response: 'glow', restraint: 0.23 }]
-
-function defeated(entry) {
-  return entry.foe?.hp > 0 && entry.damage === entry.foe.hp
-}
-
-// A full party rotation makes a short scene. Longer fights form chapters.
-// Cuts never bridge a missing command, a rival's finish or a new encounter.
-export function battleScenes(replay) {
-  const scenes = []
-  let prev, scene
-  for (const [i, entry] of replay.entries()) {
-    const { member, turn, action, before, after } = entry
-    const foe = ['strike', 'mark'].includes(action) ? entry.foe :
-      ['guard', 'rest'].includes(action) ? entry.response?.foe : null
-    if (!foe || !Number.isInteger(turn) || turn < 1 ||
-        !pilots.some(p => p.name === member?.name && p.role === member.role) ||
-        typeof foe.id !== 'string' || encounterName(foe.id) === foe.id ||
-        !before?.hp || after?.rev !== before.rev + 1) {
-      prev = null
-      continue
-    }
-    if (!prev || prev.id !== foe.id || prev.turn + 1 !== turn ||
-        prev.rev !== before.rev || i - scene.from >= 4) {
-      scene = { from: i }
-      scenes.push(scene)
-    }
-    scene.to = i
-    scene.title = replay[scene.from].turn + (scene.from === i ? '' : '–' + turn) + ' · ' + encounterName(foe.id)
-    prev = defeated(entry) || !after.hp ? null : { id: foe.id, turn, rev: after.rev }
-  }
-  return scenes
-}
 
 export function storyboard({ from, to }, replay, shots, captain) {
   const reel = []
