@@ -1,3 +1,4 @@
+import { strikeReadings } from './battle-scenes.mjs'
 import { atBridge } from './dialogue.mjs'
 import { storyAtRest, stillAtStory } from './trail-stories.mjs'
 import './dialogue.css'
@@ -8,6 +9,7 @@ export function storyPanel(world, shieldRoadTransition) {
   const byId = (id) => document.getElementById(id)
   const studio = byId('studio'),
     story = byId('story')
+  const swap = byId('switchLines')
   const next = byId('nextLine'),
     again = byId('repeatLine')
   const reduced = matchMedia('(prefers-reduced-motion:reduce)')
@@ -15,6 +17,7 @@ export function storyPanel(world, shieldRoadTransition) {
     openingTap,
     lastTap,
     lines = [],
+    bridge,
     cursor = 0
   function perform() {
     const line = lines[cursor]
@@ -24,13 +27,19 @@ export function storyPanel(world, shieldRoadTransition) {
     const ready = world.dialogue(
       line,
       partner === line.speaker ? undefined : partner,
-      cursor % 2 ? -1 : 1,
+      !bridge && cursor % 2 ? -1 : 1,
       visit?.play,
     )
     // The final exchange can outlast a snapshot that already shows the field.
     if (!ready) close()
   }
   function read() {
+    story.classList.toggle('reading', Boolean(bridge))
+    swap.hidden = Boolean(visit)
+    swap.textContent = bridge ? '‹ Story' : 'Battle lines'
+    byId('sceneName').textContent = bridge
+      ? 'Strike · ' + lines[cursor].reading
+      : visit?.play.title ?? 'Under the Bridge'
     byId('speaker').textContent = lines[cursor].speaker
     byId('words').textContent = lines[cursor].text
     byId('lineNumber').textContent = cursor + 1 + ' / ' + lines.length
@@ -45,6 +54,8 @@ export function storyPanel(world, shieldRoadTransition) {
     else if (visit && lastTap) shieldRoadTransition(lastTap, lastTap.timeStamp)
     lastTap = openingTap = undefined
     lines = []
+    bridge = undefined
+    swap.hidden = true
     story.hidden = true
     const back = byId(visit ? 'company' : 'talk')
     if (visit) {
@@ -56,7 +67,6 @@ export function storyPanel(world, shieldRoadTransition) {
     if (focus) back.focus()
   }
   function begin(event) {
-    byId('sceneName').textContent = visit?.play.title ?? 'Under the Bridge'
     openingTap = lastTap = event?.detail ? event : undefined
     cursor = 0
     story.hidden = false
@@ -90,6 +100,25 @@ export function storyPanel(world, shieldRoadTransition) {
     },
     true,
   )
+  // Return to the exact bridge line, even when its partner was speaking.
+  // The selected pilot stays the lead for the three battle readings.
+  swap.onclick = event => {
+    if (visit || story.hidden) return
+    if (bridge) {
+      lines = bridge.lines
+      cursor = bridge.cursor
+      bridge = undefined
+    } else {
+      const takes = strikeReadings(lines[0].speaker)
+      if (!takes.length) return
+      bridge = { lines, cursor }
+      cursor = 0
+      lines = takes
+    }
+    openingTap = event.detail ? event : undefined
+    read()
+    if (!story.hidden) next.focus()
+  }
   function dismiss(event) {
     close(true, event)
   }

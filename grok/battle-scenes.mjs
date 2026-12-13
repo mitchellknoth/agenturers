@@ -20,6 +20,19 @@ const openings = {
   Augur: ['concern', 'I know this moment.', 'ai nO dis mOment', { to: 'kind', change: 2 }],
   Herald: ['grin', 'Wake the valley!', 'uE da fAli', { jolt: 0 }],
 }
+// Inspect plays the exact same scores as a recorded turn, without a
+// recording or a request to the world. Keep the timing and camera in sync.
+function opening(name, delivery) {
+  return delivery ? pilotLine(name, delivery) : openings[name]
+}
+export function strikeReadings(name) {
+  if (!Object.hasOwn(openings, name)) return []
+  return [undefined, 'measured', 'bold'].map(delivery => {
+    const [mood, text, sounds, direction] = opening(name, delivery)
+    return { ...scoreLine(name, mood, text, sounds, { close: true, ...direction }), reading: styles[delivery] ?? 'Standard' }
+  })
+}
+
 const calls = {
   mark: [
     ['wonder', 'There! See the glint?', 'dE si da lInt', { to: 'wry', change: 1, jolt: 0 }],
@@ -99,8 +112,8 @@ export function storyboard({ from, to }, replay, shots, captain) {
         self: { ...shot.start.self, hp, guarding },
         tactics: { ...shot.start.tactics, guarding },
       } : shot.start
-      if (delivery) speak(pilotLine(name, delivery), ready, undefined, delivery)
-      else speak(action === 'strike' ? openings[name] : calls[action][n], ready)
+      const script = action === 'strike' ? opening(name, delivery) : calls[action][n]
+      speak(script, ready, undefined, delivery)
       voiced.add(key)
       seen.set(action, n + 1)
     }
