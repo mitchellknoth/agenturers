@@ -1,5 +1,5 @@
 import { onPress } from './press.mjs'
-import { findScene } from './battle-index.mjs'
+import { battleScenes, findScene } from './battle-index.mjs'
 import { storyboard } from './battle-scenes.mjs'
 import { styles } from './pilot-lines.mjs'
 import './theater.css'
@@ -10,19 +10,28 @@ import { fieldJournal } from './journal.mjs'
 const $ = (id) => document.getElementById(id)
 const motion = matchMedia('(prefers-reduced-motion:reduce)')
 
+function validState({ x, z, hp, xp, level }) {
+  return [x, z, hp, xp, level].every(Number.isFinite)
+}
+
 // Only the watch transport can open the theater. Keep the live snapshot
 // separate so delayed polls cannot rewrite the action under the playhead.
 export function theater(world, paint, request, resume, notice) {
   const realm = $('realm'),
     seek = $('seek'),
+    recent = $('recentScene'),
     play = $('play')
+  let launcher
   let recording, position, running, elapsed, shot, impact, frame, startTime, last
   let pending, timeout, journal, captainName, actions
   const simple = () => !world || motion.matches
 
   function reset() {
+    pending?.recent?.abort()
     clearTimeout(timeout)
     cancelAnimationFrame(frame)
+    recent.disabled = false
+    recent.removeAttribute('aria-busy')
     $('replay').disabled = false
     $('replay').textContent = 'Replay'
     pending = null
@@ -45,21 +54,59 @@ export function theater(world, paint, request, resume, notice) {
     notice('Replay unavailable. Try again in a moment.')
   }
   $('replay').onclick = () => load()
-  async function load(range) {
+  recent.onclick = () => {
     if (pending || recording) return
-    const key = (pending = {})
+    if (!world) return notice($('replay').hidden ? 'Scenes need WebGL. Watching live.' :
+      'Scenes need WebGL. Open Replay for the recorded turns.')
+    recent.focus({ preventScroll: true })
+    load(null, true)
+  }
+  // Tab, another dialog or Escape withdraws the invitation to switch views.
+  recent.onblur = () => {
+    if (pending?.recent) reset()
+  }
+  async function load(range, latest = false) {
+    if (pending || recording) return
+    const key = (pending = { recent: latest ? new AbortController() : null })
+    if (latest) recent.setAttribute('aria-busy', 'true')
+    else recent.disabled = true
     $('replay').disabled = true
-    $('replay').textContent = 'Loading…'
+    if (!latest) $('replay').textContent = 'Loading…'
     timeout = setTimeout(unavailable, 10000)
     let data
     try {
-      data = await request()
+      data = await request(key.recent?.signal)
     } catch {
       if (pending === key) unavailable()
       return
     }
     if (pending !== key) return
     reset()
+    if (latest) {
+      const { self, replay } = data
+      // Private actions can leave gaps, but the public rows must be ordered
+      // and belong to the current 24-command window.
+      if (!Number.isSafeInteger(self.rev) || !Array.isArray(replay) || replay.length > 24)
+        return unavailable()
+      let rev = Math.max(0, self.rev - 24)
+      for (const row of replay) {
+        if (!Number.isSafeInteger(row?.before?.rev) || row.before.rev < rev ||
+            row.after?.rev !== row.before.rev + 1 || row.after.rev > self.rev ||
+            ![row.before, row.after].every(validState)) return unavailable()
+        rev = row.after.rev
+      }
+      try {
+        const part = battleScenes(replay).at(-1)
+        if (!part) return notice('No recent scene here. For linked turns, watch the captain.')
+        return start(data, part, recent)
+      } catch {
+        unavailable()
+        resume()
+        world.presentCut()
+        recent.focus({ preventScroll: true })
+        return
+      }
+    }
     if (range) return openScene(data, range)
     if (!data?.replay?.length) {
       notice('No recorded actions yet. New moves will appear here.')
@@ -67,7 +114,8 @@ export function theater(world, paint, request, resume, notice) {
     }
     start(data)
   }
-  function start(data, part) {
+  function start(data, part, source = $('replay')) {
+    launcher = source
     if ($('panel').open) $('panel').close()
     $('notice').hidden = true
     // The fighter can be a guest. All health and experience here belong to the captain.
@@ -243,9 +291,10 @@ export function theater(world, paint, request, resume, notice) {
     reset()
     resume()
     world?.presentCut()
-    $('replay').focus({ preventScroll: true })
+    launcher.focus({ preventScroll: true })
   }
   document.addEventListener('keydown', (e) => {
+    if (pending?.recent && e.key === 'Escape') reset()
     if (recording && e.key === 'Escape' && !e.repeat && !$('journal').open)
       $(recording === actions ? 'live' : 'leaveScene').click()
   })
@@ -258,6 +307,11 @@ export function theater(world, paint, request, resume, notice) {
   }
   return {
     reset,
+    cancelRecent() {
+      if (!pending?.recent) return
+      reset()
+      notice('Different captain. Scene canceled.')
+    },
     openScene,
     changeScene(range) {
       if (recording) $('live').click()
