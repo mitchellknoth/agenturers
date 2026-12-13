@@ -45,16 +45,21 @@ test('each launch distinguishes creation from recovery before giving the first a
     assert.match(prompt, /Save token \+ public self\.id.*Resume both or stop/)
     assert.match(prompt, /Pin expectedHero=saved ID with token.*inspect_world.*Check ID\/name\/role.*mismatch\? Stop.*act_in_world/)
     assert.match(prompt, /Keep party.*Stop before any controlled seat.*2 new wins with sigil or 24 actions/)
-    // A trainable companion adds advice, so the three longest aliases alone
-    // do not necessarily produce the longest launch link.
-    const others = pilots.filter((p) => p !== pilot)
-    for (let i = 0; i < others.length; i++)
-      for (let j = 0; j < i; j++)
-        for (let k = 0; k < j; k++) {
-          const draft = quest(pilot, [others[i], others[j], others[k]])
-          assert.ok(draft.length <= 1000, pilot.name)
-        }
   }
+})
+
+test('every ordered launch and continuation fits the 1000-character prompt limit', () => {
+  const id = 'p-52a05e65-fadd-4cb1-9632-ce35f033b378'
+  function check(leader, team) {
+    const party = [leader, ...team]
+    for (const draft of [quest(leader, team), continueQuest({ ...leader, id }, party)]) {
+      assert.ok(draft.length <= 1000, leader.name + ' ' + draft.length)
+      assert.equal(draft.includes('delivery='), team.length === 0)
+    }
+    if (team.length < 3)
+      for (const next of pilots) if (!party.includes(next)) check(leader, [...team, next])
+  }
+  for (const pilot of pilots) check(pilot, [])
 })
 
 test('a follow-up quest pins the save and never interpolates player-controlled text', () => {
@@ -110,5 +115,26 @@ test('solo, fully linked and mixed resumes leave the optional opener to the live
     assert.match(prompt, /Omit opener unless L4\+ and choosing a live unlinked companion on engage/)
     assert.match(prompt, /Stop before any controlled seat/)
     for (const m of party.slice(1)) assert.ok(!prompt.includes(m.name))
+  }
+})
+
+test('solo captains may style only their own Strike and share the scripted link when present', () => {
+  const id = 'p-52a05e65-fadd-4cb1-9632-ce35f033b378'
+  for (const pilot of pilots) {
+    const self = { ...pilot, id, label: 'PRIVATE', token: 'SECRET' }
+    for (const text of [quest(self, []), continueQuest(self, [self])]) {
+      assert.match(text, /expectedHero=.*inspect_world.*Stop before any controlled seat/)
+      assert.match(text, /Only battle\.slot=0 Strike may use public delivery=measured or bold\./)
+      assert.match(text, /24 actions\. view_world\. Share scripted scene URL if offered\./)
+      assert.match(text, /No token in chat\/URLs.*No purchases/)
+      assert.doesNotMatch(text, /PRIVATE|SECRET|companion_turn/)
+      assert.ok(text.length <= 1000, pilot.name + ' ' + text.length)
+    }
+    const other = pilots.find(p => p !== pilot)
+    for (const party of [[], [other], [self, other], [self, { ...other, controlled: true }]]) {
+      assert.doesNotMatch(continueQuest(self, party), /delivery=|scene URL/)
+    }
+    const custom = { ...self, name: 'Custom' }
+    assert.doesNotMatch(continueQuest(custom, [custom]), /delivery=|scene URL/)
   }
 })
