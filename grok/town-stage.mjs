@@ -77,7 +77,7 @@ export function townStage() {
       camera.zoom = shot.zoom
       camera.position.set(0, shot.center, shot.distance)
       camera.updateProjectionMatrix()
-      let glint = 0
+      let glint
       if (row === 4) {
         terrace.frame(camera, shot.close ? 2.86 : 2.14, 0, lights[4].anchor)
       } else if (row === 3) {
@@ -92,7 +92,9 @@ export function townStage() {
         a.root.position.set(mark.x, 0.1, mark.z)
         a.root.rotation.y = mark.yaw
         a.update(dt)
-        mark.acting.glint = glint
+        // Only the ford supplies environmental reflections. Keep the
+        // recorded pilot’s own catchlight in battle close-ups.
+        if (row === 3) mark.acting.glint = glint
         a.poseForRoster(undefined, cast.size, mark.acting)
       }
       renderer.render(scene, camera)
