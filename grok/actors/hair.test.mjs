@@ -376,3 +376,29 @@ test('Glasswing’s flowers and Goldveil’s clip remain seated and legible acro
     }
   }
 })
+
+test('Astrolabe’s cheek curls and temple tuft descend into tapered tips', () => {
+  const actor = createActor('seer', 'Astrolabe')
+  try {
+    // Each ribbon has a UV lane. Sample its center through the last quarter,
+    // where the old cheek lock turned into a horizontal shelf.
+    for (const [mesh, lanes] of [['looseHair', [31, 32, 33, 34]], ['hairCrown', [36]]]) {
+      const { position, uv } = actor.root.getObjectByName(mesh).geometry.attributes
+      for (const lane of lanes) {
+        const points = []
+        for (let i = 0; i < position.count; i++) {
+          if (uv.getX(i) === lane + 0.5 && uv.getY(i) >= 0.75)
+            points.push(new Vector3().fromBufferAttribute(position, i))
+        }
+        assert.ok(points.length >= 4)
+        const tangents = points.slice(1).map((p, i) => p.clone().sub(points[i]).normalize())
+        for (const [i, tangent] of tangents.entries()) {
+          assert.ok(tangent.y < -0.35, 'level tip on lock ' + lane)
+          if (i) assert.ok(tangent.dot(tangents[i - 1]) > 0.75, 'abrupt turn on lock ' + lane)
+        }
+      }
+    }
+  } finally {
+    actor.dispose()
+  }
+})

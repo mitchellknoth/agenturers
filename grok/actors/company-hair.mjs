@@ -11,6 +11,35 @@ const mix = (a, b, t) => a + (b - a) * t
 const longHair = new Set(['runekeeper', 'glasswing', 'goldveil', 'oathkeeper', 'astrolabe', 'thorn'])
 const cropped = new Set(['ironwright', 'watchtower', 'aegis', 'herald'])
 
+// Astrolabe's shorter outer lock turns back before the longer one.
+// Both descend through the tip, including on the side away from the flower.
+function orbitCurl(root, side, outer) {
+  const path = [
+    [0.168, 0.212, 0.094 - outer * 0.04],
+    [0.201, 0.152, 0.119 - outer * 0.073],
+    [0.215, 0.086, 0.132 - outer * 0.083],
+    [0.216, 0.031, 0.134 - outer * 0.078],
+  ]
+  const tip = outer
+    ? [
+        [0.239, -0.012, 0.076],
+        [0.264, -0.047, 0.105],
+        [0.276, -0.078, 0.128],
+        [0.269, -0.108, 0.14],
+        [0.248, -0.128, 0.144],
+      ]
+    : [
+        [0.227, -0.013, 0.134],
+        [0.241, -0.056, 0.135],
+        [0.237, -0.094, 0.138],
+        [0.216, -0.132, 0.144],
+        [0.205, -0.163, 0.149],
+        [0.207, -0.187, 0.153],
+        [0.222, -0.21, 0.155],
+      ]
+  return [root, ...path.concat(tip).map(([x, y, z]) => [side * x, y, z])]
+}
+
 export function dressHair(brush, head, loose, alias, surface, hand, length) {
   const { grid, ribbon } = brush
   const long = longHair.has(alias),
@@ -184,7 +213,13 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
                 ? 0.088 + 0.045 * f
                 : 0.21 - 0.04 * f
       const curled = alias === 'thorn' || alias === 'oathkeeper'
-      const forward = alias === 'astrolabe' ? 0.153 : long ? 0.273 : short ? 0.081 : 0.137
+      if (alias === 'astrolabe') {
+        const path = orbitCurl(surface(uFor(a), 0.63), side, i)
+        ribbon(loose, path, i ? 0.026 : 0.041, 1 - 0.055 * i,
+          (t) => (0.34 + end * 0.57) * t ** (1.25 + 0.25 * i))
+        continue
+      }
+      const forward = long ? 0.273 : short ? 0.081 : 0.137
       const framing = [
         surface(uFor(a), 0.63),
         [s * (0.173 + 0.019 * f), 0.185, 0.096 - 0.049 * f],
@@ -261,6 +296,20 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
   sprays.forEach((a, i) => {
     const sign = Math.sign(a),
       kick = (short ? 0.054 : 0.07) * (1 + 0.22 * Math.sin(i * 2))
+    if (alias === 'astrolabe' && sign > 0) {
+      ribbon(head, [
+        [0.118, 0.269, 0.081],
+        [0.155, 0.224, 0.091],
+        [0.177, 0.182, 0.11],
+        [0.196, 0.149, 0.119],
+        [0.219, 0.124, 0.123],
+        [0.251, 0.109, 0.125],
+        [0.281, 0.091, 0.12],
+        [0.301, 0.066, 0.114],
+        [0.305, 0.03, 0.107],
+      ], 0.026, 1.04)
+      return
+    }
     const path = []
     for (let j = 0; j <= 5; j++) {
       const t = j / 5,
@@ -422,6 +471,14 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
       }
       ribbon(loose, path, 0.02, 0.86 + 0.1 * j)
     }
+    // Seat the hair at the temple behind the moving lock on the flower side.
+    ribbon(head, [
+      [-0.157, 0.239, 0.023],
+      [-0.205, 0.16, 0.075],
+      [-0.225, 0.092, 0.084],
+      [-0.224, 0.04, 0.068],
+      [-0.212, -0.005, 0.027],
+    ], 0.035, 0.91)
   }
   if (['goldveil', 'oathkeeper', 'runekeeper', 'pathfinder'].includes(alias)) {
     // Coiled gold thread follows one temple, aligned to the scalp sweep.
