@@ -32,13 +32,12 @@ export function listenToPartner(bone, cue) {
 // Arm side, followed by XYZ Euler angles in radians for the shoulder,
 // forearm, and wrist on the portrait rig. Blend from the current idle.
 const signs = {
-  hear: [-1, -1.723, 0.309, -1.789, -2.524, 1.26, -0.095, 0.256, 0.288, 0.478],
-  vow: [-1, -0.6, 0.628, -0.218, -2.153, 0.81, -0.019, -0.48, -0.142, 0.315],
-  count: [1, -0.965, 0.202, 0.695, -1.997, 0.004, -0.075, 0.013, 0.045, -0.18],
+  herald: [-1, -1.723, 0.309, -1.789, -2.524, 1.26, -0.095, 0.256, 0.288, 0.478],
+  oathkeeper: [-1, -0.6, 0.628, -0.218, -2.153, 0.81, -0.019, -0.48, -0.142, 0.315],
+  astrolabe: [1, -0.965, 0.202, 0.695, -1.997, 0.004, -0.075, 0.013, 0.045, -0.18],
 }
 
-function reach(bone, { sign, raise, curl }) {
-  const angles = signs[sign]
+function reach(bone, angles, { raise, curl }) {
   const arm = angles[0]
   function pose(name, at, k) {
     const r = bone[name + arm].rotation
@@ -110,7 +109,7 @@ export function gesture(bone, pilot, acting) {
     }
     return
   }
-  if (acting.sign) return reach(bone, acting)
+  if (acting.raise !== undefined && signs[pilot]) return reach(bone, signs[pilot], acting)
   if (listen || !beat) return
 
   if (pilot === 'marshal') {

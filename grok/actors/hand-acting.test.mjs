@@ -66,7 +66,7 @@ test('the speaking face and raised glove share the frame in Inspect and Journal'
         for (let i = 0; i <= 32; i++) {
           const view = shot.frame((line.duration * 1000 * i) / 32, false, w, h)
           const mark = view.mark(name)
-          assert.equal(mark.acting.sign, line.look)
+          for (const x of Object.values(mark.acting)) assert.ok(typeof x === 'boolean' || Number.isFinite(x), where)
           root.rotation.y = mark.yaw
           root.position.set(mark.x, 0.1, mark.z)
           actor.update(i ? line.duration / 32 : 0)
@@ -82,7 +82,12 @@ test('the speaking face and raised glove share the frame in Inspect and Journal'
             point.set(...feature).applyMatrix4(face.matrixWorld).project(camera)
             assert.ok(Math.abs(point.x) < 0.94 && Math.abs(point.y) < 0.73, where + ' face')
           }
-          // Test the visible fingers, not the pivot inside the forearm.
+          // The glove has to reach the actor’s mark, even if the lens could
+          // fit a lowered hand. Sample inside the end of the middle finger.
+          point.set(0, -0.281, 0.004).applyMatrix4(wrist.matrixWorld)
+          assert.ok(point.y > 1.34, where + ' raised hand')
+          if (name === 'Oathkeeper') assert.ok(Math.abs(point.x - mark.x - 0.1) < 0.07, where + ' pledge')
+          else assert.ok((point.x - mark.x) * side > 0.17, where + ' outward')
           let fingers = 0
           for (let j = 0; j < glove.geometry.attributes.position.count; j++) {
             glove.getVertexPosition(j, point)
