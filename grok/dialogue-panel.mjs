@@ -173,12 +173,13 @@ export function storyPanel(world, shieldRoadTransition) {
   }, stop)
   byId('endScene').onclick = dismiss
   return {
-    open(party, event, take) {
+    open(party, event, { take, playThrough = false } = {}) {
       if (!world || studio.hidden || !story.hidden) return
       lines = atBridge(party)
       if (!lines.length) return
       studio.hidden = true
       begin(event, take)
+      if (playThrough && !story.hidden && !reduced.matches) autoplay(true)
     },
     enter(s, event, play = storyAtRest(s)) {
       if (!world || !story.hidden || !play) return

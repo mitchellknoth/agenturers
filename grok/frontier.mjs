@@ -1976,12 +1976,14 @@ if (parentCard) {
     // A local reading is a catalog selection. Watch and embedded cards
     // keep their own entry paths, and no fragment can select a saved hero.
     const preview = /^#lines=([A-Za-z]+)\/([a-z]+)$/.exec(location.hash)
-    const take = preview ? readings.indexOf(preview[2]) : -1
-    const lead = take >= 0 && world ? roster.findIndex(p => p.name === preview[1]) : -1
+    const script = /^#story=([A-Za-z]+)$/.exec(location.hash)
+    const take = preview ? readings.indexOf(preview[2]) : undefined
+    const alias = take >= 0 ? preview[1] : script?.[1]
+    const lead = alias && world ? roster.findIndex(p => p.name === alias) : -1
     select(Math.max(0, lead))
     if (lead >= 0) {
       setDetail('face')
-      story.open(cast, undefined, take)
+      story.open(cast, undefined, { take, playThrough: Boolean(script) })
     }
   }
 }

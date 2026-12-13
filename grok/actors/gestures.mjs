@@ -72,6 +72,24 @@ export function gesture(bone, pilot, acting) {
       bone.wrist1.rotation.set(0.12, 0.15, -0.1)
     }
   }
+  if (acting.rescue) {
+    if (pilot === 'runekeeper' || pilot === 'glasswing' || pilot === 'goldveil') {
+      // Turn the long locks away from the muzzle. Runekeeper's inside
+      // curl falls farther forward when braced against a partner.
+      bone.tresses.rotation.y += acting.rescue * 0.21
+      if (pilot === 'runekeeper' && side) bone.tresses.rotation.x += 0.11
+    }
+    // Open the elbows around the puppy as it springs up. The long
+    // gesturing arc of a normal line would go straight through its head.
+    for (const s of [-1, 1]) {
+      const near = s === acting.rescue
+      bone['arm' + s].rotation.set(near ? 0.16 : 0.235, -s * 0.13,
+        s * (0.32 + (near ? 0.17 : 0.24) * lift))
+      bone['hand' + s].rotation.set(near ? -0.4 : -0.37 - 0.28 * lift, -s * 0.38, -s * 0.09)
+      bone['wrist' + s].rotation.set(0.14, -s * 0.12, s * 0.11 * finish)
+    }
+    return
+  }
   if (listen || !beat) return
 
   if (pilot === 'marshal') {

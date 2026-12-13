@@ -157,6 +157,8 @@ function sculpt(
   geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   geo.setIndex(indices)
+  // The lower front of the jaw, including its expression morphs.
+  geo.userData.chin = columns / 2
   geo.computeVertexNormals()
   return geo
 }

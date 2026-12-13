@@ -102,6 +102,7 @@ export function atBridge(party) {
       },
     ),
   )
+  lines.at(-1).puppy = true
   const owner = fourth || second || lead
   lines.push(
     owner === 'Runekeeper'

@@ -126,7 +126,7 @@ A catalog pilot can choose a public `delivery` of `measured` or `bold` on its ow
 
 ## Play and watch
 
-Open **Inspect → Talk** at the selection screen for *Under the Bridge*. The cast follows the selected leader and up to three companions. Use **Next** at your own pace, replay a line, or press Escape to return to the same camera. **Play all** starts from the first line and holds the last pose until you choose **Finish**. **Stop** keeps the current line on screen. Replay, Next and switching scenes also stop automatic cuts. With reduced motion, advance the still poses manually.
+Open **Inspect → Talk** at the selection screen for *Under the Bridge*. The cast follows the selected leader and up to three companions. A link such as `#story=Marshal` plays the conversation with that pilot and their local formation. Watch for the bell on the collar as the puppy springs up to the rail. Use **Next** at your own pace, replay a line, or press Escape to return to the same camera. **Play all** starts from the first line and holds the last pose until you choose **Finish**. **Stop** keeps the current line on screen. Replay, Next and switching scenes also stop automatic cuts. With reduced motion, advance the still poses manually.
 
 Choose **Talk → Battle lines** to preview the pilot’s three Strike deliveries and their Guard, Mark and Rest lines. **Story** resumes the line you left. A link can open one reading directly, for example `#lines=Marshal/measured` or `#lines=Astrolabe/guard`. Use a public pilot alias followed by `standard`, `measured`, `bold`, `guard`, `mark` or `rest`. All six use the same silent facial animation as the corresponding battle scene. The WebGL preview runs locally without contacting a Bot or entering the world.
 
