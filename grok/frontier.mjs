@@ -1804,7 +1804,12 @@ function showHunts() {
 }
 $('ledger').onclick = () => {
   $('map').click()
-  $('hunts')?.scrollIntoView({ block: 'nearest' })
+  const hunts = $('hunts')
+  if (!hunts) return
+  // Enter again must not dismiss the map via an offscreen Close button
+  // or start travelling. Tab moves from this heading to the first hunt.
+  hunts.querySelector('h3').focus({ preventScroll: true })
+  hunts.scrollIntoView({ block: hunts.clientHeight > $('panel').clientHeight ? 'start' : 'nearest' })
 }
 $('map').onclick = () => {
   dialog(

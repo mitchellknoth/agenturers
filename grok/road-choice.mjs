@@ -1,3 +1,5 @@
+import { encounterXp } from './regions.mjs'
+
 // Compare only the facts behind the displayed choice. A foe's orbit may drift
 // between reads even when the named contact and both offered steps still agree.
 export function roadChoice(state, id) {
@@ -11,7 +13,7 @@ export function roadChoice(state, id) {
     party: state.party.map(p => [p.name,p.role,Boolean(p.controlled)]),
     hunt: hunt.name, foe: foe.name, foeId: foe.id, level: foe.level, foeHp: foe.hp,
     baseXp: !state.hunts.some(h => h.id === foe.id) && Number.isSafeInteger(foe.level) && foe.level > 0
-      ? 25 * foe.level : null,
+      ? encounterXp(foe.level) : null,
     needed: state.tactics.xpToLevel,
     kind: route.kind, direct: route.direct, alternative: route.alternative
   }

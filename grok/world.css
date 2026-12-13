@@ -708,13 +708,24 @@ kbd {
 #hunts {
   display: flex;
   flex-direction: column;
+  scroll-margin-block: 6px;
+}
+#hunts h3:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
 }
 #hunts h3 {
   font: 16px Cinzel;
   color: var(--gold);
-  margin: 0;
-  padding: 4px 0 10px;
+  margin: 0 0 7px;
+  padding: 4px 0;
   letter-spacing: 0.06em;
+}
+#hunts > span {
+  color: #ebdbc4;
+  font-size: 15px;
+  line-height: 1.18;
+  margin-bottom: 9px;
 }
 #hunts .hunt {
   display: grid;
@@ -730,8 +741,8 @@ kbd {
   padding: 4px 10px;
   font-size: 17px;
   line-height: 1.05;
-  min-height: 59px;
-  flex: 1 0 59px;
+  min-height: 76px;
+  flex: 1 0 auto;
 }
 .road-feedback:empty {
   display: none;
@@ -755,7 +766,7 @@ kbd {
 #hunts button.hunt:hover {
   background: #95713b38;
 }
-.hunt > span {
+.hunt > span:not(.prize) {
   grid-row: 2;
   color: #bdd0d9;
   font-size: 14px;
@@ -783,13 +794,24 @@ kbd {
 #hunts button.hunt.rally:hover {
   background-color: #21505e;
 }
+.hunt .prize,
 .hunt .report {
   grid-column: 1 / -1;
   display: flex;
   justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 6px;
   width: 100%;
   color: #90eef6;
   font-size: 15px;
+}
+.hunt .prize {
+  font-size: 14px;
+  color: #ebdbc4;
+}
+.hunt .prize b {
+  color: #9eebd7;
+  white-space: nowrap;
 }
 .hunt .report b {
   color: #ffa886;

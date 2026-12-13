@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { WorldRoom } from './world.mjs'
-import { hunts } from './regions.mjs'
+import { huntReward, hunts } from './regions.mjs'
 
 function clockWorld(t) {
   t.mock.timers.enable({ apis: ['Date'], now: 1000000 })
@@ -174,9 +174,18 @@ test('regional bonus follows recent contribution and is earned once per hero per
   t.mock.timers.tick(301)
   db.prepare('UPDATE enemies SET hp=1 WHERE id=?').run(hunt.id)
   await act(second, 2, 'strike')
-  assert.equal((await inspect(first)).self.xp, 50 * hunt.level + hunt.bonusXp)
-  assert.equal((await inspect(second)).self.xp, 25 * hunt.level + hunt.bonusXp)
-  assert.equal((await inspect(second)).hunts[0].earned, true)
+  const cleared = await inspect(second)
+  const shared = await inspect(first)
+  assert.equal(shared.self.xp, 50 * hunt.level + hunt.bonusXp)
+  assert.equal(cleared.self.xp, 25 * hunt.level + hunt.bonusXp)
+  assert.equal(cleared.hunts[0].earned, true)
+  // On the same kill the returning captain gets base XP and the new one
+  // gets a trophy. Check the atlas forecast against each actual settlement.
+  for (const [before, after] of [[respawn, shared], [charged, cleared]]) {
+    const forecast = huntReward(before.hunts[0], before.self.xp)
+    assert.equal(forecast.total, after.self.xp - before.self.xp)
+    assert.equal(forecast.level, after.self.level)
+  }
 })
 
 test('global hunt signals use only retained contributors and watch never refreshes credit', async (t) => {
