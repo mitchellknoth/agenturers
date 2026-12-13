@@ -1,4 +1,5 @@
 import './hunt-hall.css'
+import { encounterXp } from './regions.mjs'
 
 export function huntHallPanel(root, state, { confirm, browse, busy }) {
   const hall = state.tactics?.huntHall
@@ -31,7 +32,7 @@ export function huntHallPanel(root, state, { confirm, browse, busy }) {
     (hunt.charged ? 'Charged counter next' : 'Counter ' + hall.counter + ' of 3') : 'Recovering') +
     ' · ' + moves + ' uninterrupted moves to home')
   if (atHall) {
-    text('Normal kill credit ' + (25*hunt.level) + ' XP' +
+    text('Normal kill credit ' + encounterXp(hunt.level) + ' XP' +
       (hunt.earned ? ' · First-clear bonus already earned.' : ' + ' + hunt.bonusXp + ' first-clear XP.'))
     const rallies = state.hunts.filter(h => h.hp && h.contributors > 0)
     text(rallies.length ? 'Active hunts · ' + rallies.map(h => h.name + ' (' + h.contributors + ')').join(', ') :

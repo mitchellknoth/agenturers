@@ -61,6 +61,11 @@ with sync_playwright() as pw:
     assert not any(e['id'] == target for e in joined['enemies'])
     player.locator('#ledger').tap()
     row = player.locator('#hunts').get_by_role('button', name='Mire Lantern')
+    expect(row.locator('em')).to_have_text('+140 XP')
+    expect(row.locator('.prize')).to_contain_text('75 base + 65 first clear')
+    expect(row.locator('.prize b')).to_have_text('→ Lv 3')
+    expect(player.locator('#hunts .hunt').first.locator('em')).to_have_text('+100 XP')
+    expect(player.locator('#hunts .hunt').last.locator('em')).to_have_text('+270 XP')
     row.focus()
     origin = row.bounding_box()
     state = tool('enter_world', name='Ironwright', role='warden')
@@ -85,9 +90,10 @@ with sync_playwright() as pw:
     assert row.bounding_box() == origin
     row.blur()
     capture(player, 'atlas')
-    for width, height in [(768, 1024), (320, 680), (390, 844)]:
+    for width, height in [(768, 1024), (731, 420), (568, 280), (320, 568), (390, 844)]:
         player.set_viewport_size({'width': width, 'height': height})
-        player.locator('#hunts').scroll_into_view_if_needed()
+        player.locator('#hunts').evaluate("el => el.scrollIntoView({block:'start'})")
+        expect(row).to_be_in_viewport(ratio=1)
         capture(player, 'atlas-' + str(width))
 
     # Travel must never initiate an attack, even if another player is already fighting.
@@ -115,6 +121,7 @@ with sync_playwright() as pw:
     observer.locator('#ledger').click()
     expect(observer.locator('button.hunt')).to_have_count(0)
     expect(observer.locator('.rally')).to_contain_text('2 hunters')
+    expect(observer.locator('.rally em')).to_have_text('+140 XP')
     for _ in range(7):
         act('guard')
         assert state['rallies'][0]['contributors'] == 2
@@ -123,14 +130,20 @@ with sync_playwright() as pw:
     assert state['self']['xp'] == 140
     for p in [player, observer]:
         expect(p.locator('.hunt.earned')).to_contain_text('Returns in', timeout=10000)
+        expect(p.locator('.hunt.earned em')).to_have_text('+75 XP')
+        expect(p.locator('.hunt.earned .prize')).to_contain_text('✓ Trophy')
+        expect(p.locator('.hunt.earned .prize b')).to_have_text('→ Lv 5')
+        expect(p.locator('#hunts .hunt').first.locator('.prize b')).to_have_text('→ Lv 5')
         expect(p.locator('.rally')).to_have_count(0)
         expect(p.locator('#ledger')).to_have_text('Hunts · 1 / 8')
         expect(p.locator('#level')).to_have_text('3')
     capture(player, 'trophy')
     final = tool('watch_world', id=hero)['self']
     assert final['rev'] == helped['self']['rev'] and final['xp'] == 140
+    assert final['level'] == 3
     expect(row).to_contain_text('120 / 120 HP', timeout=26000)
     expect(row).to_contain_text('Trophy')
+    expect(row.locator('em')).to_have_text('+75 XP')
     assert not errors, errors
     print('Captures', out)
     print('Blackfen rally, focus, remote discovery, touch travel, 2 credits, 140 XP each, spectator and respawn passed.')

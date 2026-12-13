@@ -1,5 +1,6 @@
 import { towns } from './settlements.mjs'
 import { elevation, landmarks } from './land.mjs'
+import { huntReward } from './regions.mjs'
 
 // Relief, roads and ink are static. Only repaint the markers on each world update.
 const symbols = {
@@ -252,7 +253,9 @@ export function huntList(root, state, watch, start, review) {
   const list = document.createElement('div')
   list.id = 'hunts'
   const heading = document.createElement('h3')
-  list.append(heading)
+  const key = document.createElement('span')
+  key.textContent = 'Captain XP → level after a credited kill. Linked assists earn base XP only.'
+  list.append(heading, key)
   const rows = new Map()
   for (const hunt of state.hunts) {
     const item = document.createElement(watch ? 'div' : 'button')
@@ -262,6 +265,11 @@ export function huntList(root, state, watch, start, review) {
     const award = document.createElement('em')
     const health = document.createElement('span')
     health.className = 'vitality'
+    const prize = document.createElement('span')
+    prize.className = 'prize'
+    const breakdown = document.createElement('span')
+    const level = document.createElement('b')
+    prize.append(breakdown, level)
     const report = document.createElement('div')
     report.className = 'report'
     const party = document.createElement('span')
@@ -274,7 +282,7 @@ export function huntList(root, state, watch, start, review) {
       item.onclick = () => start(hunt)
       item.title = 'Travel to ' + hunt.region
     }
-    item.append(name, region, award, health, report)
+    item.append(name, region, award, health, prize, report)
     list.append(item)
     let crossing
     if (!watch && review) {
@@ -285,7 +293,7 @@ export function huntList(root, state, watch, start, review) {
       crossing.onclick = event => review(hunt.id, event)
       list.append(crossing)
     }
-    rows.set(hunt.id, { crossing, item, award, health, report, party, danger })
+    rows.set(hunt.id, { crossing, item, award, breakdown, level, health, report, party, danger })
   }
   root.append(list)
 
@@ -294,11 +302,15 @@ export function huntList(root, state, watch, start, review) {
     const count = hunts.filter((h) => h.earned).length
     heading.textContent = 'Regional hunts · ' + count + ' / ' + hunts.length
     for (const h of hunts) {
-      const { crossing, item, award, health, report, party, danger } = rows.get(h.id)
+      const { crossing, item, award, breakdown, level, health, report, party, danger } = rows.get(h.id)
       if (crossing) crossing.hidden = !self.hp || !!battle || !h.hp || !tactics?.crossings?.[h.id]
       if (!watch) item.disabled = !self.hp
       item.classList.toggle('earned', h.earned)
-      award.textContent = h.earned ? '✓ Trophy' : '+' + h.bonusXp + ' XP'
+      const reward = huntReward(h, self.xp)
+      award.textContent = '+' + reward.total + ' XP'
+      breakdown.textContent = reward.base + ' base' +
+        (h.earned ? ' · ✓ Trophy' : ' + ' + reward.bonus + ' first clear')
+      level.textContent = '→ Lv ' + reward.level
       const active = rallying(h)
       item.classList.toggle('rally', active)
       health.textContent = h.respawnMs

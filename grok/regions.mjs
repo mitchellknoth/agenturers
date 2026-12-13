@@ -27,6 +27,17 @@ export const hunts = elites.map(([region, id, name, kind, level, bonusXp]) => {
   return { region, x, z, id, name, kind, level, bonusXp }
 })
 
+export const encounterXp = level => 25 * level
+
+// Project one credited kill from the current snapshot. A shared kill can
+// change both XP and trophy ownership without advancing this captain's rev.
+export function huntReward(hunt, xp) {
+  const base = encounterXp(hunt.level)
+  const bonus = hunt.earned ? 0 : hunt.bonusXp
+  const total = base + bonus
+  return { base, bonus, total, level: 1 + Math.floor((xp + total) / 50) }
+}
+
 export function ordinaryKind(i) {
   if (i < 3) return ['wraith', 'golem', 'wraith'][i]
   return i % 9 === 0 ? 'king' : i % 2 ? 'wraith' : 'golem'
