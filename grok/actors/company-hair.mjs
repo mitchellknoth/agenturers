@@ -85,7 +85,7 @@ export function dressHair(brush, head, loose, alias, surface, hand, length) {
         const a = ((u % 1) - 0.5) * tau,
           q = Math.abs(a),
           back = (1 - Math.cos(a)) * 0.5
-        const sideburn = 0.62 * Math.exp(-(((q - 1.16) / 0.23) ** 2))
+        const sideburn = 0.18 * Math.exp(-(((q - 1.16) / 0.23) ** 2))
         const earArch = 0.28 * Math.exp(-(((q - 1.61) / 0.25) ** 2))
         const lat = (1.25 + 1.45 * back + sideburn - earArch + 0.87 * hairlineEdge(alias, a)) * t
         const radius = Math.sin(lat) + 0.2 * T.MathUtils.smoothstep(lat, 1.9, 2.72)

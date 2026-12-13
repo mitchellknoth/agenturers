@@ -165,6 +165,7 @@ export function silkSweeps(brush, head, alias) {
 // A turned temple section narrows into a loose jaw-length hook. Its two
 // edges travel along a different radius so it reads in profile as well.
 export function templeFalls(brush, head, alias) {
+  cheekLocks(brush, head, alias)
   const pair = {
     pathfinder: [
       [1, 0.034, -0.105, 0.041],
@@ -214,5 +215,33 @@ export function templeFalls(brush, head, alias) {
       p[2] -= 0.025 * split
       return p
     }, 1, 1.13, 367 + (side + 1))
+  }
+}
+
+// A cropped fade, a windswept hook and a fine fall. Keep the roots in
+// the crown batch so these nearer locks turn with the face during speech.
+function cheekLocks(brush, head, alias) {
+  // Coordinates and widths are thousandths of a head-local unit.
+  for (const s of [-1, 1]) {
+    const lay = (width, tone, ...points) =>
+      brush.ribbon(head, points.map(([x, y, z]) => [s * x / 1000, y / 1000, z / 1000]), width / 1000, tone)
+    if (alias === 'ironwright') {
+      lay(36, .91, [119,265,65], [179,214,99], [202,141,84], [191,70,89],
+        [174,16,94], [161,s * 11 - 28,112])
+      lay(21, 1.1, [80,265,129], [142,224,151], [182,182,128], [187,110,109],
+        [175,70,116], [164,44 + s * 19,126])
+      lay(11, 1.15, [128,234,99], [177,192,130], [179,148,132], [162,115,148], [156,79,144])
+      lay(19, .96, [159,199,43], [204,142,63], [212,92,51], [198,40,56], [177,-5,78])
+      lay(46, .89, [155,211,-33], [215,144,-47], [207,40,-52], [182,-53,-78], [131,-100,-99])
+    } else if (alias === 'marshal') {
+      lay(22, 1.12, [97,282,98], [162,226,161], [187,153,144], [180,77,131],
+        [157,13,144], [174,-48 + s * 24,151])
+      lay(8, 1.21, [142,228,137], [168,167,167], [168,104,146], [152,51,137], [155,19 + s * 18,148])
+      lay(15, 1.06, [143,237,107], [209,137,108], [213,59,124], [192,-17,137], [197,-79,127], [224,-101,116])
+    } else if (alias === 'runekeeper') {
+      lay(18, 1.1, [134,264,91], [168,211,154], [179,122,142], [167,43,133],
+        [154,-12,141], [172,-80 + s * 26,137])
+      lay(7, 1.15, [123,236,120], [154,188,172], [164,123,153], [155,73,148], [147,24 + s * 16,149])
+    }
   }
 }
