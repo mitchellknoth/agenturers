@@ -19,7 +19,7 @@ import {
   townAt
 } from './encounters.mjs'
 import { pilots } from './pilots.mjs'
-import { hunts, ordinaryKind } from './regions.mjs'
+import { encounterXp, hunts, ordinaryKind } from './regions.mjs'
 
 const roles = {
   warden: { hp: 90, reach: 10, hit: 12 },
@@ -1276,7 +1276,7 @@ export class WorldRoom {
     const cutoff = now - contributionWindowMs
     if (e.id === regentId) settleBell(this.sql, row.life, cutoff)
     const direct = this.rows('SELECT player FROM hits WHERE enemy=? AND time>=?', e.id, cutoff)
-    const baseXp = 25 * e.level
+    const baseXp = encounterXp(e.level)
     for (const { player } of direct) {
       changed.add(player)
       const firstClear =
