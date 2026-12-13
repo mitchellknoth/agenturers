@@ -42,7 +42,20 @@ def verify(samples):
             assert values[0] > values[1] > values[2] >= values[3] == 0, sample
             assert values[2] < 0.2 * values[0], sample
             assert opened["light"][side] > 60 and shut["light"][side] < 25, sample
-    print(f"Passed {len(samples)} blinks with primary reflections and full closure")
+        if not sample["painted"]:
+            continue
+        assert set(sample["mouth"]) == {"grin", "concern", "alert"}
+        for mood, shapes in sample["mouth"].items():
+            context = sample["name"], mood, shapes
+            m, a, o, u, i = (shapes[k] for k in "maoui")
+            # M seals. A stays full at the sides instead of pinching into
+            # a triangle. A smiling cheek cannot invert the arch of O or U.
+            assert m["height"] < 0.15 * u["height"], context
+            assert a["flanks"] > 0.68 * a["height"], context
+            assert min(o["arc"], u["arc"]) >= -1, context
+            assert a["height"] > o["height"] > u["height"], context
+            assert i["width"] > o["width"] > u["width"], context
+    print(f"Passed {len(samples)} blinks and {len(samples) // 2 * 3 * 5} posed speech samples")
 
 
 if __name__ == "__main__":

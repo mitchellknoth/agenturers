@@ -4,6 +4,7 @@ import * as T from 'three'
 import { createActor } from './actors.mjs'
 import { pilots } from './pilots.mjs'
 import { onFace } from './actors/eye-probe.mjs'
+import { sampleMouth } from './actors/mouth-probe.mjs'
 import { loadFacePaint } from './actors/face-paint.mjs'
 import paint from './art/faces.webp'
 
@@ -80,9 +81,10 @@ function sample({ name, role }, painted) {
     irisHue.value.copy(hue)
     face.material.uniformsNeedUpdate = true
   }
+  const mouth = painted && sampleMouth(actor, face, name, camera, pixels, width, height)
   scene.remove(face)
   actor.dispose()
-  return { name, painted, frames }
+  return { name, painted, frames, mouth }
 }
 
 async function run() {

@@ -11,6 +11,7 @@ Start with a neutral front view and check both profiles before judging the group
 - Shape the cheek, jaw, bridge and lips in [portrait.mjs](../actors/portrait.mjs). The mouth follows the sculpted lip edges. Keep the brow, mouth and freckles registered to the original [paint](faces.webp).
 - Set each pilot's opening, tilt, curve, ink and gaze in [eyes.mjs](../actors/eyes.mjs). The same expression weights that deform the mesh shape the moving lid. Keep the iris, reflected lights and sclera inside its coverage. Tune fine strokes in both **Face** and **Party**.
 - Run `node --test grok/actors/{face-paint,expressions,reflections,lilac-drop}.test.mjs` in a shell with brace expansion. Run `python grok/eye-proof.py` with Playwright and Chromium for a separate WebGL check. Set `CHROMIUM_BIN` for a local Chrome executable. It compares four lid positions per pilot with and without the texture. A deliberate change of iris color must be invisible at full closure.
+- Check [spoken lip shapes](../actors/mouth.mjs) in the same WebGL run. The test changes the skin pigment behind the lips to measure the outline across different complexions. Compare M, A, O, U and I on a smile, a worried face and an alert face. Use Lines for a moving check through the transitions.
 
 ### Editing Runekeeper's earring
 
