@@ -1,3 +1,34 @@
+// Use the director's single acknowledgement and held expression, never
+// the speaker's syllables. Sample after rosterPose so holds cannot drift.
+export function listenToPartner(bone, cue) {
+  const { side, beat, lower, turn, smile, brow } = cue
+  // Give the authored look away (the ford, the berry confession) priority.
+  const facing = Math.min(1, Math.max(0, (turn * side - 0.09) / 0.11))
+  if (!facing) return cue
+  const warm = Math.max(0, smile - 0.15) * facing
+  const quiet = lower * brow * facing
+  const attention = facing * (1 - lower)
+
+  // Eyes engage first. The shoulder follows the nod into a smile, or
+  // rolls forward and slightly away as the listener lowers their eyes.
+  const lean = 0.023 * beat * facing + 0.13 * warm * warm - 0.066 * quiet
+  bone.chest.rotation.z -= side * lean
+  bone.chest.rotation.x += 0.11 * quiet + 0.02 * warm
+  bone.chest.rotation.y += side * (0.048 * warm - 0.12 * quiet)
+  bone.head.rotation.z += side * (0.79 * lean + 0.26 * quiet)
+  bone.head.rotation.y += side * (0.044 * attention - 0.065 * warm)
+  bone.head.rotation.x -= 0.052 * warm
+
+  // Keep the smile open enough to see the point of focus. Never edit
+  // the shot's shared mark or borrow a speaking mouth.
+  return {
+    ...cue,
+    wide: cue.wide + 0.39 * warm,
+    gaze: cue.gaze + side * (attention * (0.005 - 0.009 * beat) - 0.035 * quiet),
+    lower: lower + 0.3 * quiet - 0.14 * attention * (1 - beat),
+  }
+}
+
 // Applied to the freshly sampled roster pose after perform(). The elbow
 // leads the wrist. No local time or vowel-driven hand movement.
 export function gesture(bone, pilot, acting) {
