@@ -142,14 +142,15 @@ test('one speaker can articulate while another copy listens, then return both to
       blink: 0,
     }
     for (const actor of [a, b]) actor.update(0)
-    a.poseForRoster(undefined, 2, { ...line, glint: 0.8 })
+    a.poseForRoster(undefined, 2, { ...line, glint: 0.8, fluster: 0.77 })
     b.poseForRoster(undefined, 2, { ...line, open: 0 })
     assert.equal(face(a).material, face(b).material)
     assert.ok(weights(a)[3] > 0.8)
     assert.equal(weights(b)[3], 0)
     for (const actor of [b, a, b, a]) {
       face(actor).onBeforeRender()
-      const { vowel, feeling, riverLight } = face(actor).material.uniforms
+      const { vowel, feeling, riverLight, fluster } = face(actor).material.uniforms
+      assert.equal(fluster.value, actor === a ? 0.77 : 0)
       assert.equal(riverLight.value, actor === a ? 0.8 : 0)
       assert.deepEqual(vowel.value.toArray(), [actor === a ? 0.88 : 0, 0.51, 0.4, 0.9])
       assert.deepEqual(feeling.value.toArray(), [0.72, 0.6, 0.4, 0.023])
@@ -160,6 +161,7 @@ test('one speaker can articulate while another copy listens, then return both to
     assert.equal(weights(a)[3], 0)
     assert.ok(face(a).material.uniforms.vowel.value.w < 0)
     assert.equal(face(a).material.uniforms.riverLight.value, 0)
+    assert.equal(face(a).material.uniforms.fluster.value, 0)
     assert.deepEqual(face(a).material.uniforms.feeling.value.toArray(), [0, 0, 0, 0])
   } finally {
     a.dispose()

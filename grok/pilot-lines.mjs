@@ -5,7 +5,7 @@ import { pilots } from './pilots.mjs'
 // arbitrary command text ever enters a performance.
 const readings = {
   Marshal: {
-    measured: ['concern', 'Wait for my hand.', 'uEt fo mai And', { gesture: 3, to: 'alert', change: 2 }],
+    measured: ['concern', 'Wait for my hand.', 'uEt fo mai And', { gesture: 3, to: 'alert', change: 2, look: 'hold' }],
     bold: ['alert', 'With me! Now!', 'uIf mI nAu', { jolt: 2, gesture: 2 }],
   },
   Ironwright: {

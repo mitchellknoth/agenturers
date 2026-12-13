@@ -62,6 +62,7 @@ export function createActor(kind, alias, id) {
       const { openLid, vowel, feeling, lowerGaze } = this.material.uniforms
       openLid.value = bone.lashes.scale.y
       lowerGaze.value = acting?.lower ?? 0
+      this.material.uniforms.fluster.value = acting?.fluster ?? 0
       this.material.uniforms.riverLight.value = acting?.glint ?? 0
       if (acting) {
         vowel.value.set(acting.open, acting.round, acting.teeth, acting.tongue)

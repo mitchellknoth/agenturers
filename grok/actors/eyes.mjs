@@ -106,7 +106,7 @@ vec3 eyePaint(vec3 skinBase,vec2 uv,vec2 px,float openness,float fade){
   // The same three weights deform the mesh and drive the painted lid.
   // Focus lowers it, flinch opens it and relief softens its corner.
   // Concern lifts the inner lid, a smile carries the lower lid upward.
-  float worry=smoothstep(.0,.61,-feeling.x)*max(0.,feeling.y);
+  float worry=max(.53*fluster,smoothstep(.0,.61,-feeling.x)*max(0.,feeling.y));
   float size=eyeShape.y*(1.087-.125*reaction.x+.15*reaction.y-.035*reaction.z+.209*feeling.z);
   float center=.5*(lash.x+lash.y);
   float s=z*z;

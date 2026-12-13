@@ -93,6 +93,7 @@ const fragmentShader = /* glsl */ `
   uniform vec4 feeling;
   uniform float lowerGaze;
   uniform float riverLight;
+  uniform float fluster;
   varying vec3 local;
   varying vec3 view;
   varying vec3 n;
@@ -116,6 +117,13 @@ const fragmentShader = /* glsl */ `
     vec2 blush = vec2((abs(local.x)-.097)/.049,(local.y-.013)/.033);
     float glow=exp(-dot(blush,blush))*fade;
     albedo=mix(albedo,vec3(.95,.19,.19)*(.58+skin*.61),glow*(.082+.176*flourish));
+    // A delayed flush runs under the eyes and fades across the nose.
+    // Anchor it on the model so it follows the turn and the moving jaw.
+    if(fluster>.001){
+      vec2 warmth=(blush-vec2(-.23,-.14))*vec2(.69,.98);
+      float hue=exp(-dot(warmth,warmth))*fade;
+      albedo=mix(albedo,vec3(.98,.125,.19)*(.59+skin*.54),hue*.305*fluster);
+    }
     // A soft wash along the cheekbone ties the painted details into the skin.
     float warm=pen(local.y-.012,.008,.039)*fade*(1.-smoothstep(.13,.17,abs(local.x)));
     albedo*=1.-vec3(.003,.068,.055)*warm*(.63+.37*flourish);
@@ -129,7 +137,7 @@ const fragmentShader = /* glsl */ `
     if(inDialogue){
       float inner=1.-smoothstep(.1,.36,x);
       worried=smoothstep(.0,.61,-feeling.x)*max(0.,feeling.y);
-      float arch=feeling.y*(.009+.050*inner)+.014*sign(uv.x-.5)*feeling.x
+      float arch=fluster*.035*inner+feeling.y*(.009+.050*inner)+.014*sign(uv.x-.5)*feeling.x
                 +worried*(.104-.297*x);
       float surprise=smoothstep(.26,.93,feeling.z);
       float bend=1.-smoothstep(.0,.16,abs(x-.235));
@@ -254,6 +262,7 @@ export function faceMaterial(alias, skin, eyelids) {
       vowel: { value: new T.Vector4(0, 0, 0, -1) },
       lowerGaze: { value: 0 },
       riverLight: { value: 0 },
+      fluster: { value: 0 },
       feeling: { value: new T.Vector4(0, 0, 0, 0) },
     },
   })
