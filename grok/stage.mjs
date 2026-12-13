@@ -24,6 +24,7 @@ import {
 } from './framing.mjs'
 import { turnTrack } from './turn-track.mjs'
 import { townStage } from './town-stage.mjs'
+import { bridgePup } from './actors/bridge-pup.mjs'
 import { dialogueShot } from './dialogue-stage.mjs'
 import { inspectionTurn } from './inspection-turn.mjs'
 import { companyStride, exchangeReady } from './travel.mjs'
@@ -76,6 +77,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
     watchfire = watchfireEffects(scene),
     impacts = new Map(),
     replay = []
+  let pup
   let encounterReady = 0
   let playbackTime = 0
   const ring = new T.Mesh(
@@ -690,6 +692,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
     if (take && !reduced && dialogue.advance?.(take.seconds))
       take = dialogue?.frame(now, reduced, canvas.clientWidth, canvas.clientHeight)
     const shot = preview && take
+    if (pup) pup.root.visible = false
     const start = player.root.position
     const end = player.destination
     let stride
@@ -805,6 +808,10 @@ export function stage(canvas, labels, onPoint, onBeat) {
         // The drape springs should see this frame's change of heading.
         sampleActor(a, reduced ? 0 : dt)
         a.poseForRoster(lens.offsets ? seat : undefined, actors.size, mark?.acting)
+        if (shot?.puppy && mark && !mark.acting.listen) {
+          pup ??= bridgePup(scene)
+          pup.pose(a.root.getObjectByName('facePaint'), shot.puppy)
+        }
         seat++
       }
     } else if (battle) {

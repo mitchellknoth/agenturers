@@ -194,11 +194,45 @@ with sync_playwright() as pw:
         expect(find("#model")).to_have_text(model)
         expect(find('[data-detail="face"]')).to_have_attribute("aria-pressed","true")
     for fragment in ("#lines=constructor/bold","#lines=Marshal/whatever","#lines=Marshal/bold&join=1",
-                     "#lines=Marshal/guard?","#lines=Thorn/rest&join=1"):
+                     "#lines=Marshal/guard?","#lines=Thorn/rest&join=1",
+                     "#story=constructor","#story=Marshal/guard","#story=Marshal&join=1"):
         page.goto("about:blank")
         page.goto(url+fragment)
         expect(find("#inspect")).to_be_visible()
         expect(find("#story")).to_be_hidden()
+    # Only an explicit story link plays the whole bridge scene on arrival.
+    # Wait for the real end, then check both returning focus and a manual reopening.
+    page.goto("about:blank")
+    page.goto(url+"#story=Marshal")
+    auto = find("#playStory")
+    expect(auto).to_have_text("Stop")
+    expect(find("#nextLine")).to_be_focused()
+    expect(find("#speaker")).to_have_text("Marshal")
+    expect(find("#speaker")).to_have_text("Pathfinder", timeout=17000)
+    expect(find("#words")).to_contain_text("licking my chin")
+    capture("bridge-reveal")
+    expect(auto).to_have_text("Play all", timeout=26000)
+    expect(find("#nextLine")).to_have_text("Finish")
+    find("#nextLine").press("Enter")
+    expect(find("#talk")).to_be_focused()
+    find("#talk").press("Enter")
+    expect(auto).to_have_text("Play all")
+    expect(find("#lineNumber")).to_have_text("1 / 5")
+    page.emulate_media(reduced_motion="reduce")
+    page.goto("about:blank")
+    page.goto(url+"#story=Thorn")
+    expect(auto).to_be_hidden()
+    expect(find("#speaker")).to_have_text("Thorn")
+    expect(find("#nextLine")).to_be_focused()
+    find("#nextLine").press("Enter")
+    find("#nextLine").press("Enter")
+    expect(find("#words")).to_contain_text("licking my chin")
+    capture("bridge-still")
+    page.emulate_media(reduced_motion="no-preference")
+    expect(auto).to_have_text("Play all")
+    keys.press("Escape")
+    expect(find("#talk")).to_be_focused()
+    print("Direct bridge performance, final hold and manual motion preference passed.")
     # Run all six readings on the real scene clock from a direct link.
     # The last cut must stay put. Nothing can finish a conversation for us.
     page.goto("about:blank")

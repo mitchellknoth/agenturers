@@ -49,8 +49,14 @@ export function dialogueShot(line, other, side, facingFoe = false) {
           : two
             ? Math.max(0.85, (1.399 * height) / width)
             : Math.max(0.805, (0.55 * height) / width)
-      const view = span * (1 - 0.042 * drift * (2 - drift))
-      const center = level - view * (height < 420 ? 0.2 : line.close ? 0.119 : 0.155)
+      // Keep the muzzle above the caption and make room for a reaction
+      // behind it. On a short screen pull back before lowering the lens.
+      const low = height < 420
+      const rescue = line.puppy && landscape
+      const framing = rescue ? Math.max(low ? 1.015 : 0.885, span) : span
+      const view = framing * (1 - 0.042 * drift * (2 - drift))
+      const upper = rescue ? (low ? 0.247 : 0.196) : (low ? 0.2 : line.close ? 0.119 : 0.155)
+      const center = level - view * upper
       const zoom = (distance * 2 * Math.tan((fieldOfView * Math.PI) / 360)) / view
       const offset = deep
         ? foreground
@@ -60,11 +66,11 @@ export function dialogueShot(line, other, side, facingFoe = false) {
             ? 0.154
             : other
               ? 0.045
-              : 0
+              : line.puppy ? 0.074 : 0
       const main = {
         x: -side * offset,
         z: 0,
-        yaw: facingFoe ? 0.37 : other ? side * (two ? 0.43 : 0.328) : 0,
+        yaw: facingFoe ? 0.37 : other ? side * (two ? 0.43 : 0.328) : line.puppy ? side * 0.173 : 0,
         acting: {
           ...focus,
           listen: false,
@@ -108,6 +114,19 @@ export function dialogueShot(line, other, side, facingFoe = false) {
       if (line.response) {
         answer(listening.acting, line, response, side, reduced ? line.duration : elapsed)
       }
+      if (line.puppy) {
+        const look = reduced ? 1 : Math.min(1, Math.max(0, (elapsed - line.jolt - 0.14) * 2.7))
+        main.acting.rescue = side
+        if (deep) listening.lift = 0.15
+        if (!other) {
+          main.acting.turn += side * 0.11
+          main.acting.gaze += side * 0.025
+        }
+        main.acting.lower = Math.max(main.acting.lower, look * 0.81)
+        main.acting.nod += 0.077 * look
+        listening.acting.lower = Math.max(listening.acting.lower, 0.44)
+        listening.acting.nod += 0.062
+      }
       const wait = elapsed - line.duration
       if (wait > 0 && !reduced) {
         linger(main.acting, wait)
@@ -116,6 +135,10 @@ export function dialogueShot(line, other, side, facingFoe = false) {
       return {
         seconds: reduced ? 0 : elapsed,
         two: Boolean(two),
+        puppy: line.puppy && {
+          side, touch: line.jolt, x: main.x + side * (two ? 0.194 : 0.157),
+          time: reduced ? line.duration : Math.min(elapsed, line.duration),
+        },
         replyAt: line.response === 'glow' ? line.change : undefined,
         center,
         close: line.close ? side : 0,
