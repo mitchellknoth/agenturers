@@ -94,6 +94,16 @@ with sync_playwright() as pw:
     # Hold a single render cycle while resizing below. A ResizeObserver
     # may schedule drawing but must never clear the WebGL buffer on its own.
     page.add_init_script("""{
+      // Never touch the operator's clipboard. Force late rejection as well as
+      // denial, so a different selection or visit cannot inherit the fallback.
+      Object.defineProperty(navigator, 'clipboard', {value: {
+        writeText: async text => {
+          window.linkCopies.push(text)
+          if (window.holdCopy) return new Promise((yes,no) => window.denyCopy = () => no(Error('busy')))
+          if (window.manualCopy) throw Error('denied')
+        }
+      }})
+      window.linkCopies = []
       // Observe real WebGL draws, without changing their arguments or result.
       // Each cut must have a draw for its own overlay before the next frame.
       const gl = WebGL2RenderingContext.prototype
@@ -152,7 +162,86 @@ with sync_playwright() as pw:
     choose = find("#chooseScene")
     expect(find("#chooseScene option")).to_have_count(2)
     expect(choose.locator("option").first).to_contain_text("1–4 · Wraith")
+    share, address = find("#copyScene"), find("#sceneAddress")
+    expect(share).to_have_accessible_name("Copy link to this public scene")
+    assert page.evaluate("linkCopies") == []
+    # Revisions are stable even when a newer chapter is also available.
+    newest = observed["replay"][-1]["after"]["rev"]
+    recent = live_url + f"#scene={newest}-{newest}"
+    choose.select_option(index=1)
+    share.press("Enter")
+    expect(share).to_contain_text("Copied")
+    assert page.evaluate("linkCopies") == [recent]
     choose.select_option(index=0)
+    expect(share).to_contain_text("Copy link")
+    share.tap()
+    expect(share).to_contain_text("Copied")
+    expect(share).to_be_focused()
+    assert page.evaluate("linkCopies") == [recent, pinned]
+    capture("copied")
+    # A late OS failure cannot take focus or offer the prior fight's URL.
+    page.evaluate("window.holdCopy=true")
+    share.tap()
+    page.wait_for_function("typeof window.denyCopy==='function'")
+    choose.select_option(index=1)
+    choose.focus()
+    page.evaluate("denyCopy()")
+    expect(choose).to_be_focused()
+    expect(address).to_be_hidden()
+    page.evaluate("window.denyCopy=undefined")
+    share.press("Enter")
+    page.wait_for_function("typeof window.denyCopy==='function'")
+    choose.focus()
+    page.evaluate("denyCopy()")
+    expect(find("#sceneLabel")).to_contain_text("Try again")
+    expect(choose).to_be_focused()
+    expect(address).to_be_hidden()
+    page.evaluate("window.denyCopy=undefined")
+    share.press("Space")
+    page.wait_for_function("typeof window.denyCopy==='function'")
+    find("#closeJournal").click()
+    toggle.click()
+    page.evaluate("denyCopy()")
+    expect(address).to_be_hidden()
+    expect(steps.last).to_be_focused()
+    page.evaluate("window.denyCopy=undefined")
+    share.press("Enter")
+    page.wait_for_function("typeof window.denyCopy==='function'")
+    steps.first.focus()
+    page.evaluate("denyCopy()")
+    expect(address).to_be_visible()
+    expect(steps.first).to_be_focused()
+    share.press("Enter")
+    page.evaluate("window.holdCopy=false;window.manualCopy=true")
+    choose.select_option(index=0)
+    def link_controls():
+        # Probe inside each rounded corner as well as the overall bounds.
+        assert find('#journalScenes').evaluate("""el=>{
+          const controls=[...el.querySelectorAll('button,input,select')].filter(e=>e.offsetWidth)
+          const [play,copy]=controls.filter(e=>e.tagName==='BUTTON').map(e=>e.getBoundingClientRect())
+          return Math.abs(play.top-copy.top)<1 && Math.abs(play.bottom-copy.bottom)<1 &&
+            controls.length===3 && controls.every(e=>{
+              const r=e.getBoundingClientRect()
+              return r.height>=44 && r.width>=44 && [r.left+9,r.right-9].every(x=>
+                [r.top+9,r.bottom-9].every(y=>e.contains(document.elementFromPoint(x,y))))
+            })
+        }"""), (w,h)
+    for w,h in [(320,568),(568,280),(390,844),(450,330),(451,330),(540,320),(1280,720)]:
+        page.set_viewport_size(dict(width=w,height=h))
+        link_controls()
+        capture("link-"+str(w))
+        share.press("Enter")
+        expect(address).to_be_focused()
+        expect(address).to_have_value(pinned)
+        assert address.evaluate("el=>el.readOnly && el.selectionStart===0 && el.selectionEnd===el.value.length")
+        link_controls()
+        capture("manual-link-"+str(w))
+        share.press("Enter")
+        expect(choose).to_be_focused()
+        expect(address).to_be_hidden()
+        expect(address).to_have_value("")
+    assert set(page.evaluate("linkCopies")) == {recent,pinned}
+    print("Two public clips, copied and manual links, selection change and reopened journal passed")
     find("#playScene").press("Enter")
     expect(find("#play")).to_be_focused()
     expect(find("#count")).to_have_text("1 / 9")

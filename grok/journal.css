@@ -177,19 +177,20 @@
 #journalScenes {
   border-top: 1px solid #d8bc836e;
   display: grid;
-  grid-template-columns: minmax(0,1fr) auto;
-  align-items: center;
-  gap: 10px;
+  grid-template-columns: minmax(0,1fr) auto auto;
+  align-items: end;
+  gap: 8px;
   padding: 8px 4px;
 }
-#journalScenes label {
+#journalScenes:has(#copyScene[hidden]) { grid-template-columns: minmax(0,1fr) auto; }
+#journalScenes .scene-choice {
   display: grid;
   gap: 2px;
   color: #d7c6ab;
   font-size: 15px;
   min-width: 0;
 }
-#chooseScene {
+#chooseScene, #sceneAddress {
   font: 17px Garamond;
   height: 44px;
   width: 100%;
@@ -200,7 +201,18 @@
   border: 1px solid #7f94aa80;
   text-overflow: ellipsis;
 }
-#playScene, #leaveScene {
+#journal #copyScene {
+  padding: 0 10px;
+  font-size: 16px;
+  min-width: 90px;
+  min-height: 44px;
+  border-color: #d8bc8394;
+  border-radius: 24px;
+  color: var(--gold);
+  margin: 0;
+}
+#sceneAddress { box-sizing: border-box; min-width: 0; }
+#journal #playScene, #leaveScene {
   color: var(--gold);
   display: inline-flex;
   align-items: center;
@@ -282,8 +294,8 @@
     padding: 4px 1px;
     gap: 6px;
   }
-  #chooseScene {
-    font-size: 15px;
+  #chooseScene, #sceneAddress {
+    font-size: 16px;
     padding: 0 3px;
   }
   #journal #playScene, #leaveScene {
@@ -294,11 +306,19 @@
     font-size: 17px;
   }
 }
+@media (max-width: 450px) {
+  #journalScenes:has(#copyScene:not([hidden])) {
+    grid-template-columns: 1fr 1fr;
+  }
+  #journalScenes:has(#copyScene:not([hidden])) .scene-choice { grid-column: 1 / -1; }
+}
 @media(max-height: 440px) {
   #journalScenes:not([hidden]) + #journalHelp {
     display: none;
   }
-  #journalScenes label {
+}
+@media(max-height: 440px) and (min-width: 540px) {
+  #journalScenes .scene-choice {
     grid-template-columns: auto minmax(0,1fr);
     align-items: center;
     gap: 9px;
