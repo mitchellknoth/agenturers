@@ -109,11 +109,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
   loadVestments([coats, mantles, sleeves, hems], painted)
   let dialogue, court
   document.addEventListener('visibilitychange', () => dialogue?.pause())
-  motion.addEventListener('change', () => {
-    dialogue?.pause()
-    if (motion.matches) for (const actor of actors.values()) sampleActor(actor, 3)
-    invalidate()
-  })
+  let lastReduced = motion.matches
   document.fonts.ready.then(invalidate)
   T.DefaultLoadingManager.onLoad = invalidate
   let preview = true,
@@ -654,14 +650,22 @@ export function stage(canvas, labels, onPoint, onBeat) {
   }
   function draw(now) {
     if (paintJobs || document.hidden) return
-    if ((motion.matches || frozen) && !dirty) return
+    // A preference change during a blink needs one open-eyed frame even
+    // when the viewport and scene are unchanged. Check before skipping.
+    const reduced = motion.matches
+    if (reduced !== lastReduced) {
+      lastReduced = reduced
+      dialogue?.pause()
+      if (reduced) for (const actor of actors.values()) sampleActor(actor, 3)
+      invalidate()
+    }
+    if ((reduced || frozen) && !dirty) return
     dirty = false
     const dt = frozen ? 0 : Math.min(0.09, (now - last) * 0.001)
     last = now
     const player = actors.get(hero)
     if (!player) return
     if (pendingSize) resize()
-    const reduced = motion.matches
     if (watchingHistory && dialogue) {
       // A scripted cut owns the screen until the replay clock advances to
       // the recorded move. Don't start a swing or counter behind the face.
@@ -680,7 +684,11 @@ export function stage(canvas, labels, onPoint, onBeat) {
       light.intensity = 0
     }
     replayEvents(dt, reduced)
-    const take = dialogue?.frame(now, reduced, canvas.clientWidth, canvas.clientHeight)
+    // Use the clock of the rendered line. If its director cuts, sample
+    // the new actor now so a caption never leads its face by one frame.
+    let take = dialogue?.frame(now, reduced, canvas.clientWidth, canvas.clientHeight)
+    if (take && !reduced && dialogue.advance?.(take.seconds))
+      take = dialogue?.frame(now, reduced, canvas.clientWidth, canvas.clientHeight)
     const shot = preview && take
     const start = player.root.position
     const end = player.destination
@@ -1082,7 +1090,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
       dialogue = dialogueShot(line, partner, 1, !partner)
       invalidate()
     },
-    dialogue(line, other, side, story) {
+    dialogue(line, other, side, story, advance) {
       if (!preview && line) {
         if (!story || battle || watchingHistory) return false
         court ??= townStage()
@@ -1092,6 +1100,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
       cancelPhoto()
       drag = start = null
       dialogue = line ? dialogueShot(line, other, side, Boolean(line.reading)) : undefined
+      if (dialogue) dialogue.advance = advance
       invalidate()
       return true
     },

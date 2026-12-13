@@ -11,7 +11,8 @@ export function storyPanel(world, shieldRoadTransition) {
     story = byId('story')
   const swap = byId('switchLines')
   const next = byId('nextLine'),
-    again = byId('repeatLine')
+    again = byId('repeatLine'),
+    play = byId('playStory')
   const reduced = matchMedia('(prefers-reduced-motion:reduce)')
   let visit,
     openingTap,
@@ -19,6 +20,25 @@ export function storyPanel(world, shieldRoadTransition) {
     lines = [],
     bridge,
     cursor = 0
+  let playing = false
+  function autoplay(on) {
+    playing = on
+    play.textContent = on ? 'Stop' : 'Play all'
+    play.title = on ? 'Stop after this line' : 'Play every line from the beginning'
+    play.toggleAttribute('data-playing', on)
+  }
+  function advance(seconds) {
+    if (!playing || story.hidden || seconds < lines[cursor].duration + 0.48) return false
+    // Keep the last pose and wait for an explicit Finish. Returning to a
+    // live road automatically could put movement under the next tap.
+    if (cursor + 1 === lines.length) {
+      autoplay(false)
+      return false
+    }
+    cursor++
+    read()
+    return true
+  }
   function perform() {
     const line = lines[cursor]
     // Cut back to the person being addressed, even if the one before
@@ -29,6 +49,7 @@ export function storyPanel(world, shieldRoadTransition) {
       partner === line.speaker ? undefined : partner,
       !bridge && cursor % 2 ? -1 : 1,
       visit?.play,
+      advance,
     )
     // The final exchange can outlast a snapshot that already shows the field.
     if (!ready) close()
@@ -52,6 +73,7 @@ export function storyPanel(world, shieldRoadTransition) {
     // Next. Carry over that tap without extending its original window.
     if (event) shieldRoadTransition(event)
     else if (visit && lastTap) shieldRoadTransition(lastTap, lastTap.timeStamp)
+    autoplay(false)
     lastTap = openingTap = undefined
     lines = []
     bridge = undefined
@@ -75,8 +97,11 @@ export function storyPanel(world, shieldRoadTransition) {
     if (!story.hidden) next.focus()
   }
   function syncMotion() {
-    if (!story.hidden && reduced.matches && document.activeElement === again) next.focus()
-    again.hidden = reduced.matches
+    if (reduced.matches) {
+      autoplay(false)
+      if (!story.hidden && [again, play].includes(document.activeElement)) next.focus()
+    }
+    play.hidden = again.hidden = reduced.matches
   }
   syncMotion()
   reduced.addEventListener('change', syncMotion)
@@ -112,6 +137,7 @@ export function storyPanel(world, shieldRoadTransition) {
   // The selected pilot stays the lead for the three battle readings.
   swap.onclick = event => {
     if (visit || story.hidden) return
+    autoplay(false)
     if (bridge) {
       lines = bridge.lines
       cursor = bridge.cursor
@@ -126,12 +152,22 @@ export function storyPanel(world, shieldRoadTransition) {
   }
   next.onclick = (event) => {
     if (story.hidden) return
+    autoplay(false)
     if (cursor + 1 === lines.length) return dismiss(event)
     cursor++
     read()
   }
   again.onclick = () => {
+    autoplay(false)
     if (!story.hidden) perform()
+  }
+  play.onclick = () => {
+    if (story.hidden || reduced.matches) return
+    autoplay(!playing)
+    if (playing) {
+      cursor = 0
+      read()
+    }
   }
   byId('endScene').onclick = dismiss
   return {
