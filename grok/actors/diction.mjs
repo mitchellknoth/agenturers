@@ -140,7 +140,12 @@ export function performanceAt(line, seconds, still = false) {
   const attack = ramp(t, 0, 0.255)
   const emphasis = pulse(t, accent + 0.065, 0.135)
   const reply = strokes.length > 1 ? pulse(t, strokes.at(-1) + 0.067, 0.184) : 0
-  const take = line.to ? ramp(t, line.change - 0.15, line.change + 0.48) : 0
+  // Let the brows give away a new thought before the cheeks and chin
+  // follow it. Mouth shapes keep the word clock through the transition.
+  const thought = line.to ? t - line.change : -1
+  const brows = ramp(thought, -0.26, 0.2)
+  const eyes = ramp(thought, -0.2, 0.33)
+  const take = ramp(thought, -0.15, 0.48)
   const glance = (now) =>
     line.down
       ? ramp(now, line.down[0] - 0.16, line.down[0] + 0.04) *
@@ -153,14 +158,17 @@ export function performanceAt(line, seconds, still = false) {
   const question = line.text.endsWith('?')
   const finish = ramp(t, duration - 0.85, duration - 0.38)
   const beat = 0.52 + 0.48 * attack - 0.23 * finish + 0.1 * emphasis
-  const [smile, brow, wide, tilt] = moods[mood].map(
-    (v, i) => v + ((moods[line.to]?.[i] ?? v) - v) * take,
-  )
+  const from = moods[mood], to = moods[line.to] ?? from
+  const blend = (i, amount) => from[i] + (to[i] - from[i]) * amount
+  const smile = blend(0, take), brow = blend(1, brows), wide = blend(2, eyes), tilt = blend(3, take)
   const eyeLead = 1 - ramp(t, 0.055, 0.265)
   const aside = pulse(t, second - 0.05, 0.23)
+  // Close on the laugh itself. Respect an explicit cue (e.g. the puppy)
+  // and let a grin that gives way to worry drop the old smile entirely.
+  const laugh = line.to === 'grin' ? Math.min(line.change + 0.24, duration - 0.35) : second + 0.44
   const smileEyes =
     !still && (mood === 'grin' || line.to === 'grin')
-      ? pulse(t, line.jolt ?? second + 0.44, 0.203)
+      ? pulse(t, line.jolt ?? laugh, 0.203) * (line.to === 'grin' ? 1 : 1 - take)
       : 0
   const { reach, hold } = line
   const strength = still
