@@ -117,6 +117,9 @@ vec3 eyePaint(vec3 skinBase,vec2 uv,vec2 px,float openness,float fade){
   float lower=arc+size*((.47-.026*z)*(1.-mix(s,s*s,.2))-.344*tail)+.004;
   lower-=.016*max(0.,feeling.x)*(1.-s);
   upper-=.009*worry*(1.-s);
+  float intent=max(0.,-feeling.y);
+  float surprise=smoothstep(.26,.93,feeling.z);
+  upper+=(1.-s)*(.014*intent*(.45-z)-.017*surprise+.033*worry*z);
   float fold=1.-smoothstep(.08,1.,openness);
   float delight=smoothstep(.58,.94,feeling.x);
   float shut=arc+size*mix(.50-.485*s,-.012+.31*s,delight);
@@ -165,6 +168,7 @@ vec3 eyePaint(vec3 skinBase,vec2 uv,vec2 px,float openness,float fade){
   // Widen the stroke at roster distance, without thickening a close-up.
   float distant=smoothstep(.006,.025,aa);
   width+=.004*distant*pressure;
+  width+=(1.-fold)*pressure*(.004*intent+.001*surprise+.002*worry);
   float trace=pen(uv.y-centerLine+.002*pressure,width,aa)*smoothstep(-1.09,-.84,d)
       *(1.-smoothstep(arcLength-.16,arcLength,d));
   float corner=smoothstep(.26,.77,d)*(1.-smoothstep(.89,1.008,d));
