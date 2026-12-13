@@ -1,3 +1,5 @@
+import { findScene } from './battle-index.mjs'
+import { storyboard } from './battle-scenes.mjs'
 import { styles } from './pilot-lines.mjs'
 import './theater.css'
 import { sequence } from './replay.mjs'
@@ -41,7 +43,8 @@ export function theater(world, paint, request, resume, notice) {
     reset()
     notice('Replay unavailable. Try again in a moment.')
   }
-  $('replay').onclick = async () => {
+  $('replay').onclick = () => load()
+  async function load(range) {
     if (pending || recording) return
     const key = (pending = {})
     $('replay').disabled = true
@@ -56,18 +59,22 @@ export function theater(world, paint, request, resume, notice) {
     }
     if (pending !== key) return
     reset()
+    if (range) return openScene(data, range)
     if (!data?.replay?.length) {
       notice('No recorded actions yet. New moves will appear here.')
       return
     }
+    start(data)
+  }
+  function start(data, part) {
     if ($('panel').open) $('panel').close()
     $('notice').hidden = true
     // The fighter can be a guest. All health and experience here belong to the captain.
     captainName = data.self.name
     actions = sequence(data.self, data.replay)
-    select(actions)
-    for (const [i, step] of recording.entries()) step.source = byline(data.replay[i])
-    journal = fieldJournal(data, recording, (i) => {
+    for (const [i, step] of actions.entries()) step.source = byline(data.replay[i])
+    select(part ? storyboard(part, data.replay, actions, data.self) : actions)
+    journal = fieldJournal(data, actions, (i) => {
       show(i, false, true)
       $('openJournal').focus({ preventScroll: true })
     }, world && ((reel) => {
@@ -225,8 +232,21 @@ export function theater(world, paint, request, resume, notice) {
     if (recording && e.key === 'Escape' && !e.repeat && !$('journal').open)
       $(recording === actions ? 'live' : 'leaveScene').click()
   })
+  function openScene(data, range) {
+    if (pending || recording) return
+    const part = findScene(data.replay, range)
+    if (!part) return notice('These turns are no longer in the replay. Watching live.')
+    if (!world) return notice('Scenes need WebGL. Open Replay for the recorded turns.')
+    start(data, part)
+  }
   return {
     reset,
+    openScene,
+    changeScene(range) {
+      if (recording) $('live').click()
+      else reset()
+      if (range) load(range)
+    },
     get active() {
       return Boolean(recording)
     },
