@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Box3, Group, Matrix4, Mesh, Triangle } from 'three'
 import { createActor } from '../actors.mjs'
 import { forge } from './forge.mjs'
+import { sleeve } from './vestments.mjs'
 import { bareSleeve } from './armwear.mjs'
 import { crosses, deformed } from './clearance-probe.mjs'
 
@@ -82,5 +83,27 @@ test('the fitted shoulders clear the head and both forearms during action', (t) 
     } finally {
       actor.dispose()
     }
+  }
+})
+
+test('the outer shoulder clears the sleeve and only the turned hem meets it', () => {
+  for (const order of [1, 2]) {
+    const builder = forge({ illustrated: true })
+    const arm = new Group()
+    const hand = new Group()
+    const layers = []
+    const shell = (...args) => {
+      const geometry = builder.shell(...args)
+      if (args[0] === arm) layers.push(deformed(new Mesh(geometry)))
+      geometry.dispose()
+    }
+    sleeve({ ...builder, shell }, arm, hand, -1, {
+      order, slim: order === 2, scout: order === 2, ink: 0x282834, skin: 0xfbddca,
+    })
+    const cloth = deformed(arm.getObjectByName('sleeve'))
+    const hits = layers.map((layer) => crosses(cloth, layer, new Matrix4()))
+    assert.equal(hits[0], false, 'sleeve breaks through panel ' + order)
+    assert.equal(hits.filter(Boolean).length, 1, 'one seated return on panel ' + order)
+    for (const bone of [arm, hand]) bone.traverse((mesh) => mesh.geometry?.dispose())
   }
 })

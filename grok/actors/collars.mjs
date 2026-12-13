@@ -46,7 +46,7 @@ export function collar(w, chest, tile, neck, wrap, front, hasYoke) {
         break
       case 1: // Ironwright • side closure
         top = 0.023 - 0.018 * smoothstep(x, -0.44, 0.44) * facing
-        bottom = -0.018 - 0.019 * (1 - x) * facing
+        bottom = -0.014 - (0.017 + 0.018 * notch - 0.010 * x) * facing
         break
       case 2: // Pathfinder • hood gathered at the left shoulder
         rise = 0.0085 * smoothstep(-x, 0.05, 0.68)
@@ -117,6 +117,10 @@ export function collar(w, chest, tile, neck, wrap, front, hasYoke) {
     const shade = knot
       ? 0.22 + 0.19 * Math.sin(2.8 * pi * t + 1.65 * Math.sin(2 * pi * (u - 0.5)))
       : fall
+    if (tile === 1) {
+      const crease = t - 0.52 - 0.29 * Math.sin(u * 2 * pi)
+      return tint(0x4c536c, ink, 0.18 + 0.42 * t + 0.31 * Math.exp(-45 * crease ** 2))
+    }
     return tint(cloth, ink, shade + 0.14 * (1 - facing))
   }
   w.shell(chest, color, 36, bands, outer, true)
@@ -134,7 +138,7 @@ export function collar(w, chest, tile, neck, wrap, front, hasYoke) {
     },
     true,
   )
-  if (hasYoke)
+  if (hasYoke || tile === 1)
     w.shell(
       chest,
       tint(cloth, ink, 0.34),
@@ -149,7 +153,7 @@ export function collar(w, chest, tile, neck, wrap, front, hasYoke) {
   // Where the collar bends around a yoke, seat trim on the actual
   // triangles. Resampling the curve here can bury it inside the fold.
   const hem = (u, t) => {
-    if (!hasYoke) return outer(u, t, 0.001)
+    if (!hasYoke && tile !== 1) return outer(u, t, 0.001)
     const row = t * bands
     const i = Math.floor(row)
     const a = outer(u, i / bands, 0.0012)
@@ -161,7 +165,7 @@ export function collar(w, chest, tile, neck, wrap, front, hasYoke) {
     ]
   }
   const border = (at, width, c) => w.shell(chest, c, 36, 1, (u, t) => hem(u, at + width * t))
-  border(lace ? 0.72 : 0.89, lace ? 0.24 : 0.084, edge)
+  border(lace ? 0.72 : 0.89, lace ? 0.24 : tile === 1 ? 0.049 : 0.084, edge)
   if (stitch || tile === 3 || tile === 1) border(0.012, 0.07, edge)
   if (knot) border(0.42, 0.055, tint(cloth, ink, 0.48))
 
