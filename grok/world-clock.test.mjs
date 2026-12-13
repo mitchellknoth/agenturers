@@ -1099,6 +1099,46 @@ test('wait windows finish on progression or lineup changes with guest authorizat
   }
 })
 
+test('ordinary training retires pending and new waits without disclosing a benched lesson', async t => {
+  const { db, invoke, room } = clockWorld(t)
+  const join = async (name, role, party) => (await invoke('join', { name, role, party })).json()
+  const c = await join('Marshal', 'warden', ['Pathfinder'])
+  const g = await join('Pathfinder', 'ranger')
+  db.prepare('UPDATE players SET level=3,xp=100 WHERE id=?').run(c.self.id)
+  const act = body => invoke('act', body, c.token, c.self.id)
+  const baseline = { captain: c.self.id, startRev: 1, startKills: 0, waitMs: 1000 }
+  const wait = async (h, startRev = 1) =>
+    (await invoke('await', { ...baseline, startRev }, h.token, h.self.id)).json()
+  await act({ action: 'assign', member: 'Pathfinder', controller: g.self.id, rev: 0 })
+  t.mock.timers.tick(300)
+  const ready = await wait(c)
+  const accepted = { action: 'rest', rev: 1, expedition: ready.expedition }
+  assert.equal((await act(accepted)).status, 200)
+  t.mock.timers.tick(300)
+  // Wait for actual subscription, independent of bearer hashing time.
+  const { promise, resolve } = Promise.withResolvers()
+  const subscribe = room.waits.wait.bind(room.waits)
+  t.mock.method(room.waits, 'wait', (...args) => {
+    const reply = subscribe(...args)
+    resolve()
+    return reply
+  })
+  const pending = wait(g)
+  await promise
+  assert.ok(room.waits.pending.has(g.self.id))
+  const train = { action: 'train', member: 'Glasswing', skill: 'trace', rev: 2 }
+  assert.equal((await act(train)).status, 200)
+  assert.equal(room.waits.pending.size, 0)
+  assert.equal((await act(accepted)).status, 200) // exact receipt, no new turn
+  const statuses = await Promise.all([pending, wait(c), wait(g)])
+  assert.deepEqual(statuses.map(s => [s.status, s.reason]), Array(3).fill(['finished', 'training_changed']))
+  for (const s of statuses) {
+    assert.equal(s.self.rev, 3)
+    assert.doesNotMatch(JSON.stringify(s), /Glasswing|trace|controllers|"training"/)
+  }
+  assert.equal((await wait(c, 3)).status, 'ready')
+})
+
 test('only expedition action cooldown allows a new decision, never a stale revision or wrong bearer', async t => {
   const { invoke } = clockWorld(t)
   const { token, self } = await (await invoke('join', { name: 'Marshal', role: 'warden', party: [] })).json()

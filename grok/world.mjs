@@ -490,11 +490,12 @@ export class WorldRoom {
     // At most 23 accepted actions since the baseline, all within replay retention.
     const stop = this.first(
       `SELECT json_extract(entry,'$.action') AS action FROM hero_replay
-       WHERE player=? AND rev>? AND (json_extract(entry,'$.action') IN ('party','assign')
+       WHERE player=? AND rev>? AND (json_extract(entry,'$.action') IN ('party','assign','train')
        OR json_extract(entry,'$.after.hp')=0) ORDER BY rev LIMIT 1`, p.id, startRev
     )
     if (stop?.action === 'party') return 'party_changed'
     if (stop?.action === 'assign') return 'assignment_changed'
+    if (stop?.action === 'train') return 'training_changed'
     return stop ? 'captain_down' : null
   }
   waitForTurn(hash, caller, { captain, startRev, startKills, waitMs = 15000 }) {

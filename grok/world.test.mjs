@@ -915,7 +915,21 @@ test('private drill via SDK and browser uses one guarded training receipt across
   assert.equal(watched.replay.filter(e => e.action === 'train').length, 1)
   assert.ok(!JSON.stringify(watched.replay).includes('cover'))
   await waitForCooldown(watched)
-  const engaged = await play('act_in_world', { ...auth, action: 'engage', rev: 4, target: 'e-0' })
+  // The server must reject the old window even with the current revision after restart.
+  const stale = await call('act_in_world', {
+    ...auth, action: 'rest', rev: 4,
+    expedition: { startRev: 3, startKills: 0, battleTarget: null }
+  })
+  assert.ok(stale.isError, 'old expedition spent a turn after captain training')
+  assert.equal(stale.content[0].text, '409 Expedition finished: training_changed')
+  const freshRun = await play('await_party_turn', {
+    ...auth, captain: captain.self.id, startRev: 4, startKills: 0
+  })
+  assert.equal(freshRun.status, 'ready')
+  assert.deepEqual(freshRun.self, accepted.self)
+  const engaged = await play('act_in_world', {
+    ...auth, action: 'engage', rev: 4, target: 'e-0', expedition: freshRun.expedition
+  })
   await waitForCooldown(engaged)
   const guarded = await play('act_in_world', { ...auth, action: 'guard', rev: 5 })
   await waitForCooldown(guarded)
