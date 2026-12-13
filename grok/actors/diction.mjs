@@ -247,5 +247,34 @@ function directLook(pose, line, t, still) {
     pose.wide = -0.08 - 0.35 * signal
     pose.smile = -0.15
     pose.blink = 0
+  } else if (line.look === 'hear' || line.look === 'vow' || line.look === 'count') {
+    // A hand arrives with one thought and relaxes after the last word.
+    // Stagger the forearm without playing an animation on a separate clock.
+    const at = change ?? reach
+    const lift = (offset) => ramp(t, at - 0.78 + offset, at + offset) *
+      (1 - ramp(t, duration - 0.83 + offset, duration - 0.15 + offset))
+    pose.raise = lift(0)
+    pose.curl = lift(line.look === 'hear' ? 0.018 : 0.079)
+    if (line.look === 'hear') {
+      const sound = ramp(t, accent - 0.06, accent + 0.07) *
+        (1 - ramp(t, at + 0.39, at + 0.77))
+      pose.turn = -0.24 * lift(-0.05)
+      pose.gaze = -0.071 * sound
+      pose.tilt = 0.097 * pose.raise
+      pose.brow += 0.46 * pose.raise
+      pose.wide += 0.65 * sound
+      pose.blink = still ? 0 : pulse(t, at + 0.63, 0.088)
+    } else if (line.look === 'vow') {
+      pose.blink = still ? 0 : pulse(t, reach - 0.28, 0.122)
+      pose.lower = 0.58 * pulse(t, reach - 0.32, 0.24)
+      pose.nod += 0.086 * pulse(t, reach - 0.19, 0.22)
+      pose.gaze = -0.041
+    } else {
+      pose.lower = 0.95 * lift(-0.15)
+      pose.gaze = -0.037 + 0.056 * lift(-0.18)
+      pose.nod = 0.176 * pose.raise
+      pose.turn = 0.074 * pose.raise
+      pose.smile += 0.22 * ramp(t, at + 0.39, duration - 0.35)
+    }
   }
 }

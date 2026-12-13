@@ -47,7 +47,7 @@ const lines = {
   Astrolabe: {
     guard: ['concern', 'Three… two… now!', 'fdI tU nAu', { to: 'alert', change: 2, gesture: 2 }],
     mark: ['wonder', 'Just below that star.', 'dast milO dat stA', { to: 'alert', change: 2, gesture: 3 }],
-    rest: ['alert', 'I… lost count.', 'Ai lAst Aunt', { to: 'concern', change: 1, down: [1, 3] }],
+    rest: ['alert', 'I… lost count.', 'Ai lAst Aunt', { to: 'concern', change: 1, down: [1, 3], look: 'count' }],
   },
   Oathkeeper: {
     guard: ['kind', 'I said I’d stay.', 'ai sEd aid stE', { to: 'alert', change: 3, gesture: 1 }],
@@ -65,7 +65,7 @@ const lines = {
     rest: ['concern', 'Hush… it’s passing.', 'As its mAsin', { to: 'kind', change: 2, down: [-1, 2] }],
   },
   Herald: {
-    guard: ['grin', 'Quiet. Hear that?', 'uAiat iE dat', { to: 'alert', change: 1, gesture: 0 }],
+    guard: ['grin', 'Quiet. Hear that?', 'uAiat iE dat', { to: 'alert', change: 1, gesture: 0, look: 'hear' }],
     mark: ['wonder', 'Over there! Look!', 'Ofa dE lU', { to: 'grin', change: 2, gesture: 2 }],
     rest: ['alert', 'Saving my voice.', 'sEfin mai fOis', { to: 'wry', change: 1, wait: 0.35 }],
   },
