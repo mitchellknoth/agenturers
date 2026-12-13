@@ -13,7 +13,7 @@ export function theater(world, paint, request, resume, notice) {
     seek = $('seek'),
     play = $('play')
   let recording, position, running, elapsed, shot, impact, frame, startTime, last
-  let pending, timeout, journal, captainName
+  let pending, timeout, journal, captainName, actions
   const simple = () => !world || motion.matches
 
   function reset() {
@@ -25,11 +25,14 @@ export function theater(world, paint, request, resume, notice) {
     if (!recording) return
     if ($('journal').open) $('journal').close()
     $('journalSteps').replaceChildren()
-    journal = null
+    $('playScene').onclick = null
+    $('chooseScene').replaceChildren()
+    journal = actions = null
     captainName = null
     recording = null
-    realm.classList.remove('history')
+    realm.classList.remove('history', 'dramatizing', 'speaking')
     $('cinema').hidden = true
+    $('leaveScene').hidden = true
     $('experience').disabled = $('map').disabled = $('sigils').disabled = false
     world?.resetScene(false)
   }
@@ -60,18 +63,32 @@ export function theater(world, paint, request, resume, notice) {
     $('notice').hidden = true
     // The fighter can be a guest. All health and experience here belong to the captain.
     captainName = data.self.name
-    recording = sequence(data.self, data.replay)
+    actions = sequence(data.self, data.replay)
+    select(actions)
     for (const [i, step] of recording.entries()) step.source = byline(data.replay[i])
     journal = fieldJournal(data, recording, (i) => {
       show(i, false, true)
       $('openJournal').focus({ preventScroll: true })
-    })
+    }, world && ((reel) => {
+      select(reel)
+      show(0, !simple(), true)
+      play.focus({ preventScroll: true })
+    }))
     realm.classList.add('history')
     $('cinema').hidden = false
     $('experience').disabled = $('map').disabled = $('sigils').disabled = true
-    seek.max = recording.length
     show(0, !simple(), true)
     play.focus({ preventScroll: true })
+  }
+  function select(list) {
+    recording = list
+    const scene = list !== actions
+    realm.classList.toggle('dramatizing', scene)
+    $('replayMode').textContent = scene ? 'Scene' : 'Replay'
+    $('openJournal').hidden = scene
+    $('leaveScene').hidden = !scene
+    seek.max = recording.length
+    seek.setAttribute('aria-label', scene ? 'Scene shot' : 'Recorded action')
   }
   function controls() {
     const ended = position === recording.length - 1 && elapsed >= shot.duration
@@ -79,6 +96,7 @@ export function theater(world, paint, request, resume, notice) {
     $('back').disabled = position === 0
     $('advance').disabled = position === recording.length - 1
     $('count').textContent = position + 1 + ' / ' + recording.length
+    $('sceneSlate').textContent = shot.line ? 'Scripted dialogue · ' + $('count').textContent : ''
     seek.value = position + 1
     seek.setAttribute(
       'aria-valuetext',
@@ -103,15 +121,31 @@ export function theater(world, paint, request, resume, notice) {
   }
   function show(index, autoplay, cut) {
     cancelAnimationFrame(frame)
+    const fromLine = shot?.line
     position = index
     shot = recording[index]
+    realm.classList.toggle('speaking', Boolean(shot.line))
     running = autoplay
     elapsed = 0
     impact = false
     const foe = shot.start.enemies[0]
-    if (cut || shot.revive) world?.resetScene(true)
+    if (cut || shot.revive || fromLine || shot.line) world?.resetScene(true)
     world?.freeze(false)
     world?.setWorld(shot.start, foe?.id, [])
+    if (shot.line) {
+      impact = true
+      world.replayLine(shot.line, shot.partner)
+      paint(shot.start, captainName)
+      $('subject').textContent = 'Scripted dialogue'
+      $('decision').textContent = shot.line.speaker
+      $('caption').textContent = shot.line.text
+    } else beginMove(foe)
+    startTime = world?.time
+    last = performance.now()
+    controls()
+    frame = requestAnimationFrame(tick)
+  }
+  function beginMove(foe) {
     if (shot.look) world?.aim(shot.look)
     // A counter consumes Guard at contact, not at the start of the hero's swing.
     const exchange = shot.impact && !simple()
@@ -124,10 +158,6 @@ export function theater(world, paint, request, resume, notice) {
       paint(shot.start, captainName)
       $('caption').textContent = shot.opening || (shot.events[0].action === 'mark' ? 'Mark' : 'Strike')
     }
-    startTime = world?.time
-    last = performance.now()
-    controls()
-    frame = requestAnimationFrame(tick)
   }
   function tick(now) {
     // Match the pose clock on slow devices. Static frames have no render loop.
@@ -161,6 +191,13 @@ export function theater(world, paint, request, resume, notice) {
     if (running) frame = requestAnimationFrame(tick)
     controls()
   }
+  $('leaveScene').onclick = () => {
+    if (!actions || recording === actions) return
+    const index = shot.index
+    select(actions)
+    show(index, false, true)
+    $('openJournal').focus({ preventScroll: true })
+  }
   $('back').onclick = () => show(position - 1, false, true)
   $('advance').onclick = () => show(position + 1, false, true)
   $('openJournal').onclick = () => {
@@ -181,7 +218,8 @@ export function theater(world, paint, request, resume, notice) {
     $('replay').focus({ preventScroll: true })
   }
   document.addEventListener('keydown', (e) => {
-    if (recording && e.key === 'Escape' && !e.repeat && !$('journal').open) $('live').click()
+    if (recording && e.key === 'Escape' && !e.repeat && !$('journal').open)
+      $(recording === actions ? 'live' : 'leaveScene').click()
   })
   return {
     reset,
