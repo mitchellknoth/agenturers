@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { pilots } from './pilots.mjs'
-import { performanceAt } from './actors/diction.mjs'
+import { dialogueShot } from './dialogue-stage.mjs'
+import { performanceAt, scoreLine } from './actors/diction.mjs'
 import { lampPlay, lampDraft, lampBasis, stillAtLamps } from './lamplight.mjs'
 const first = '5f5e0312-8fa6-4933-a226-5b4527921860'
 const second = 'ff97623a-fe0b-41ce-9011-2d708f0e3b73'
@@ -81,5 +82,35 @@ test('no light can be inferred from a name, a stale offer, incomplete observatio
     assert.equal(stillAtLamps(s,play),false)
     assert.equal(lampPlay(s),undefined)
     assert.equal(lampDraft(s),undefined)
+  }
+})
+
+test('both faces remain posed during the answering glance, including the still frame', () => {
+  for (const state of ['empty','waiting','paired']) {
+    const s = visit(state)
+    const [listener] = s.party
+    const last = lampPlay(s).lines.at(-1)
+    for (const [width, height] of [[1280,720], [320,568]]) for (const still of [true,false]) {
+      const shot = dialogueShot(last, listener.name, -1)
+      for (let ms = 0; ms < (last.duration + 2) * 1000; ms += 33) {
+        const frame = shot.frame(ms, still, width, height)
+        for (const seat of s.party) {
+          const actor = frame.mark(seat.name)
+          assert.ok(actor)
+          for (const [key,value] of Object.entries(actor.acting))
+            if (typeof value === 'number') assert.ok(Number.isFinite(value), state+' '+seat.name+' '+key)
+        }
+      }
+    }
+  }
+})
+
+test('a shared reaction has a safe timing cue if a rewrite loses its marked word', () => {
+  for (const [response, key] of [['glow','change'],['delight','jolt']]) {
+    for (const index of [undefined, 4]) {
+      const line = scoreLine('Marshal', 'wonder', 'Oh!', 'O', { response, [key]: index })
+      assert.ok(line.accent > 0)
+      assert.equal(line[key], line.accent)
+    }
   }
 })

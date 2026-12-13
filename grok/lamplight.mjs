@@ -10,7 +10,7 @@ const scripts = {
       ['wonder', 'Why are there two?', 'uAi a de tU', { down: [1, 3] }],
       ['kind', 'One for the way home.', 'uAn fo da uE Om', { gesture: 3 }],
       ['wry', 'And the other?', 'And da Ada', { close: true, restraint: 0.3 }],
-      ['kind', 'For someone still out there.', 'fo sAmuan stil Aut dE', { wait: 0.3, down: [-1, 3], response: 'glow' }],
+      ['kind', 'For someone still out there.', 'fo sAmuan stil Aut dE', { wait: 0.3, down: [-1, 3], change: 3, response: 'glow' }],
     ],
     solo: [
       ['wonder', 'Two wicks. One match.', 'tU uIts uAn mAt', { down: [0, 3] }],
@@ -36,7 +36,7 @@ const scripts = {
       ['wonder', 'There were two shadows on the road.', 'dE uE tU sAdos an da dOd', { gesture: 2 }],
       ['alert', 'Who was with you?', 'u uos uId iU', { close: true }],
       ['wry', 'Nobody. Look behind you.', 'nOmdi lU miAind iu', { gesture: 2, to: 'grin', change: 2 }],
-      ['wonder', 'Oh… both lamps.', 'O mOf lAms', { down: [-1, 1], wait: 0.36, to: 'grin', change: 1, response: 'delight' }],
+      ['wonder', 'Oh… both lamps.', 'O mOf lAms', { down: [-1, 1], wait: 0.36, to: 'grin', change: 1, jolt: 1, response: 'delight' }],
     ],
     solo: [
       ['alert', 'Two shadows?', 'tU sAdos', { down: [-1, 1] }],

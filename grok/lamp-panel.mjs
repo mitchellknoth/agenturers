@@ -111,7 +111,9 @@ export function lampPanel(root, { watching, active, fresh, act, tell, protect })
   }
   function enable() {
     commit.disabled = inactive || busy || checking || running || !check.checked
-    check.disabled = story.disabled = busy || checking
+    check.disabled = busy || checking
+    // A returned receipt may still carry recovery time. A scene spends no turn.
+    story.disabled = checking
     review.disabled = checking
   }
   check.onchange = enable
@@ -131,7 +133,7 @@ export function lampPanel(root, { watching, active, fresh, act, tell, protect })
     enable()
   }
   story.onclick = event => {
-    if (!active() || inactive || checking || busy || story.hidden) return
+    if (!active() || inactive || checking || story.hidden) return
     if (!same(lampBasis(current, watching))) return changed()
     tell(script, event)
   }
