@@ -46,13 +46,25 @@ export function lampPanel(root, { watching, active, fresh, act, tell, protect })
     </div>
     <textarea rows="4" aria-label="Copy the lamp draft manually" hidden readonly></textarea>
     <button id="reviewStand" type="button" hidden>Review the lamps</button>`
-  const find = key => root.querySelector(key)
-  const message = find('[role=status]'), title = find('strong'), detail = find('p')
-  const rule = find('.lamp-rule'), confirm = find('.lamp-confirm'), check = find('input')
-  const commit = find('#placeLight'), manual = find('textarea'), story = find('#lampStory')
+  const find = (key) => root.querySelector(key)
+  const message = find('[role=status]'),
+    title = find('strong'),
+    detail = find('p')
+  const rule = find('.lamp-rule'),
+    confirm = find('.lamp-confirm'),
+    check = find('input')
+  const commit = find('#placeLight'),
+    manual = find('textarea'),
+    story = find('#lampStory')
   const review = find('#reviewStand')
-  let basis, script, checking = false, inactive = false, busy = false, current, running
-  const same = candidate => candidate && basis && JSON.stringify(candidate) === JSON.stringify(basis)
+  let basis,
+    script,
+    checking = false,
+    inactive = false,
+    busy = false,
+    current,
+    running
+  const same = (candidate) => candidate && basis && JSON.stringify(candidate) === JSON.stringify(basis)
   function status(heading, text) {
     title.textContent = heading
     detail.textContent = text
@@ -94,18 +106,22 @@ export function lampPanel(root, { watching, active, fresh, act, tell, protect })
     rule.hidden = false
     if (result) rule.textContent = memories[result]
     else if (!earned)
-      rule.textContent = 'Earn the Ivory Castellan trophy at the Pale Keep, then return here. The lamp is optional.'
+      rule.textContent =
+        'Earn the Ivory Castellan trophy at the Pale Keep, then return here. The lamp is optional.'
     else if (!keepLightOpen) rule.textContent = 'The stand is closed to new lights.'
     else if (running) rule.textContent = 'Finish the shared expedition before choosing a light.'
     else if (!offer) {
       rule.textContent = 'No choice available. Check again after recovery.'
       review.hidden = false
     } else {
-      rule.textContent = watching ?
-        'The original captain must check eligibility and ask you first. Copying sends nothing.' :
-        'One light per hero. This spends one action, adds no XP and closes older drafts. Your name stays private.'
-      commit.textContent = watching ? 'Copy a decision for the captain' :
-        offer.choice === 'leave' ? 'Leave a light' : 'Answer this light'
+      rule.textContent = watching
+        ? 'The original captain must check eligibility and ask you first. Copying sends nothing.'
+        : 'One light per hero. This spends one action, adds no XP and closes older drafts. Your name stays private.'
+      commit.textContent = watching
+        ? 'Copy a decision for the captain'
+        : offer.choice === 'leave'
+          ? 'Leave a light'
+          : 'Answer this light'
       confirm.hidden = false
     }
   }
@@ -117,7 +133,7 @@ export function lampPanel(root, { watching, active, fresh, act, tell, protect })
     review.disabled = checking
   }
   check.onchange = enable
-  review.onclick = async event => {
+  review.onclick = async (event) => {
     if (!active() || checking) return
     protect(event)
     checking = true
@@ -132,19 +148,24 @@ export function lampPanel(root, { watching, active, fresh, act, tell, protect })
     }
     enable()
   }
-  story.onclick = event => {
+  story.onclick = (event) => {
     if (!active() || inactive || checking || story.hidden) return
     if (!same(lampBasis(current, watching))) return changed()
     tell(script, event)
   }
-  commit.onclick = async event => {
+  commit.onclick = async (event) => {
     if (!active() || commit.disabled || confirm.hidden || !basis?.offer) return
     protect(event)
     checking = true
     enable()
     const original = basis
     const state = await fresh().catch(() => null)
-    const valid = () => active() && !inactive && !running && basis === original && check.checked &&
+    const valid = () =>
+      active() &&
+      !inactive &&
+      !running &&
+      basis === original &&
+      check.checked &&
       same(lampBasis(current, watching))
     if (!active()) return
     if (!state || !same(lampBasis(state, watching)) || busy || !valid()) {
@@ -156,7 +177,7 @@ export function lampPanel(root, { watching, active, fresh, act, tell, protect })
     if (watching) {
       const draft = lampDraft(state)
       try {
-        if (draft && await copyText(draft, valid) && valid())
+        if (draft && (await copyText(draft, valid)) && valid())
           status('Draft copied', 'Send it in the original captain’s chat. No game action was taken.')
       } catch {
         if (valid()) {

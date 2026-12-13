@@ -25,14 +25,14 @@
 .lamp-yard .flame {
   fill: none;
 }
-.lamp-yard[data-state="waiting"] .wick:first-of-type .glass,
-.lamp-yard[data-state="paired"] .wick .glass {
+.lamp-yard[data-state='waiting'] .wick:first-of-type .glass,
+.lamp-yard[data-state='paired'] .wick .glass {
   fill: #e7702c;
   stroke: #ffbb60;
   filter: drop-shadow(0 0 10px #ff8f32bf);
 }
-.lamp-yard[data-state="waiting"] .wick:first-of-type .flame,
-.lamp-yard[data-state="paired"] .wick .flame {
+.lamp-yard[data-state='waiting'] .wick:first-of-type .flame,
+.lamp-yard[data-state='paired'] .wick .flame {
   fill: #fffad6;
   filter: drop-shadow(0 0 4px #fff0a6);
 }
@@ -84,15 +84,34 @@
   min-height: 44px;
 }
 @media (max-width: 370px), (max-height: 600px) {
-  #panel:has(.lamp-yard) { padding: 14px 16px; }
-  #panel:has(.lamp-yard) h2 { font-size: 20px; }
-  .lamp-yard, #panel .lamp-yard button { font-size: 16px; }
-  .lamp-yard svg { max-height: 15dvh; }
-  .lamp-review strong { font-size: 19px; }
-  #panel .lamp-yard button { padding: 6px; }
+  #panel:has(.lamp-yard) {
+    padding: 14px 16px;
+  }
+  #panel:has(.lamp-yard) h2 {
+    font-size: 20px;
+  }
+  .lamp-yard,
+  #panel .lamp-yard button {
+    font-size: 16px;
+  }
+  .lamp-yard svg {
+    max-height: 15dvh;
+  }
+  .lamp-review strong {
+    font-size: 19px;
+  }
+  #panel .lamp-yard button {
+    padding: 6px;
+  }
 }
 @media (orientation: landscape) and (max-height: 450px) {
-  .lamp-yard svg { display: none; }
-  .lamp-yard .lamp-rule { margin-top: 3px; }
-  .lamp-review { text-align: left; }
+  .lamp-yard svg {
+    display: none;
+  }
+  .lamp-yard .lamp-rule {
+    margin-top: 3px;
+  }
+  .lamp-review {
+    text-align: left;
+  }
 }
