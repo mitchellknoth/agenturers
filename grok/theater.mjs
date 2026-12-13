@@ -1,3 +1,4 @@
+import { onPress } from './press.mjs'
 import { findScene } from './battle-index.mjs'
 import { storyboard } from './battle-scenes.mjs'
 import { styles } from './pilot-lines.mjs'
@@ -98,9 +99,12 @@ export function theater(world, paint, request, resume, notice) {
     seek.max = recording.length
     seek.setAttribute('aria-label', scene ? 'Scene shot' : 'Recorded action')
   }
-  function controls() {
+  function playCommand() {
     const ended = position === recording.length - 1 && elapsed >= shot.duration
-    play.textContent = running ? 'Pause' : ended ? 'Again' : 'Play'
+    return running ? 'Pause' : ended ? 'Again' : 'Play'
+  }
+  function controls() {
+    play.textContent = playCommand()
     $('back').disabled = position === 0
     $('advance').disabled = position === recording.length - 1
     $('count').textContent = position + 1 + ' / ' + recording.length
@@ -188,7 +192,9 @@ export function theater(world, paint, request, resume, notice) {
     }
     frame = requestAnimationFrame(tick)
   }
-  play.onclick = () => {
+  // An automatic finish has already satisfied a held Pause. Again needs
+  // a fresh activation, including when a manually selected shot runs out.
+  onPress(play, playCommand, () => {
     cancelAnimationFrame(frame)
     if (!running && elapsed >= shot.duration) {
       const next = (position + 1) % recording.length
@@ -200,7 +206,7 @@ export function theater(world, paint, request, resume, notice) {
     last = performance.now()
     if (running) frame = requestAnimationFrame(tick)
     controls()
-  }
+  })
   $('leaveScene').onclick = () => {
     if (!actions || recording === actions) return
     const index = shot.index
@@ -209,7 +215,16 @@ export function theater(world, paint, request, resume, notice) {
     $('openJournal').focus({ preventScroll: true })
   }
   $('back').onclick = () => show(position - 1, false, true)
-  $('advance').onclick = () => show(position + 1, false, true)
+  onPress($('advance'), () => shot, () => show(position + 1, false, true), () => {
+    // The scene advanced under the press. Let that shot finish its own
+    // animation, just as if it had been selected with the arrow.
+    running = false
+    controls()
+  })
+  $('cinema').addEventListener('keydown', (e) => {
+    if (e.repeat && e.target.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' '))
+      e.preventDefault()
+  })
   $('openJournal').onclick = () => {
     if (!journal || $('journal').open) return
     // A single step animates to contact even without autoplay. Both clocks

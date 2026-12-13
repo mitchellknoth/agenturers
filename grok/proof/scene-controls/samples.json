@@ -1,0 +1,14 @@
+[
+  {"input":"key","button":"Pause","atRelease":["9 / 9","Again","It’s quiet again."],"before":["1 / 9","Pause","Hold steady. On my word!"],"after":["9 / 9","Again","It’s quiet again."]},
+  {"input":"key","button":"Play","atRelease":["9 / 9","Again","It’s quiet again."],"before":["1 / 9","Pause","Hold steady. On my word!"],"after":["9 / 9","Again","It’s quiet again."]},
+  {"input":"key","button":"Next","atRelease":["2 / 9","Pause","Turn 1 · Marshal · Strike"],"before":["3 / 9","Play","Easy. I’ve got this."],"after":["2 / 9","Play","Turn 1 · Marshal · Strike"]},
+  {"input":"touch","button":"Pause","atRelease":["9 / 9","Again","It’s quiet again."],"before":["1 / 9","Pause","Hold steady. On my word!"],"after":["9 / 9","Again","It’s quiet again."]},
+  {"input":"touch","button":"Play","atRelease":["9 / 9","Again","It’s quiet again."],"before":["1 / 9","Pause","Hold steady. On my word!"],"after":["9 / 9","Again","It’s quiet again."]},
+  {"input":"touch","button":"Next","atRelease":["2 / 9","Pause","Turn 1 · Marshal · Strike"],"before":["3 / 9","Play","Easy. I’ve got this."],"after":["2 / 9","Play","Turn 1 · Marshal · Strike"]},
+  {"input":"mouse","button":"Pause","atRelease":["9 / 9","Again","It’s quiet again."],"before":["1 / 9","Pause","Hold steady. On my word!"],"after":["9 / 9","Again","It’s quiet again."]},
+  {"input":"mouse","button":"Play","atRelease":["9 / 9","Again","It’s quiet again."],"before":["1 / 9","Pause","Hold steady. On my word!"],"after":["9 / 9","Again","It’s quiet again."]},
+  {"input":"mouse","button":"Next","atRelease":["2 / 9","Pause","Turn 1 · Marshal · Strike"],"before":["3 / 9","Play","Easy. I’ve got this."],"after":["2 / 9","Play","Turn 1 · Marshal · Strike"]},
+  {"input":"repeat","button":"play","atRelease":["3 / 9","Pause","Easy. I’ve got this."],"before":["3 / 9","Play","Easy. I’ve got this."],"after":["3 / 9","Pause","Easy. I’ve got this."]},
+  {"input":"repeat","button":"advance","atRelease":["4 / 9","Play","Turn 2 · Ironwright · Guard raised"],"before":["5 / 9","Play","There! See the glint?"],"after":["4 / 9","Play","Turn 2 · Ironwright · Guard raised"]},
+  {"input":"repeat","button":"back","atRelease":["2 / 9","Play","Turn 1 · Marshal · Strike"],"before":["1 / 9","Play","Hold steady. On my word!"],"after":["2 / 9","Play","Turn 1 · Marshal · Strike"]}
+]
