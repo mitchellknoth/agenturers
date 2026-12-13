@@ -33,7 +33,7 @@ const smooth = (x) => {
 export function coiffure(w, head, alias, base, shine, length) {
   const [part, twist, brow, temple, flick, n] = styles[alias]
   const loose = joint(head, 'tresses', 0, 0, -0.005),
-    brush = hairBrush(loose, base, shine)
+    brush = hairBrush(loose, base, shine, alias === 'goldveil')
   const hand = Math.sign(twist)
   const smith = alias === 'ironwright'
   // Keep the widths continuous around the head, then separate each section
