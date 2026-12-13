@@ -210,6 +210,16 @@ const fragmentShader = /* glsl */ `
     band*=mix(vec3(1.),vec3(.88,.74,.81),turn);
     vec3 outgoing = albedo * band;
     outgoing+=vec3(.088,.055,.041)*glow*(1.-turn);
+    // Let the half-tone climb from the jaw to the ear. Keep the chin
+    // in light, with a softer turn on the side facing the key.
+    float cheekX=abs(side);
+    float cheekY=local.y+.144-.192*cheekX*cheekX;
+    float wrap=smoothstep(-.31,.5,side*light.x);
+    float flesh=smoothstep(.012,.074,local.z)*(1.-smoothstep(.022,.061,local.y));
+    float plane=(1.-smoothstep(-.037,.035,cheekY))*smoothstep(.03,.68,cheekX);
+    outgoing*=1.-vec3(.256,.446,.365)*plane*flesh*(1.-.46*wrap);
+    float crest=1.-smoothstep(.002,.074,abs(cheekY-.048));
+    outgoing+=albedo*vec3(.134,.078,.061)*crest*flesh*smoothstep(.23,.65,cheekX)*(.39+.61*wrap);
     float contourTint = smoothstep(-.107,-.01,local.y)*(1.-smoothstep(.01,.068,local.y));
     outgoing *= 1. - vec3(.0,.092,.072) * contourTint * (1.-lit);
     outgoing *= 1. - vec3(.019,.035,.036) * (1.-smoothstep(-.142,-.095,local.y));
