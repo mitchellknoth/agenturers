@@ -1,5 +1,5 @@
-// Roll out this reader before switching on new decisions. Keep it as rollback floor.
-export const keepLightOpen = false
+// A closed build keeps reading existing pairs and honoring exact receipts.
+export const keepLightOpen = true
 
 export const lightTable = `
   CREATE TABLE IF NOT EXISTS keep_lights(

@@ -65,6 +65,10 @@ with sync_playwright() as pw:
     start = [look(h) for h in group]
     assert all(s["town"]=="Cinderwatch" and s["battle"] is None for s in start)
     opened = bool(start[0]["tactics"]["keepLight"]["offer"])
+    # A missing offer on an enabled build must fail the rehearsal rather
+    # than silently taking the shorter, closed-reader path.
+    gate = Path(__file__).with_name("keep-light.mjs").read_text()
+    assert opened == ("export const keepLightOpen = true" in gate), "wrong placement gate or missing offer"
     print("Four equal names and a custom captain, five independent Keep trophies, 100 XP each. Local placement gate",opened,flush=True)
 
     browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"),args=["--enable-unsafe-swiftshader"])
