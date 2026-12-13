@@ -104,11 +104,18 @@ export function linkedTurns(seats) {
   return seats?.turns ? 'Guest turns · ' + seats.turns.linked + '  /  Captain covers · ' + seats.turns.cover : ''
 }
 
+// One public action spans one revision. A private town decision can advance
+// the captain without leaving an entry. Do not guess the reason for a gap.
+function uninterrupted(plan, recent, moves) {
+  return recent.length === moves && recent.every((entry, i) =>
+    entry.before?.rev === plan.startRev + i && entry.after.rev === entry.before.rev + 1)
+}
+
 export function expeditionProgress(plan, { self, party, battle, events = [], replay }) {
   const wins = self.kills - plan.startKills,
     moves = self.rev - plan.startRev
   const recent = (replay ?? []).filter(e => e.after.rev > plan.startRev && e.after.rev <= self.rev)
-  const complete = Array.isArray(replay) && recent.length === moves
+  const complete = Array.isArray(replay) && uninterrupted(plan, recent, moves)
   // Public replay is keyed by revision. Prefer it when present so a late
   // event list cannot expire a new expedition started after that action.
   const changed = actions => recent.some(entry => actions.includes(entry.action)) ||
@@ -124,9 +131,12 @@ export function expeditionProgress(plan, { self, party, battle, events = [], rep
   else if (wins >= 2) end = 'Two victories'
   else if (moves >= 24) end = 'Action limit reached'
   else if (formation(party) !== plan.lineup || changed(['party', 'assign'])) end = 'Party changed'
+  else if (moves && Array.isArray(replay) && !complete) end = 'History incomplete'
+  const awaiting = !end && moves > 0 && !complete
   const seat = party?.[battle?.slot]
-  const acting = seat?.controlled ? seat.name : party?.[0]?.name
+  const acting = end || awaiting ? undefined : seat?.controlled ? seat.name : party?.[0]?.name
   const progress = { end, acting, wins, moves, xp: self.xp - plan.xp }
+  if (awaiting) progress.awaiting = true
   if (complete && self.id === plan.captain && formation(party) === plan.lineup &&
       moves <= 24 && wins >= 0 && wins <= 2 && (moves || wins)) {
     const seats = seatEvidence(plan, party, recent, self)
@@ -146,7 +156,7 @@ export function observedReturn(plan, snapshot, progress) {
       progress.moves > 24 || progress.wins > 2 || snapshot.self.id !== plan.captain ||
       formation(snapshot.party) !== plan.lineup || !Array.isArray(snapshot.replay)) return null
   const recent = snapshot.replay.filter(entry => entry.after.rev > plan.startRev)
-  if (recent.length !== progress.moves || recent.some(entry =>
+  if (!uninterrupted(plan, recent, progress.moves) || recent.some(entry =>
     ['assign', 'party', 'train'].includes(entry.action) || entry.before.kills >= plan.startKills + 2 ||
     !entry.after.hp)) return null
   return returnDraft(snapshot)

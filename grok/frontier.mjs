@@ -233,9 +233,7 @@ function showExpedition() {
       const data = await replayData()
       if (expedition !== plan || live !== data) return false
       update(data)
-    } else {
-      await refresh()
-    }
+    } else if (!await refresh()) return false
     return expedition === plan
   })
   refreshExpedition(expeditionProgress(expedition, snapshot))
@@ -1132,6 +1130,7 @@ function update(s) {
     lastPartyRune: s.lastPartyRune,
     sigilRecord: s.sigilRecord,
     assistsPending: s.assistsPending,
+    replay: expedition ? s.replay : undefined,
   }
   const fresh = before ? events.filter((e) => Number(e.id) > lastEvent) : []
   lastEvent = Math.max(lastEvent, ...events.map((e) => Number(e.id)))
@@ -1461,14 +1460,21 @@ async function refresh() {
   }
   const data = watch ? await request('watch', observation) : await request('look')
   if (g !== generation) return
-  // A second tab may have played several captain turns since our last look.
-  // Check only skipped revisions and keep the private owner snapshot.
-  if (!watch && expedition && snapshot && data.self.rev > snapshot.self.rev + 1) {
-    const history = await request('watch', { id: data.self.id, replay: true })
-    if (g !== generation) return
-    data.replay = history.replay.filter((e) => e.after.rev <= data.self.rev)
+  // A second tab can spend a single private revision. Pair the owner's look
+  // with public history at that same revision. Reuse it until the next move.
+  const plan = expedition
+  if (!watch && plan && data.self.id === plan.captain && data.self.rev > plan.startRev) {
+    const matches = view => view?.self?.id === plan.captain && view.self.rev === data.self.rev &&
+      Array.isArray(view.replay)
+    const history = matches(snapshot) ? snapshot :
+      await request('watch', { id: plan.captain, replay: true }).catch(() => null)
+    if (g !== generation || plan !== expedition) return false
+    if (matches(history)) data.replay = history.replay
   }
-  if (watch ? acceptWatch(data, id) : !snapshot || data.self.rev >= snapshot.self.rev) update(data)
+  if (watch ? !acceptWatch(data, id) : !newerWatch(snapshot?.self, data.self, lastResponse, id)) return false
+  if (!watch) lastResponse = Math.max(lastResponse, id)
+  update(data)
+  return true
 }
 function poll(soon = false) {
   clearTimeout(timer)
