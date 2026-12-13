@@ -54,6 +54,9 @@ test('face paint follows the pilot portrait order and stays attached through a f
       const face = hero.root.getObjectByName('facePaint')
       assert.ok(face?.isMesh, name)
       assert.equal(face.parent.name, 'head')
+      // The atlas normalizes ink and stipple by the linear paper channels.
+      const paper = face.material.uniforms.ground.value.toArray()
+      assert.ok(paper.every((c) => Number.isFinite(c) && c > 0), pilots[i].name)
       assert.deepEqual(face.material.uniforms.cell.value.toArray(), [i % 4, Math.floor(i / 4)])
       const { position, normal, uv } = face.geometry.attributes
       assert.equal(uv.count, position.count)

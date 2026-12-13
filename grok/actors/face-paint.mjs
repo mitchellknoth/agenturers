@@ -149,13 +149,16 @@ const fragmentShader = /* glsl */ `
     float cheeks=smoothstep(.445,.496,uv.y)*(1.-smoothstep(.609,.656,uv.y));
     float mouth=inDialogue?0.:smoothstep(.698,.758,uv.y)*(1.-smoothstep(.117,.166,x));
     float scale=smoothstep(.004,.025,pixel.y);
-    vec3 color=mix(ink,albedo*pigment,smoothstep(.135,.38,ink.r/ground.r));
-    color*=1.-(.134+.54*scale)*(1.-smoothstep(.17,.88,ink.r/ground.r));
+    float density=ink.r/ground.r;
+    vec3 color=mix(ink,albedo*pigment,smoothstep(.135,.38,density));
+    color*=1.-(.134+.54*scale)*(1.-smoothstep(.17,.88,density));
     if(hasPaint){
-      if(inDialogue && brow>0.){
+      // The dialogue mouth is drawn separately. Let the same continuous
+      // brow mask taper both the atlas stroke and its extra pressure.
+      if(inDialogue){
         float force=clamp(abs(feeling.y)+.23,0.,1.);
         float nib=force*(1.-smoothstep(.14,.36,x));
-        float depth=1.-smoothstep(.24,.92,ink.r/ground.r);
+        float depth=1.-smoothstep(.24,.92,density);
         color=mix(color,lineInk*1.8,depth*(.31+.52*nib));
       }
       albedo=mix(albedo,color,clamp(brow+mouth,0.,1.)*fade*mask);
