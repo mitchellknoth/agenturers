@@ -1,3 +1,4 @@
+import { sceneFragment } from './battle-index.mjs'
 import { canSignal, eligibleOwner, guardBasis, guardSignal, openingForecast, watchfireKind, watchfireTrainingOpen } from './watchfire.mjs'
 import { runeTrainingOpen } from './rune-rules.mjs'
 import { regentId, hallAction, inHall, hallView, bellTurn, forfeitBell, settleBell } from './hunt-hall.mjs'
@@ -552,6 +553,18 @@ export class WorldRoom {
     }
     return this.waits.wait(caller, captain, waitMs, check, () => new WorldError(429, 'Too many pending turn waits.'))
   }
+  publicReplay(id) {
+    return this.rows(
+      'SELECT entry FROM hero_replay WHERE player=? ORDER BY rev',
+      id
+    ).map((row) => {
+      const entry = JSON.parse(row.entry)
+      // Older rooms can contain the reserve alias and skill on a training entry.
+      if (entry.action !== 'train') return entry
+      const { action, before, after } = entry
+      return { action, before, after }
+    })
+  }
   async fetch(req) {
     const url = new URL(req.url)
     const op = url.pathname.slice(1)
@@ -592,17 +605,7 @@ export class WorldRoom {
         }
         if (op === 'watch') {
           const snapshot = this.snapshot(body.id, now, { sigilHistory: true })
-          if (body.replay)
-            snapshot.replay = this.rows(
-              'SELECT entry FROM hero_replay WHERE player=? ORDER BY rev',
-              body.id
-            ).map((row) => {
-              const entry = JSON.parse(row.entry)
-              // Older rooms can contain the reserve alias and skill on a training entry.
-              if (entry.action !== 'train') return entry
-              const { action, before, after } = entry
-              return { action, before, after }
-            })
+          if (body.replay) snapshot.replay = this.publicReplay(body.id)
           return snapshot
         }
         const p = this.first('SELECT * FROM players WHERE secret=?', hash)
@@ -629,7 +632,12 @@ export class WorldRoom {
           this.act(p, body, now, changed, null, url.searchParams.get('mcp') === '1' ? 'act_in_world' : '/world/act')
         if (now - p.seen > 30000) this.sql.exec('UPDATE players SET seen=? WHERE id=?', now, p.id)
         const brief = op === 'act' && url.searchParams.get('brief') === '1'
-        return this.snapshot(p.id, now, { owner: true, inspect: op === 'look', briefAction: brief ? body : null })
+        const snapshot = this.snapshot(p.id, now, { owner: true, inspect: op === 'look', briefAction: brief ? body : null })
+        // One explicit card render uses the same bounded public history as
+        // a spectator. Routine inspections and scripted turns do not read it.
+        if (op === 'look' && p.rev && url.searchParams.get('scene') === '1')
+          snapshot.scene = sceneFragment(this.publicReplay(p.id))
+        return snapshot
       })
       if (changed.size) this.waits.committed(changed)
       return Response.json(data, { status: op === 'join' ? 201 : 200 })

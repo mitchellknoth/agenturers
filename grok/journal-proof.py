@@ -14,14 +14,17 @@ if out:
 
 with sync_playwright() as pw:
     api = pw.request.new_context(base_url=base)
-    def tool(name, /, **args):
+    def answer(name, /, **args):
         res = api.post("/mcp?world=v1", headers={"Accept": "application/json, text/event-stream"},
                        data={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                              "params": {"name": name, "arguments": args}})
         assert res.ok
         data = res.json()["result"]
         assert not data.get("isError"), data["content"]
-        return data["structuredContent"]
+        return data
+
+    def tool(name, /, **args):
+        return answer(name, **args)["structuredContent"]
 
     def auth(hero):
         return {"token": hero["token"], "expectedHero": hero["self"]["id"]}
@@ -31,6 +34,8 @@ with sync_playwright() as pw:
     guests = {name: tool("enter_world", name=name, role=role) for name, role in group.items()}
     hero = captain["self"]["id"]
     state = captain
+    live_url = base + "/?watch=" + hero
+    assert answer("view_world", **auth(captain))["content"] == [{"type":"text","text":"Spectate "+live_url}]
     def act(action, guest=None, direct=False, **params):
         global state
         time.sleep(state["tactics"]["cooldownMs"]/1000 + .04)
@@ -52,6 +57,16 @@ with sync_playwright() as pw:
     act("mark", direct=True, target="e-0")
     act("strike", guest="Runekeeper", target="e-0", delivery="bold")
     assert state["self"]["xp"] == 25
+    latest = answer("view_world", **auth(captain))
+    view = latest["structuredContent"]
+    assert not {"replay","scene","token"}.intersection(view)
+    live, fight = latest["content"]
+    assert live["text"] == "Spectate "+live_url
+    pinned = fight["text"].split()[-1]
+    assert pinned == live_url + "#scene=5-8"
+    assert answer("watch_world", id=hero, replay=True)["content"] == [live, fight]
+    assert answer("watch_world", id=hero)["content"] == [live]
+    assert answer("inspect_world", **auth(captain))["content"] == [live]
     act("move", x=-9, z=3)
     if not state["battle"]:
         act("engage", target="e-2")
@@ -289,6 +304,86 @@ with sync_playwright() as pw:
     expect(find("#count")).to_have_text("8 / " + str(n+1))
     find("#live").tap()
     expect(find("#hero")).to_have_text("Marshal")
+    # Reopen the original four turns after more play, including a different
+    # foe and a level gained through a shared kill. Only the initial read
+    # requests history. A late live poll cannot replace the performance.
+    reads = []
+    page.on("request", lambda r: reads.append((r.post_data_json, r.headers.get("authorization")))
+            if r.url.endswith("/world/watch") else None)
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(pinned)
+    expect(find("#replayMode")).to_have_text("Scene")
+    expect(find("#count")).to_have_text("1 / 9")
+    expect(find("#caption")).to_have_text("Wait for my hand.")
+    expect(find("#play")).to_have_text("Play")
+    expect(find("#play")).to_be_focused()
+    page.wait_for_event("response", predicate=lambda r:r.url.endswith("/world/watch"),timeout=15000)
+    assert reads[0] == ({"id":hero,"replay":True},None)
+    assert len(reads)>1 and all(r==({"id":hero},None) for r in reads[1:])
+    expect(find("#count")).to_have_text("1 / 9")
+    capture("linked-phone")
+    find("#seek").press("End")
+    expect(find("#count")).to_have_text("9 / 9")
+    expect(find("#decision")).to_have_text("Runekeeper")
+    find("#leaveScene").click()
+    expect(find("#count")).to_have_text("8 / " + str(n+1))
+    find("#live").click()
+    expect(find("#level")).to_have_text("2")
+    expect(find("#replay")).to_be_focused()
+
+    page.set_viewport_size(dict(width=1280, height=720))
+    page.emulate_media(reduced_motion="no-preference")
+    page.goto("about:blank")
+    page.goto(pinned)
+    expect(find("#replayMode")).to_have_text("Scene")
+    expect(find("#play")).to_have_text("Pause")
+    find("#play").click()
+    capture("linked-desktop")
+    find("#live").click()
+    page.goto("about:blank")
+    page.goto(live_url+"#scene=1-4")
+    expect(find("#notice")).to_contain_text("no longer")
+    expect(find("#cinema")).to_be_hidden()
+    expect(find("#replay")).to_be_visible()
+    page.goto("about:blank")
+    reads.clear()
+    page.goto(live_url+"#scene=1-99")
+    expect(find("#replay")).to_be_visible()
+    expect(find("#cinema")).to_be_hidden()
+    assert all(r==({"id":hero},None) for r in reads)
+    # A different chapter arrives while the first read is still on the wire.
+    # Resolve against its original public payload without a second replay read.
+    page.goto("about:blank")
+    page.emulate_media(reduced_motion="reduce")
+    pending = []
+    def hold(route):
+        pending.append(route)
+    page.route("**/world/watch", hold, times=1)
+    with page.expect_request(lambda r:r.url.endswith("/world/watch")):
+        page.goto(pinned)
+    for _ in range(100):
+        if pending:
+            break
+        page.wait_for_timeout(20)
+    assert len(pending)==1
+    page.goto(live_url+"#scene=6-8")
+    pending[0].continue_()
+    expect(find("#replayMode")).to_have_text("Scene")
+    expect(find("#count")).to_have_text("1 / 7")
+    expect(find("#decision")).to_have_text("Ironwright")
+    # Browser Back changes only the fragment and reopens Marshal's first
+    # revision. An empty fragment goes live in the same document. Navigating
+    # to a URL with no fragment instead creates a new page in Chromium.
+    page.go_back()
+    expect(find("#count")).to_have_text("1 / 9")
+    expect(find("#caption")).to_have_text("Wait for my hand.")
+    page.goto(live_url+"#")
+    expect(find("#cinema")).to_be_hidden()
+    expect(find("#replay")).to_be_focused()
+    with page.expect_request(lambda r:r.is_navigation_request() and r.url==live_url):
+        page.goto(live_url)
+    expect(find("#replay")).to_be_visible()
+    expect(find("#cinema")).to_be_hidden()
     assert not errors, errors
     browser.close()
     print("Two linked guest turns, one direct cover, one shared finish, frozen history and live return passed.")

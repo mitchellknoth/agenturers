@@ -1,3 +1,4 @@
+import { sceneRange } from './battle-index.mjs'
 import './world.css'
 import { runeResult } from './rune-text.mjs'
 import { newerWatch } from './replay.mjs'
@@ -1502,12 +1503,12 @@ $('exit').onclick = () => {
   history.replaceState(null, '', location.pathname + location.hash)
   select(index)
 }
-async function refresh() {
+async function refresh(withHistory = false) {
   const g = generation,
     id = ++seq
   // The hero may have fallen and revived while this spectator was in a
   // background tab. Replay covers the entire 24-action expedition window.
-  const observation = expedition ? { id: watch, replay: true } : { id: watch }
+  const observation = expedition || withHistory ? { id: watch, replay: true } : { id: watch }
   if (parentCard) {
     send('tools/call', { name: 'watch_world', arguments: observation }, id)
     return
@@ -1941,12 +1942,32 @@ if (parentCard) {
   )
 } else {
   loadRoster()
-  watch = new URL(location.href).searchParams.get('watch') || ''
+  const params = new URL(location.href).searchParams
+  watch = params.get('watch') || ''
   if (watch) {
     $('select').hidden = true
-    refresh()
-      .then(poll)
+    // The initial public read can double as the scene request. Later
+    // live polls stay small and must not restart the recording.
+    const chapter = () => params.size === 1 && sceneRange(location.hash)
+    const g = generation
+    const requested = Boolean(chapter())
+    refresh(requested)
+      .then(() => {
+        if (generation !== g) return
+        // Use the address at delivery time. A second link to the same hero
+        // can change the fragment while the first watch read is in flight.
+        const range = chapter()
+        if (range && requested) historyView.openScene(live, range)
+        else if (range) historyView.changeScene(range)
+        addEventListener('hashchange', () => {
+          if (generation !== g || !watch) return
+          const next = chapter()
+          if (next || !location.hash) historyView.changeScene(next)
+        })
+        poll()
+      })
       .catch(() => {
+        if (generation !== g) return
         $('exit').click()
         notice('No adventurer found for that watch link.')
       })
