@@ -12,7 +12,7 @@ export function lessonFor(entry, captain) {
       !pilots.some(p => p.name === member?.name && p.role === member.role) ||
       !hunts.some(h => h.id === response?.foe?.id && h.kind === response.foe.kind) ||
       !before || before.guarding || !(after?.hp > 0) || after.rev !== before.rev + 1 ||
-      !Number.isSafeInteger(response.damage) || response.damage < 0 ||
+      !Number.isSafeInteger(response.damage) || response.damage < 1 ||
       before.hp - response.damage !== after.hp ||
       (signal === 'shelter' && entry.setup !== 'cover')) return
   const who = decisionBy(entry)

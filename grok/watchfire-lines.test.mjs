@@ -124,6 +124,7 @@ test('ordinary training, captain cover and ambiguous records cannot impersonate 
     e => { e.before.guarding = true },
     e => { e.after.hp = 0 },
     e => { e.response.damage = 8 },
+    e => { e.response.damage = 0; e.after.hp = e.before.hp },
   ]) {
     const row = guard(3, 'shelter')
     alter(row)
