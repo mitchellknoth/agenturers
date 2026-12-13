@@ -1,5 +1,5 @@
 import { linkBasis, publicLinks, setupOrder } from './party-links.mjs'
-import { chooseSeatGoal, seatAdvice } from './expedition.mjs'
+import { chooseSeatGoal, linkedTurns, seatAdvice } from './expedition.mjs'
 import { copyText } from './clipboard.mjs'
 import { portrait } from './company.mjs'
 import { assignment, controllerId, muster } from './orders.mjs'
@@ -175,7 +175,8 @@ export function expeditionPanel(root, plan, watch, validate) {
   const rewards = document.createElement('p')
   rewards.textContent = 'Progress tracks the captain. Linked Bots can earn personal base XP for effective turns when reward places are available.'
   const seats = document.createElement('span')
-  progress.append(seats)
+  const decisions = document.createElement('span')
+  progress.append(seats, decisions)
   const goal = document.createElement('label')
   goal.className = 'seat-goal'
   const everySeat = document.createElement('input')
@@ -254,6 +255,9 @@ export function expeditionPanel(root, plan, watch, validate) {
       (evidence.unused.length ? ' · No turn · ' + evidence.unused.join(', ') : '') : ''
     if (seats.textContent !== summary) seats.textContent = summary
     seats.hidden = !summary
+    const by = linkedTurns(evidence)
+    if (decisions.textContent !== by) decisions.textContent = by
+    decisions.hidden = !by
     if (moves || wins || end) plan.locked = true
     everySeat.disabled = checking || Boolean(plan.locked)
     goal.hidden = help.hidden = Boolean(end)

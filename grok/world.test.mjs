@@ -103,7 +103,10 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
   for (const response of simultaneous) assert.equal((await response.json()).self.rev, 1)
   const finish = { action: 'strike', rev: 1, target: 'e-0' }
   await delay(350)
-  const won = await (await post('act', finish, token)).json()
+  // A public caller cannot choose its attribution. Cross-transport retries
+  // must preserve the very first accepted route in either direction.
+  assert.equal((await post('act', { ...finish, via: 'companion_turn' }, token)).status, 400)
+  const won = await (await post('act?mcp=1', finish, token, { 'x-mcp': '1' })).json()
   assert.equal(won.self.kills, 1)
   assert.equal(won.self.xp, 25)
   assert.equal(won.self.level, 1)
@@ -132,6 +135,7 @@ test('MCP heroes and browser spectators share durable PvE state across a runtime
     withReplay.replay.map((r) => r.action),
     ['mark', 'strike']
   )
+  assert.deepEqual([opening.via, finisher.via], ['act_in_world', '/world/act'])
   assert.deepEqual(opening.after, finisher.before)
   assert.deepEqual([opening.foe.hp, opening.damage, opening.counter], [18, 3, 4])
   assert.deepEqual([finisher.foe.hp, finisher.damage, finisher.counter], [2, 2, 0])
@@ -570,6 +574,13 @@ test('SDK companion uses its own bearer and captain watch, browser assigns priva
   const after = (await tool('watch_world', { id: lead.self.id, replay: true })).structuredContent
   assert.equal(after.self.rev, next + 1)
   assert.equal(after.replay.filter((r) => r.before.rev === next).length, 1)
+  assert.equal(after.replay[0].via, undefined) // setup stays anonymous
+  assert.deepEqual(after.replay.slice(1).map(e => e.via), [
+    'act_in_world', 'act_in_world', 'companion_turn', 'act_in_world',
+    race[0].isError ? 'act_in_world' : 'companion_turn'
+  ])
+  const turns = JSON.stringify(after.replay)
+  for (const secret of [guest.self.id, guest.token, lead.token, twin.self.id]) assert.ok(!turns.includes(secret))
 })
 
 test('independent workerd SDK sessions wait for committed party turns and revocations', async (t) => {
@@ -1264,6 +1275,7 @@ test('Take Point upgrades a saved battle and wakes the assigned opener for a dur
   const trail = await play('watch_world', { id: captain.self.id, replay: true })
   const [start, hit, finish] = trail.replay.slice(-3)
   assert.deepEqual(start.battle, chosen.battle)
+  assert.deepEqual([start.via, hit.via, finish.via], ['act_in_world','companion_turn','act_in_world'])
   assert.equal(start.opener, 'Pathfinder')
   assert.equal(hit.member.name, 'Pathfinder')
   assert.equal(finish.member.name, 'Marshal')

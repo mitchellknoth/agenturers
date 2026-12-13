@@ -152,7 +152,17 @@
             <p id="hint"></p>
           </div>
           <section id="cinema" aria-label="Expedition replay" hidden>
-            <div class="strip">Replay <span id="count"></span><span id="subject"></span></div>
+            <div class="journal-strip">
+              <div>
+                <div class="strip">Replay <span id="count"></span><span id="subject"></span></div>
+                <span id="decision"></span>
+              </div>
+              <button id="openJournal" aria-haspopup="dialog" aria-controls="journal">
+                <svg viewBox="0 0 24 24" aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <path d="M2 4Q7 2 12 6Q17 2 22 4V19Q17 17 12 21Q7 17 2 19ZM12 6V21M5 8L9 9.5M5 12L9 13.5M19 8L15 9.5M19 12L15 13.5"/>
+                </svg>Journal
+              </button>
+            </div>
             <div id="caption" role="status"></div>
             <div id="transport">
               <button id="back" aria-label="Previous action">‹</button>
@@ -169,6 +179,15 @@
         </div>
       </section>
       <div id="notice" role="status" hidden></div>
+      <dialog id="journal" aria-labelledby="journalTitle" aria-describedby="journalHelp">
+        <div class="journal-title">
+          <h2 id="journalTitle">Field journal</h2>
+          <button id="closeJournal" aria-label="Close journal">×</button>
+          <div id="journalLevels"></div>
+        </div>
+        <div id="journalSteps"></div>
+        <p id="journalHelp">Pick a turn to replay it. MCP means a connector call. Direct means a web action. Guest XP stays in each guest’s record.</p>
+      </dialog>
       <dialog id="panel" aria-labelledby="heading">
         <button id="close" aria-label="Close">×</button>
         <h2 id="heading"></h2>

@@ -161,14 +161,14 @@ const forward = new T.Vector3(),
   center = new T.Vector3()
 function margins(width, height, bar, hud) {
   if (!hud) return { top: width <= 900 ? 154 : 110, bottom: Math.max(205, bar + 12), right: 0.035 }
-  const short = height < 550 && width >= 560
+  const short = height < 550 && (width >= 560 || hud.history)
   // The warning can wrap to a second line on a lethal turn. Leave enough
   // room for one such line at rest so the frame does not pump between turns.
   const minimum = short ? 72 : width <= 675 ? 155 : 112
   return {
     top: Math.max(minimum, hud.warning + 5),
     bottom: Math.max(short ? 76 : 110, bar + (short ? 9 : 20)),
-    right: Math.min(0.16, Math.max(hud.company, width <= 675 ? 48 : 84) / width),
+    right: hud.history ? 0.035 : Math.min(0.16, Math.max(hud.company, width <= 675 ? 48 : 84) / width),
   }
 }
 export function partyView(
