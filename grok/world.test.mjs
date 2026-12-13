@@ -1287,3 +1287,64 @@ test('Take Point upgrades a saved battle and wakes the assigned opener for a dur
   assert.equal(finish.member.name, 'Marshal')
   assert.deepEqual(trail.events.filter(e => e.companion).map(e => e.companion), ['Pathfinder','Pathfinder'])
 })
+
+test('returning pilots can distinguish a first trophy from a linked assist after a styled finish', async t => {
+  const worker = await testWorld(t)
+  async function connect(name) {
+    const client = new Client({ name, version: '1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', worker.origin)))
+    t.after(() => client.close())
+    return client
+  }
+  async function play(client, name, args) {
+    const r = await client.callTool({ name, arguments: args })
+    assert.ok(!r.isError, name)
+    return r.structuredContent
+  }
+  const lead = await connect('captain')
+  const guest = await connect('linked')
+  const marshal = await play(lead, 'enter_world', { name: 'Marshal', role: 'warden', party: ['Glasswing'] })
+  const glass = await play(guest, 'enter_world', { name: 'Glasswing', role: 'seer', party: [] })
+  const owner = { expectedHero: marshal.self.id, token: marshal.token }
+  const pilot = { expectedHero: glass.self.id, token: glass.token }
+  const keep = s => s.hunts.find(h => h.id === 'e-39')
+  const { id: target, x, z, level, bonusXp } = keep(marshal)
+  assert.equal(keep(marshal).earned, false)
+  let s = marshal
+  async function turn(action, args = {}) {
+    await waitForCooldown(s)
+    const linked = s.battle?.slot === 1
+    s = await play(linked ? guest : lead, linked ? 'companion_turn' : 'act_in_world', {
+      ...(linked ? { ...pilot, captain: owner.expectedHero } : owner), rev: s.self.rev, action, ...args
+    })
+    assert.equal(s.self.id, owner.expectedHero)
+  }
+  await turn('assign', { member: 'Glasswing', controller: pilot.expectedHero })
+  for (let step = 0; step < 3; step++) await turn('move', { x, z })
+  await turn('engage', { target })
+  for (let i = 0; i < 10 && s.battle; i++)
+    await turn('strike', { target, delivery: s.battle.slot ? 'bold' : 'measured' })
+  assert.equal(s.battle, null)
+  assert.equal(keep(s).earned, true)
+  assert.equal(s.tactics.assists, undefined)
+  const returned = await connect('returning-guest')
+  const mine = await play(returned, 'inspect_world', pilot)
+  const theirs = await play(await connect('returning-captain'), 'inspect_world', owner)
+  const base = 25 * level
+  assert.deepEqual([theirs.self.xp, theirs.self.level, theirs.self.kills, keep(theirs).earned],
+    [base + bonusXp, 3, 1, true])
+  assert.deepEqual([mine.self.xp, mine.self.level, mine.self.kills, mine.self.rev, keep(mine).earned],
+    [base, 2, 0, glass.self.rev, false])
+  assert.equal(mine.tactics.xpToLevel, base)
+  assert.ok(mine.tactics.sigils.includes('stone'))
+  const replay = await play(returned, 'watch_world', { id: owner.expectedHero, replay: true })
+  const last = replay.replay.at(-1)
+  assert.deepEqual([last.via, last.delivery], ['companion_turn', 'bold'])
+  assert.deepEqual(mine.tactics.assists, [{ captain: owner.expectedHero, rev: last.before.rev,
+    action: 'strike', foe: keep(mine).name, earned: base, total: base }])
+  const { tools } = await returned.listTools()
+  const description = name => tools.find(tool => tool.name === name).description
+  assert.match(description('inspect_world'), /25 XP per enemy level.*bonusXp.*earned.*xpToLevel/)
+  assert.match(description('companion_turn'), /inspect_world.*tactics.assists/)
+  assert.match(description('watch_world'), /delivery/)
+})
