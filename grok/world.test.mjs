@@ -668,6 +668,65 @@ test('independent workerd SDK sessions wait for committed party turns and revoca
   assert.equal(backInField.self.rev, 9)
   assert.equal(backInField.self.kills, 1)
   assert.equal(backInField.battle, null)
+  const stale = await guest('companion_turn', {
+    ...auth(g), captain: l.self.id, rev: 9, action: 'rest',
+    expedition: { ...ready.expedition, startRev: 7 }
+  })
+  assert.ok(stale.isError)
+  assert.equal(stale.content[0].text, 'REPLAN 409 Expedition battle changed.')
+  const wrongSeat = await lead('act_in_world', {
+    ...auth(l), rev: 9, action: 'rest', expedition: { ...ready.expedition, startRev: 7 }
+  })
+  assert.ok(wrongSeat.isError)
+  assert.doesNotMatch(wrongSeat.content[0].text, /REPLAN/)
+  const second = { startRev: 7 }
+  await waitForCooldown(backInField)
+  const missed = { rev: 9, action: 'engage', target: 'e-0', expedition: backInField.expedition }
+  const unavailable = await lead('act_in_world', { ...auth(l), ...missed })
+  assert.ok(unavailable.isError)
+  assert.equal(unavailable.content[0].text, 'REPLAN 409 Enemy unavailable or out of range.')
+  for (const overrides of [
+    { expedition: undefined }, { expectedHero: g.self.id }, { rev: 8 }, { target: 'e-99' },
+    { expedition: { ...missed.expedition, battleTarget: 'e-2' } }
+  ]) {
+    const denied = await lead('act_in_world', { ...auth(l), ...missed, ...overrides })
+    assert.ok(denied.isError)
+    assert.doesNotMatch(denied.content[0].text, /REPLAN/)
+  }
+  const fresh = (await wait(lead, l, second)).structuredContent
+  assert.deepEqual(fresh.self, backInField.self)
+  const next = fresh.enemies.find(e => e.id === 'e-2')
+  const waitingAgain = wait(guest, g, second)
+  const opened = await act(9, 'move', { x: next.x, z: next.z, expedition: fresh.expedition })
+  assert.equal(opened.battle.target, next.id)
+  const attack = (await wait(lead, l, second)).structuredContent
+  await act(10, 'strike', { target: next.id, expedition: attack.expedition })
+  const resumed = (await waitingAgain).structuredContent
+  assert.equal(resumed.status, 'ready')
+  assert.equal(resumed.self.rev, 11)
+  assert.equal(resumed.expedition.battleTarget, next.id)
+  await waitForCooldown(resumed)
+  const decision = { ...auth(g), captain: l.self.id, rev: 11, action: 'strike',
+    target: next.id, expedition: resumed.expedition }
+  const result = await guest('companion_turn', decision)
+  assert.ok(!result.isError)
+  assert.equal(result.structuredContent.self.rev, 12)
+  assert.deepEqual((await guest('companion_turn', decision)).structuredContent.self, result.structuredContent.self)
+  for (const [chat, hero] of [[lead, l], [guest, g]]) {
+    const done = (await wait(chat, hero, second)).structuredContent
+    assert.equal(done.status, 'finished')
+    assert.equal(done.reason, 'kill_limit')
+    assert.equal(done.self.kills, 2)
+    assert.equal(done.self.xp, 50)
+  }
+  const personal = (await guest('inspect_world', auth(g))).structuredContent
+  // The earlier effective Guard at rev 3 still qualified when the ally finished.
+  // Neither the stale Rest nor the duplicate Strike adds a third payment.
+  assert.equal(personal.self.xp, 50)
+  assert.deepEqual(personal.tactics.assists.map(a => [a.captain, a.rev, a.action, a.earned]), [
+    [l.self.id, 11, 'strike', 25],
+    [l.self.id, 3, 'guard', 25]
+  ])
 })
 
 test('release-16 room upgrades, then two assigned Bots pass Volley to Challenge on the captain ledger', async t => {

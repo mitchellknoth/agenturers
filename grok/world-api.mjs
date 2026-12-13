@@ -100,7 +100,7 @@ export function registerWorld(server, env, origin) {
         if (!response.ok)
           return {
             isError: true,
-            content: [{ type: 'text', text: response.status + ' ' + data.error }]
+            content: [{ type: 'text', text: (data.replan ? 'REPLAN ' : '') + response.status + ' ' + data.error }]
           }
         // Rendered cards follow the same public projection as subsequent watch polls.
         if (ui && data.tactics) {
@@ -185,7 +185,7 @@ export function registerWorld(server, env, origin) {
   )
   tool(
     'await_party_turn',
-    'Wait up to waitMs (1–15000, default 15000) for your party decision. Use your own bearer and expectedHero. Keep the same captain startRev and startKills throughout the run, taken after assignment. Ready includes public captain tactics.cooldownMs and an expedition object. Copy expedition verbatim into your next action with expectedHero. Waiting means the deadline elapsed. Finished includes reason captain_down, kill_limit (+2), revision_limit (+24), party_changed, assignment_changed, training_changed or rune_changed. A revoked or newer guest grant fails authorization. Use normal action tools to play.',
+    'Wait up to waitMs (1–15000, default 15000) for your party decision. Use your own bearer and expectedHero. Keep the same captain startRev and startKills throughout the run, taken after assignment. Ready includes public captain tactics.cooldownMs and an expedition object. Copy expedition verbatim into your next action with expectedHero. Waiting means the deadline elapsed. Finished includes reason captain_down, kill_limit (+2), revision_limit (+24), party_changed, assignment_changed, training_changed or rune_changed. A revoked or newer guest grant fails authorization. Only an action error prefixed REPLAN means no turn spent on a changed encounter, missed Engage or cooldown. Discard that choice and await anew with the same baseline, twice per chat at most. Stop on any other error.',
     'await',
     z.strictObject({ token: tokenSchema, expectedHero: watchSchema.shape.id, ...waitSchema.shape }),
     null,

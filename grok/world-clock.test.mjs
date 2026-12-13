@@ -1099,6 +1099,39 @@ test('wait windows finish on progression or lineup changes with guest authorizat
   }
 })
 
+test('only expedition action cooldown allows a new decision, never a stale revision or wrong bearer', async t => {
+  const { invoke } = clockWorld(t)
+  const { token, self } = await (await invoke('join', { name: 'Marshal', role: 'warden', party: [] })).json()
+  const base = { captain: self.id, startRev: 0, startKills: 0 }
+  const wait = async () => (await invoke('await', base, token, self.id)).json()
+  const act = (body, id = self.id) => invoke('act', body, token, id)
+  const first = { rev: 0, action: 'rest', expedition: (await wait()).expedition }
+  assert.equal((await act(first)).status, 200)
+  const ready = await wait()
+  assert.equal(ready.tactics.cooldownMs, 300)
+  const second = { ...first, rev: 1, expedition: ready.expedition }
+  t.mock.timers.tick(299)
+  const early = await act(second)
+  assert.equal(early.status, 429)
+  assert.deepEqual(await early.json(), { error: 'Action cooling down.', replan: true })
+  for (const refused of [
+    await act({ ...second, expedition: undefined }),
+    await act({ ...first, action: 'move', x: 1, z: 1 }),
+    await act(second, 'wrong')
+  ]) {
+    assert.ok(!refused.ok)
+    assert.equal((await refused.json()).replan, undefined)
+  }
+  const fresh = await wait()
+  assert.deepEqual(fresh.self, ready.self)
+  assert.equal(fresh.tactics.cooldownMs, 1)
+  t.mock.timers.tick(1)
+  const move = { rev: fresh.self.rev, action: 'move', x: 1, z: 1, expedition: fresh.expedition }
+  assert.equal((await act(move)).status, 200)
+  assert.equal((await act(move)).status, 200)
+  assert.equal((await wait()).self.rev, 2)
+})
+
 test('an ally kill between ready and Rest invalidates the expedition without changing captain revision', async (t) => {
   const { db, invoke } = clockWorld(t)
   const join = async name => (await invoke('join', { name, role: 'warden', party: [] })).json()

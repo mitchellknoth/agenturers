@@ -122,6 +122,9 @@ export class WorldError extends Error {
     this.status = status
   }
 }
+// Only explicitly unspent expedition decisions can ask the caller to reconsider.
+class Replan extends WorldError {}
+
 function receiptFields(a, grant) {
   if (a.signal) {
     const {kind,learnedRev,captain,rev,target,hp,cost,binding} = a.signal
@@ -600,7 +603,8 @@ export class WorldRoom {
       return Response.json(data, { status: op === 'join' ? 201 : 200 })
     } catch (e) {
       if (!(e instanceof WorldError)) throw e
-      return Response.json({ error: e.message }, { status: e.status })
+      const replan = body.expedition && e instanceof Replan
+      return Response.json({ error: e.message, ...(replan && { replan: true }) }, { status: e.status })
     }
   }
   setParty(id, leader, names) {
@@ -894,21 +898,31 @@ export class WorldRoom {
     const battle = mode?.battle
     if (a.guardCall && (!battle || !huntIds.includes(battle.target) || mode.party[battle.slot].controlled))
       throw new WorldError(409, 'Shield Calls require your own unlinked guardian turn outside an expedition.')
-    if (a.signal && (!battle || (!grant && battle.slot !== 0)))
-      throw new WorldError(409, 'A personal Guard needs your own active seat.')
     if (window) {
       if (grant && grant.granted >= window.startRev)
         throw new WorldError(403, 'Assignment unavailable for this baseline.')
       const reason = this.finishReason(p, window.startRev, window.startKills)
       if (reason) throw new WorldError(409, 'Expedition finished: ' + reason)
-      if ((battle?.target ?? null) !== window.battleTarget)
+      // A rival finish invalidates the enemy life without advancing this rev.
+      // Recover the old seat for validation only. Never act on a finished fight.
+      const ended = !battle && window.battleTarget && this.first(
+        'SELECT companions,openingSlot,turn,target FROM parties WHERE player=? AND target=?', p.id, window.battleTarget
+      )
+      const reviewed = ended ? publicParty(p, ended).battle : battle
+      if ((reviewed?.target ?? null) !== window.battleTarget || (reviewed && a.target && a.target !== reviewed.target))
         throw new WorldError(409, 'Expedition battle changed.')
-      if (!grant && battle && mode.party[battle.slot].controlled)
+      const seat = reviewed && mode.party[reviewed.slot]
+      if (grant && (!seat?.controlled || seat.name !== grant.member))
+        throw new WorldError(409, 'Wait for the assigned battle slot.')
+      if (!grant && seat?.controlled)
         throw new WorldError(409, 'Wait for the assigned companion.')
-      const allowed = battle ? ['strike', 'mark', 'guard', 'rest', 'flee'] : ['move', 'engage', 'attune', 'rest']
+      const allowed = reviewed ? ['strike', 'mark', 'guard', 'rest', 'flee'] : ['move', 'engage', 'attune', 'rest']
       if (!allowed.includes(a.action)) throw new WorldError(409, 'Action unavailable in this expedition.')
+      if (ended) throw new Replan(409, 'Expedition battle changed.')
     }
-    if (!a.guardCall && p.ready > now) throw new WorldError(429, 'Action cooling down.')
+    if (a.signal && (!battle || (!grant && battle.slot !== 0)))
+      throw new WorldError(409, 'A personal Guard needs your own active seat.')
+    if (!a.guardCall && p.ready > now) throw new Replan(429, 'Action cooling down.')
     if (!p.hp && a.action !== 'rest') throw new WorldError(409, 'Rest to respawn.')
     changed.add(p.id)
     const before = replayState(p)
@@ -966,8 +980,9 @@ export class WorldRoom {
       if (!mode) throw new WorldError(409, 'Form a party in town.')
       const row = this.first('SELECT * FROM enemies WHERE id=?', a.target)
       const enemy = row && enemyAt(row, now)
-      if (!enemy?.hp || Math.hypot(p.x - enemy.x, p.z - enemy.z) > roles[p.role].reach)
-        throw new WorldError(409, 'Enemy unavailable or out of range.')
+      if (!enemy) throw new WorldError(409, 'Enemy unavailable or out of range.')
+      if (!enemy.hp || Math.hypot(p.x - enemy.x, p.z - enemy.z) > roles[p.role].reach)
+        throw new Replan(409, 'Enemy unavailable or out of range.')
       const slot = a.opener ? mode.party.findIndex(member => member.name === a.opener) : 0
       if (a.opener && (p.level < 4 || slot < 1))
         throw new WorldError(409, 'Take Point requires level 4 and an active companion.')
