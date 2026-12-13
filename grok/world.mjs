@@ -56,6 +56,9 @@ export const joinSchema = z.strictObject({
 })
 export const watchSchema = z.strictObject({ id, replay: z.boolean().optional() })
 export const actShape = {
+  delivery: z.enum(['measured', 'bold']).optional().describe(
+    'Optional public style for your own battle Strike only. Pin expectedHero and match the active catalog name and role. No combat effect. Repeat the same choice on an exact retry.'
+  ),
   action: z.enum(['move', 'strike', 'guard', 'mark', 'rest', 'attune', 'party', 'engage', 'flee', 'train', 'assign', 'pin_bell', 'mount_pennant', 'keep_light']),
   light: z.strictObject({
     choice: z.enum(['leave', 'answer']),
@@ -90,6 +93,7 @@ export const actSchema = z.strictObject(actShape).refine((a) => {
   if (a.watchfire) return a.action === 'train' && Object.keys(a).every(k => ['action','rev','watchfire'].includes(k))
   const combat = ['strike', 'mark', 'engage'].includes(a.action)
   return (
+    (!a.delivery || a.action === 'strike') &&
     (!a.signal || (a.action === 'guard' && !a.guardCall)) &&
     (!!a.guardCall === !!a.shieldQuote) &&
     (!a.guardCall || (a.guardCall === 'ask' ? ['strike','mark'].includes(a.action) : a.action === 'guard')) &&
@@ -112,10 +116,13 @@ export const companionShape = {
   rev,
   action: z.enum(['strike', 'mark', 'guard', 'rest']),
   signal: guardSignal,
+  delivery: actShape.delivery,
   target: actShape.target
 }
 export const companionSchema = z.strictObject(companionShape).refine(
-  (a) => (!a.signal || a.action === 'guard') && (a.target !== undefined) === (a.action === 'strike' || a.action === 'mark')
+  (a) => (!a.delivery || a.action === 'strike') &&
+    (!a.signal || a.action === 'guard') &&
+    (a.target !== undefined) === (a.action === 'strike' || a.action === 'mark')
 )
 const actions = ['move', 'strike', 'guard', 'mark', 'rest']
 const fields = 'id,name,role,x,z,hp,maxHp,xp,level,kills,rev,sigil'
@@ -595,12 +602,14 @@ export class WorldRoom {
         if (body.expedition && !expected) throw new WorldError(400, 'An expedition requires expectedHero.')
         if (expected && expected !== p.id)
           throw new WorldError(409, 'This token belongs to a different hero. Stop this quest.')
+        if (body.delivery && (!expected || !pilots.some(hero => hero.name === p.name && hero.role === p.role)))
+          throw new WorldError(409, 'Delivery requires your own pinned catalog pilot.')
         if (op === 'companion') {
           if (!expected || expected !== p.id) throw new WorldError(403, 'Guest identity required.')
           const grant = this.first(
             'SELECT member,granted FROM controllers WHERE captain=? AND hero=?', body.captain, p.id
           )
-          if (!grant) throw new WorldError(403, 'No active assignment.')
+          if (!grant || (body.delivery && grant.member !== p.name)) throw new WorldError(403, 'No active assignment.')
           const captain = this.first('SELECT * FROM players WHERE id=?', body.captain)
           this.act(captain, body, now, changed, { ...grant, guest: p.id })
           return this.snapshot(captain.id, now)
@@ -905,6 +914,7 @@ export class WorldRoom {
     if (a.guardCall && (grant || window))
       throw new WorldError(409, 'Shield Calls are independent captain decisions.')
     const fields = receiptFields(a, grant)
+    if (a.delivery) fields.push('delivery', a.delivery)
     const key = JSON.stringify(window
       ? ['expedition', window.startRev, window.startKills, window.battleTarget, fields]
       : fields)
@@ -917,6 +927,12 @@ export class WorldRoom {
     }
     const mode = this.partyState(p)
     const battle = mode?.battle
+    if (a.delivery && !window) {
+      const seat = battle && mode.party[battle.slot]
+      const own = grant ? seat?.controlled && seat.name === grant.member : battle?.slot === 0
+      if (!own || battle.target !== a.target)
+        throw new WorldError(409, 'Delivery requires your own active battle turn and target.')
+    }
     if (a.guardCall && (!battle || !huntIds.includes(battle.target) || mode.party[battle.slot].controlled))
       throw new WorldError(409, 'Shield Calls require your own unlinked guardian turn outside an expedition.')
     if (window) {
@@ -937,6 +953,10 @@ export class WorldRoom {
         throw new WorldError(409, 'Wait for the assigned battle slot.')
       if (!grant && seat?.controlled)
         throw new WorldError(409, 'Wait for the assigned companion.')
+      // The checks above already bind a guest to the reviewed seat and target.
+      // An unlinked companion is playable by the captain but cannot choose delivery.
+      if (a.delivery && !grant && reviewed?.slot !== 0)
+        throw new WorldError(409, 'Delivery requires your own active battle turn and target.')
       const allowed = reviewed ? ['strike', 'mark', 'guard', 'rest', 'flee'] : ['move', 'engage', 'attune', 'rest']
       if (!allowed.includes(a.action)) throw new WorldError(409, 'Action unavailable in this expedition.')
       // A Watchfire quote cannot be validated against an expired life.
@@ -1067,6 +1087,7 @@ export class WorldRoom {
     // that committed the decision, never the guest, grant, prompts or token.
     if (actions.includes(a.action) || ['engage', 'flee', 'attune'].includes(a.action))
       entry.via = grant ? 'companion_turn' : route
+    if (a.delivery) entry.delivery = a.delivery
     rememberSigil(this, p.id, entry, enemyLife)
     if (!lighting && !hallAction(a.action)) this.sql.exec(
       'INSERT INTO hero_replay(player,rev,entry) VALUES(?,?,?)',
