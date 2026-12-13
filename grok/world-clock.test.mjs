@@ -1099,6 +1099,83 @@ test('wait windows finish on progression or lineup changes with guest authorizat
   }
 })
 
+test('ordinary training retires pending and new waits without disclosing a benched lesson', async t => {
+  const { db, invoke, room } = clockWorld(t)
+  const join = async (name, role, party) => (await invoke('join', { name, role, party })).json()
+  const c = await join('Marshal', 'warden', ['Pathfinder'])
+  const g = await join('Pathfinder', 'ranger')
+  db.prepare('UPDATE players SET level=3,xp=100 WHERE id=?').run(c.self.id)
+  const act = body => invoke('act', body, c.token, c.self.id)
+  const baseline = { captain: c.self.id, startRev: 1, startKills: 0, waitMs: 1000 }
+  const wait = async (h, startRev = 1) =>
+    (await invoke('await', { ...baseline, startRev }, h.token, h.self.id)).json()
+  await act({ action: 'assign', member: 'Pathfinder', controller: g.self.id, rev: 0 })
+  t.mock.timers.tick(300)
+  const ready = await wait(c)
+  const accepted = { action: 'rest', rev: 1, expedition: ready.expedition }
+  assert.equal((await act(accepted)).status, 200)
+  t.mock.timers.tick(300)
+  // Wait for actual subscription, independent of bearer hashing time.
+  const { promise, resolve } = Promise.withResolvers()
+  const subscribe = room.waits.wait.bind(room.waits)
+  t.mock.method(room.waits, 'wait', (...args) => {
+    const reply = subscribe(...args)
+    resolve()
+    return reply
+  })
+  const pending = wait(g)
+  await promise
+  assert.ok(room.waits.pending.has(g.self.id))
+  const train = { action: 'train', member: 'Glasswing', skill: 'trace', rev: 2 }
+  assert.equal((await act(train)).status, 200)
+  assert.equal(room.waits.pending.size, 0)
+  assert.equal((await act(accepted)).status, 200) // exact receipt, no new turn
+  const statuses = await Promise.all([pending, wait(c), wait(g)])
+  assert.deepEqual(statuses.map(s => [s.status, s.reason]), Array(3).fill(['finished', 'training_changed']))
+  for (const s of statuses) {
+    assert.equal(s.self.rev, 3)
+    assert.doesNotMatch(JSON.stringify(s), /Glasswing|trace|controllers|"training"/)
+  }
+  assert.equal((await wait(c, 3)).status, 'ready')
+})
+
+test('only expedition action cooldown allows a new decision, never a stale revision or wrong bearer', async t => {
+  const { invoke } = clockWorld(t)
+  const { token, self } = await (await invoke('join', { name: 'Marshal', role: 'warden', party: [] })).json()
+  const base = { captain: self.id, startRev: 0, startKills: 0 }
+  const wait = async () => (await invoke('await', base, token, self.id)).json()
+  const act = (body, id = self.id) => invoke('act', body, token, id)
+  const first = { rev: 0, action: 'rest', expedition: (await wait()).expedition }
+  assert.equal((await act(first)).status, 200)
+  const ready = await wait()
+  assert.equal(ready.tactics.cooldownMs, 300)
+  const second = { ...first, rev: 1, expedition: ready.expedition }
+  t.mock.timers.tick(299)
+  const early = await act(second)
+  assert.equal(early.status, 429)
+  assert.deepEqual(await early.json(), { error: 'Action cooling down.', replan: true })
+  for (const refused of [
+    await act({ ...second, expedition: undefined }),
+    await act({ ...second, action: 'engage', target: 'e-99' }),
+    await act({ ...second, action: 'engage', target: 'e-0', opener: 'Pathfinder' }),
+    await act({ ...second, action: 'engage', target: 'e-39', opener: 'Glasswing' }),
+    await act({ ...second, action: 'attune', sigil: 'stone' }),
+    await act({ ...first, action: 'move', x: 1, z: 1 }),
+    await act(second, 'wrong')
+  ]) {
+    assert.ok(!refused.ok)
+    assert.equal((await refused.json()).replan, undefined)
+  }
+  const fresh = await wait()
+  assert.deepEqual(fresh.self, ready.self)
+  assert.equal(fresh.tactics.cooldownMs, 1)
+  t.mock.timers.tick(1)
+  const move = { rev: fresh.self.rev, action: 'move', x: 1, z: 1, expedition: fresh.expedition }
+  assert.equal((await act(move)).status, 200)
+  assert.equal((await act(move)).status, 200)
+  assert.equal((await wait()).self.rev, 2)
+})
+
 test('an ally kill between ready and Rest invalidates the expedition without changing captain revision', async (t) => {
   const { db, invoke } = clockWorld(t)
   const join = async name => (await invoke('join', { name, role: 'warden', party: [] })).json()
@@ -2967,6 +3044,14 @@ test('only the active owner can use a reviewed Watchfire Guard within the marked
   const original = await proposal()
   assert.deepEqual(Object.keys(original.signal).sort(),
     ['binding','captain','cost','hp','kind','learnedRev','rev','target'].sort())
+  const expedition = { startRev: 2, startKills: 0, battleTarget: target }
+  const badSignal = { ...original.signal, binding: '0'.repeat(64) }
+  const invalid = await playGuest({ ...original, signal: badSignal, expedition })
+  assert.equal(invalid.status, 409)
+  assert.equal((await invalid.json()).replan, undefined)
+  const cooling = await playGuest({ ...original, expedition })
+  assert.equal(cooling.status, 429)
+  assert.equal((await cooling.json()).replan, true)
   const stable = await basis()
   db.prepare("UPDATE watchfire SET kind='shelter' WHERE player=?").run(pilot)
   assert.deepEqual(await basis(),stable)

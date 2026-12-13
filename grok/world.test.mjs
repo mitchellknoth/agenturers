@@ -668,6 +668,73 @@ test('independent workerd SDK sessions wait for committed party turns and revoca
   assert.equal(backInField.self.rev, 9)
   assert.equal(backInField.self.kills, 1)
   assert.equal(backInField.battle, null)
+  const stale = await guest('companion_turn', {
+    ...auth(g), captain: l.self.id, rev: 9, action: 'rest',
+    expedition: { ...ready.expedition, startRev: 7 }
+  })
+  assert.ok(stale.isError)
+  assert.equal(stale.content[0].text, 'REPLAN 409 Expedition battle changed.')
+  const expiredSignal = await guest('companion_turn', {
+    ...auth(g), captain: l.self.id, rev: 9, action: 'guard',
+    expedition: { ...ready.expedition, startRev: 7 },
+    signal: { kind: 'flare', captain: l.self.id, rev: 9, target: 'e-0',
+      hp: 1, cost: 1, binding: '0'.repeat(64), learnedRev: 0 }
+  })
+  assert.ok(expiredSignal.isError)
+  assert.doesNotMatch(expiredSignal.content[0].text, /REPLAN/)
+  const wrongSeat = await lead('act_in_world', {
+    ...auth(l), rev: 9, action: 'rest', expedition: { ...ready.expedition, startRev: 7 }
+  })
+  assert.ok(wrongSeat.isError)
+  assert.doesNotMatch(wrongSeat.content[0].text, /REPLAN/)
+  const second = { startRev: 7 }
+  await waitForCooldown(backInField)
+  const missed = { rev: 9, action: 'engage', target: 'e-0', expedition: backInField.expedition }
+  const unavailable = await lead('act_in_world', { ...auth(l), ...missed })
+  assert.ok(unavailable.isError)
+  assert.equal(unavailable.content[0].text, 'REPLAN 409 Enemy unavailable or out of range.')
+  for (const overrides of [
+    { expedition: undefined }, { expectedHero: g.self.id }, { rev: 8 }, { target: 'e-99' }, { opener: 'Glasswing' },
+    { expedition: { ...missed.expedition, battleTarget: 'e-2' } }
+  ]) {
+    const denied = await lead('act_in_world', { ...auth(l), ...missed, ...overrides })
+    assert.ok(denied.isError)
+    assert.doesNotMatch(denied.content[0].text, /REPLAN/)
+  }
+  const fresh = (await wait(lead, l, second)).structuredContent
+  assert.deepEqual(fresh.self, backInField.self)
+  const next = fresh.enemies.find(e => e.id === 'e-2')
+  const waitingAgain = wait(guest, g, second)
+  const opened = await act(9, 'move', { x: next.x, z: next.z, expedition: fresh.expedition })
+  assert.equal(opened.battle.target, next.id)
+  const attack = (await wait(lead, l, second)).structuredContent
+  await act(10, 'strike', { target: next.id, expedition: attack.expedition })
+  const resumed = (await waitingAgain).structuredContent
+  assert.equal(resumed.status, 'ready')
+  assert.equal(resumed.self.rev, 11)
+  assert.equal(resumed.expedition.battleTarget, next.id)
+  await waitForCooldown(resumed)
+  const decision = { ...auth(g), captain: l.self.id, rev: 11, action: 'strike',
+    target: next.id, expedition: resumed.expedition }
+  const result = await guest('companion_turn', decision)
+  assert.ok(!result.isError)
+  assert.equal(result.structuredContent.self.rev, 12)
+  assert.deepEqual((await guest('companion_turn', decision)).structuredContent.self, result.structuredContent.self)
+  for (const [chat, hero] of [[lead, l], [guest, g]]) {
+    const done = (await wait(chat, hero, second)).structuredContent
+    assert.equal(done.status, 'finished')
+    assert.equal(done.reason, 'kill_limit')
+    assert.equal(done.self.kills, 2)
+    assert.equal(done.self.xp, 50)
+  }
+  const personal = (await guest('inspect_world', auth(g))).structuredContent
+  // The earlier effective Guard at rev 3 still qualified when the ally finished.
+  // Neither the stale Rest nor the duplicate Strike adds a third payment.
+  assert.equal(personal.self.xp, 50)
+  assert.deepEqual(personal.tactics.assists.map(a => [a.captain, a.rev, a.action, a.earned]), [
+    [l.self.id, 11, 'strike', 25],
+    [l.self.id, 3, 'guard', 25]
+  ])
 })
 
 test('release-16 room upgrades, then two assigned Bots pass Volley to Challenge on the captain ledger', async t => {
@@ -856,7 +923,21 @@ test('private drill via SDK and browser uses one guarded training receipt across
   assert.equal(watched.replay.filter(e => e.action === 'train').length, 1)
   assert.ok(!JSON.stringify(watched.replay).includes('cover'))
   await waitForCooldown(watched)
-  const engaged = await play('act_in_world', { ...auth, action: 'engage', rev: 4, target: 'e-0' })
+  // The server must reject the old window even with the current revision after restart.
+  const stale = await call('act_in_world', {
+    ...auth, action: 'rest', rev: 4,
+    expedition: { startRev: 3, startKills: 0, battleTarget: null }
+  })
+  assert.ok(stale.isError, 'old expedition spent a turn after captain training')
+  assert.equal(stale.content[0].text, '409 Expedition finished: training_changed')
+  const freshRun = await play('await_party_turn', {
+    ...auth, captain: captain.self.id, startRev: 4, startKills: 0
+  })
+  assert.equal(freshRun.status, 'ready')
+  assert.deepEqual(freshRun.self, accepted.self)
+  const engaged = await play('act_in_world', {
+    ...auth, action: 'engage', rev: 4, target: 'e-0', expedition: freshRun.expedition
+  })
   await waitForCooldown(engaged)
   const guarded = await play('act_in_world', { ...auth, action: 'guard', rev: 5 })
   await waitForCooldown(guarded)

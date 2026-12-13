@@ -122,6 +122,9 @@ export class WorldError extends Error {
     this.status = status
   }
 }
+// Only explicitly unspent expedition decisions can ask the caller to reconsider.
+class Replan extends WorldError {}
+
 function receiptFields(a, grant) {
   if (a.signal) {
     const {kind,learnedRev,captain,rev,target,hp,cost,binding} = a.signal
@@ -487,11 +490,12 @@ export class WorldRoom {
     // At most 23 accepted actions since the baseline, all within replay retention.
     const stop = this.first(
       `SELECT json_extract(entry,'$.action') AS action FROM hero_replay
-       WHERE player=? AND rev>? AND (json_extract(entry,'$.action') IN ('party','assign')
+       WHERE player=? AND rev>? AND (json_extract(entry,'$.action') IN ('party','assign','train')
        OR json_extract(entry,'$.after.hp')=0) ORDER BY rev LIMIT 1`, p.id, startRev
     )
     if (stop?.action === 'party') return 'party_changed'
     if (stop?.action === 'assign') return 'assignment_changed'
+    if (stop?.action === 'train') return 'training_changed'
     return stop ? 'captain_down' : null
   }
   waitForTurn(hash, caller, { captain, startRev, startKills, waitMs = 15000 }) {
@@ -600,7 +604,8 @@ export class WorldRoom {
       return Response.json(data, { status: op === 'join' ? 201 : 200 })
     } catch (e) {
       if (!(e instanceof WorldError)) throw e
-      return Response.json({ error: e.message }, { status: e.status })
+      const replan = body.expedition && e instanceof Replan
+      return Response.json({ error: e.message, ...(replan && { replan: true }) }, { status: e.status })
     }
   }
   setParty(id, leader, names) {
@@ -894,21 +899,39 @@ export class WorldRoom {
     const battle = mode?.battle
     if (a.guardCall && (!battle || !huntIds.includes(battle.target) || mode.party[battle.slot].controlled))
       throw new WorldError(409, 'Shield Calls require your own unlinked guardian turn outside an expedition.')
-    if (a.signal && (!battle || (!grant && battle.slot !== 0)))
-      throw new WorldError(409, 'A personal Guard needs your own active seat.')
     if (window) {
       if (grant && grant.granted >= window.startRev)
         throw new WorldError(403, 'Assignment unavailable for this baseline.')
       const reason = this.finishReason(p, window.startRev, window.startKills)
       if (reason) throw new WorldError(409, 'Expedition finished: ' + reason)
-      if ((battle?.target ?? null) !== window.battleTarget)
+      // A rival finish invalidates the enemy life without advancing this rev.
+      // Recover the old seat for validation only. Never act on a finished fight.
+      const ended = !battle && window.battleTarget && this.first(
+        'SELECT companions,openingSlot,turn,target FROM parties WHERE player=? AND target=?', p.id, window.battleTarget
+      )
+      const reviewed = ended ? publicParty(p, ended).battle : battle
+      if ((reviewed?.target ?? null) !== window.battleTarget || (reviewed && a.target && a.target !== reviewed.target))
         throw new WorldError(409, 'Expedition battle changed.')
-      if (!grant && battle && mode.party[battle.slot].controlled)
+      const seat = reviewed && mode.party[reviewed.slot]
+      if (grant && (!seat?.controlled || seat.name !== grant.member))
+        throw new WorldError(409, 'Wait for the assigned battle slot.')
+      if (!grant && seat?.controlled)
         throw new WorldError(409, 'Wait for the assigned companion.')
-      const allowed = battle ? ['strike', 'mark', 'guard', 'rest', 'flee'] : ['move', 'engage', 'attune', 'rest']
+      const allowed = reviewed ? ['strike', 'mark', 'guard', 'rest', 'flee'] : ['move', 'engage', 'attune', 'rest']
       if (!allowed.includes(a.action)) throw new WorldError(409, 'Action unavailable in this expedition.')
+      // A Watchfire quote cannot be validated against an expired life.
+      if (ended && a.signal) throw new WorldError(409, 'Personal Guard changed. Inspect again.')
+      if (ended) throw new Replan(409, 'Expedition battle changed.')
     }
-    if (!a.guardCall && p.ready > now) throw new WorldError(429, 'Action cooling down.')
+    if (a.signal && (!battle || (!grant && battle.slot !== 0)))
+      throw new WorldError(409, 'A personal Guard needs your own active seat.')
+    // An unspent action is recoverable only after its permanent requirements pass.
+    // A personal Guard needs the current counter and lesson checks inside fight().
+    if (!window && !a.guardCall && p.ready > now) throw new WorldError(429, 'Action cooling down.')
+    const openingSlot = a.action === 'engage' ? this.checkEngage(p, mode, a, now) : 0
+    if (a.action === 'attune' && !sigilChoices(p).includes(a.sigil))
+      throw new WorldError(409, 'Sigil unavailable. Inspect tactics.sigils.')
+    if (window && !a.signal && p.ready > now) throw new Replan(429, 'Action cooling down.')
     if (!p.hp && a.action !== 'rest') throw new WorldError(409, 'Rest to respawn.')
     changed.add(p.id)
     const before = replayState(p)
@@ -963,15 +986,7 @@ export class WorldRoom {
       this.sql.exec('UPDATE parties SET ' + a.member.toLowerCase() + '=? WHERE player=?', a.skill, p.id)
       this.event(p.id, p.id, 'train', 0, p.x, p.z)
     } else if (a.action === 'engage') {
-      if (!mode) throw new WorldError(409, 'Form a party in town.')
-      const row = this.first('SELECT * FROM enemies WHERE id=?', a.target)
-      const enemy = row && enemyAt(row, now)
-      if (!enemy?.hp || Math.hypot(p.x - enemy.x, p.z - enemy.z) > roles[p.role].reach)
-        throw new WorldError(409, 'Enemy unavailable or out of range.')
-      const slot = a.opener ? mode.party.findIndex(member => member.name === a.opener) : 0
-      if (a.opener && (p.level < 4 || slot < 1))
-        throw new WorldError(409, 'Take Point requires level 4 and an active companion.')
-      combat = this.startBattle(p.id, a.target, slot)
+      combat = this.startBattle(p.id, a.target, openingSlot)
       if (a.opener) combat.opener = a.opener
       this.event(p.id, a.target, 'engage', 0, p.x, p.z)
     } else if (a.action === 'flee') {
@@ -999,8 +1014,6 @@ export class WorldRoom {
       p.guard = 1
       this.event(p.id, p.id, 'guard', 0, p.x, p.z)
     } else if (a.action === 'attune') {
-      if (!sigilChoices(p).includes(a.sigil))
-        throw new WorldError(409, 'Sigil unavailable. Inspect tactics.sigils.')
       this.sql.exec('UPDATE players SET sigil=? WHERE id=?', a.sigil, p.id)
       this.event(p.id, p.id, 'attune', 0, p.x, p.z)
     } else if (a.action === 'rest') {
@@ -1037,6 +1050,18 @@ export class WorldRoom {
     this.sql.exec('DELETE FROM hero_replay WHERE player=? AND rev<=?', p.id, after.rev - 24)
     this.sql.exec('INSERT INTO receipts VALUES(?,?,?)', p.id, a.rev, key)
     this.sql.exec('DELETE FROM receipts WHERE player=? AND rev<=?', p.id, a.rev - 16)
+  }
+  checkEngage(p, mode, a, now) {
+    if (!mode) throw new WorldError(409, 'Form a party in town.')
+    const slot = a.opener ? mode.party.findIndex(member => member.name === a.opener) : 0
+    if (a.opener && (p.level < 4 || slot < 1))
+      throw new WorldError(409, 'Take Point requires level 4 and an active companion.')
+    const row = this.first('SELECT * FROM enemies WHERE id=?', a.target)
+    if (!row) throw new WorldError(409, 'Enemy unavailable or out of range.')
+    const enemy = enemyAt(row, now)
+    if (!enemy.hp || Math.hypot(p.x - enemy.x, p.z - enemy.z) > roles[p.role].reach)
+      throw new Replan(409, 'Enemy unavailable or out of range.')
+    return slot
   }
   move(p, a, now, mode) {
     const dx = a.x - p.x,
@@ -1086,6 +1111,7 @@ export class WorldRoom {
       if (!eligibleOwner(owner) || lesson?.kind !== signal || lesson.learnedRev !== a.signal.learnedRev ||
           !basis || Object.entries(basis).some(([key,value]) => a.signal[key] !== value))
         throw new WorldError(409, 'Personal Guard changed. Inspect again.')
+      if (p.ready > now) throw new Replan(429, 'Action cooling down.')
       if (signal === 'flare') this.sql.exec('UPDATE enemies SET marked=? WHERE id=?',now+8000,e.id)
     }
     let answered, opened
