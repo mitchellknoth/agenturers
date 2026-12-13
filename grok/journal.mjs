@@ -1,4 +1,5 @@
 import { betweenTurns, byline, decisionBy } from './decisions.mjs'
+import { battleScenes, storyboard } from './battle-scenes.mjs'
 import { portrait } from './company.mjs'
 import { place } from './land.mjs'
 import { encounterName } from './regions.mjs'
@@ -12,9 +13,21 @@ function label(tag, text) {
 
 // Build this once from the same frozen recording as the playhead. Never use
 // the live lineup, which can already have new pilots, links, levels or skills.
-export function fieldJournal({ self, replay }, shots, jump) {
+export function fieldJournal({ self, replay }, shots, jump, perform) {
   const panel = document.getElementById('journal')
   const list = document.getElementById('journalSteps')
+  // A scene is a read-only cut of the same record. Keep text-only replay
+  // available when the stage could not initialize.
+  const scenes = perform ? battleScenes(replay) : []
+  const choose = document.getElementById('chooseScene')
+  document.getElementById('journalScenes').hidden = !scenes.length
+  choose.replaceChildren(...scenes.map((scene, i) => new Option((i + 1) + '. ' + scene.title, i)))
+  document.getElementById('playScene').onclick = () => {
+    const part = scenes[choose.selectedIndex]
+    if (!panel.open || !part) return
+    panel.close()
+    perform(storyboard(part, replay, shots))
+  }
   const first = replay[0].before
   document.getElementById('journalLevels').textContent =
     'Captain · Lv ' + first.level + (self.level !== first.level ? ' → ' + self.level : '') +
@@ -58,6 +71,8 @@ export function fieldJournal({ self, replay }, shots, jump) {
       if (position === i) row.setAttribute('aria-current', 'step')
       else row.removeAttribute('aria-current')
     }
+    const next = scenes.findIndex(({ to }) => to >= position)
+    choose.selectedIndex = next < 0 ? scenes.length - 1 : next
     panel.showModal()
     const chosen = steps[position]
     chosen.focus({ preventScroll: true })

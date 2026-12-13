@@ -102,6 +102,8 @@
       </section>
       <section id="game" hidden>
         <button class="company" id="company" aria-haspopup="dialog"></button>
+        <div id="sceneSlate"></div>
+        <button id="leaveScene" aria-label="Return to the recorded action" hidden>‹ Replay</button>
         <div id="status">
           <button id="sigils" aria-haspopup="dialog">
             <strong id="level"></strong><span id="sigilName">Sigils</span>
@@ -154,7 +156,7 @@
           <section id="cinema" aria-label="Expedition replay" hidden>
             <div class="journal-strip">
               <div>
-                <div class="strip">Replay <span id="count"></span><span id="subject"></span></div>
+                <div class="strip"><span id="replayMode">Replay</span> <span id="count"></span><span id="subject"></span></div>
                 <span id="decision"></span>
               </div>
               <button id="openJournal" aria-haspopup="dialog" aria-controls="journal">
@@ -186,6 +188,13 @@
           <div id="journalLevels"></div>
         </div>
         <div id="journalSteps"></div>
+        <div id="journalScenes" hidden>
+          <label>Scripted dialogue<select id="chooseScene" aria-label="Choose a fight and turns"></select></label>
+          <button id="playScene" type="button">
+            <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2L14 8 4 14Z" fill="currentColor"/></svg>
+            Play scene
+          </button>
+        </div>
         <p id="journalHelp">Pick a turn to replay it. MCP means a connector call. Direct means a web action. Guest XP stays in each guest’s record.</p>
       </dialog>
       <dialog id="panel" aria-labelledby="heading">
