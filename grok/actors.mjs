@@ -12,7 +12,7 @@ import { bindHair } from './actors/hair-fall.mjs'
 import { secondaryMotion } from './actors/drape.mjs'
 import { moveGolemHeart } from './actors/golems.mjs'
 import { express, perform, portraitExpression } from './actors/expressions.mjs'
-import { gesture } from './actors/gestures.mjs'
+import { gesture, listenToPartner } from './actors/gestures.mjs'
 import { battleFace, catchWeight, counterPose } from './actors/battle-acting.mjs'
 import { buildEffects } from './actors/effects.mjs'
 
@@ -568,7 +568,7 @@ export function createActor(kind, alias, id) {
     costume.reset()
     portraitExpression(bone.facePaint, pilot, age)
     root.scale.setScalar(rosterPose(bone, pilot, root.rotation.y, age, place))
-    acting = performance
+    acting = performance?.listen ? listenToPartner(bone, performance) : performance
     if (acting) {
       perform(bone, acting)
       gesture(bone, pilot, acting)
