@@ -287,7 +287,7 @@ function canEdit() {
   return !watch && snapshot?.self.hp && !snapshot.battle && townAt(snapshot.self)
 }
 let refreshLamps
-function openLamps() {
+function openLamps(event) {
   if ($('saveParty')?.dataset.dirty === 'true') {
     $('order').textContent = 'Confirm your formation before visiting the lamps.'
     return
@@ -295,6 +295,9 @@ function openLamps() {
   if (locked || historyView.active || snapshot.town !== 'Cinderwatch' || snapshot.battle) return
   const hero = snapshot.self.id
   const watching = Boolean(watch)
+  keys.clear()
+  cancelTravel()
+  shieldRoadTransition(event)
   dialog('Two Lights')
   const root = dispatchRoot()
   const active = () => root.isConnected && $('panel').open && generation === visit &&

@@ -71,6 +71,9 @@ export function lampState(s) {
     return
   return state
 }
+const pilotSeat = (seat) => pilots.some((p) => p.name === seat?.name && p.role === seat.role)
+const castSeat = (seat) => (pilotSeat(seat) ? seat.name : null)
+
 function atStand(s) {
   return (
     lampState(s) &&
@@ -82,8 +85,12 @@ function atStand(s) {
     s.party.length <= 4 &&
     s.party[0]?.name === s.self.name &&
     s.party[0]?.role === s.self.role &&
-    s.party.every((seat) => pilots.some((p) => seat?.name === p.name && seat.role === p.role)) &&
-    new Set(s.party.map((p) => p.name)).size === s.party.length
+    typeof s.self.name === 'string' &&
+    s.self.name.trim().length > 0 &&
+    s.self.name.length <= 40 &&
+    ['warden', 'ranger', 'seer'].includes(s.self.role) &&
+    s.party.slice(1).every(pilotSeat) &&
+    new Set(s.party.map((p) => p.name.toLowerCase())).size === s.party.length
   )
 }
 
@@ -91,13 +98,17 @@ export function lampPlay(s) {
   if (!atStand(s)) return
   const { state, generation } = s.keepLight
   const { title, lines, solo } = scripts[state]
-  const names = s.party.map((p) => p.name)
-  const script = names.length === 1 ? solo : lines
+  // The captain can use the stand under a custom name. Only matching
+  // roster members speak, never the captain's free-form display name.
+  const names = s.party.map(castSeat)
+  const cast = names.filter(Boolean).slice(0, 2)
+  if (!cast.length) return
+  const script = cast.length === 1 ? solo : lines
   return {
     title,
     row: 0,
     lanterns: { state, generation, names },
-    lines: script.map((part, i) => scoreLine(names[i % Math.min(names.length, 2)], ...part)),
+    lines: script.map((part, i) => scoreLine(cast[i % cast.length], ...part)),
   }
 }
 export function stillAtLamps(s, play) {
@@ -107,7 +118,7 @@ export function stillAtLamps(s, play) {
       s.keepLight.state === state &&
       s.keepLight.generation === generation &&
       s.party.length === names.length &&
-      s.party.every((p, i) => p.name === names[i]),
+      s.party.every((p, i) => castSeat(p) === names[i]),
   )
 }
 

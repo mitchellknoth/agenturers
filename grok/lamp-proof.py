@@ -18,8 +18,8 @@ with sync_playwright() as pw:
         assert r.ok, (path, r.status, r.json().get('error'))
         return r.json()
 
-    def veteran():
-        s = post("join", {"name":"Marshal", "role":"warden", "party":["Ironwright", "Goldveil"]})
+    def veteran(name="Marshal"):
+        s = post("join", {"name":name, "role":"warden", "party":["Ironwright", "Goldveil"]})
         return {"authorization":"Bearer " + s["token"], "x-expected-hero":s["self"]["id"]}
 
     def look(h):
@@ -38,7 +38,9 @@ with sync_playwright() as pw:
 
     # Each captain contributes to the same life and walks home. No fixture
     # trophy, disabled cooldown, time travel or shared credentials.
-    a,b,c,d = group = [veteran() for _ in range(4)]
+    a,b,c,d = [veteran() for _ in range(4)]
+    custom = veteran("Night Clerk")
+    group = [a,b,c,d,custom]
     for _ in range(3):
         for h in group:
             act(h,"move",x=0,z=-45)
@@ -63,7 +65,7 @@ with sync_playwright() as pw:
     start = [look(h) for h in group]
     assert all(s["town"]=="Cinderwatch" and s["battle"] is None for s in start)
     opened = bool(start[0]["tactics"]["keepLight"]["offer"])
-    print("Four equal names, four independent Keep trophies, 100 XP each. Local placement gate",opened,flush=True)
+    print("Four equal names and a custom captain, five independent Keep trophies, 100 XP each. Local placement gate",opened,flush=True)
 
     browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"),args=["--enable-unsafe-swiftshader"])
     errors, writes = [], []
@@ -126,6 +128,23 @@ with sync_playwright() as pw:
         expect(button).to_be_enabled()
         return button
 
+    visitor=screen(custom,(390,844),True)
+    yard(visitor)
+    expect(visitor.locator(".lamp-yard")).to_have_attribute("data-state","empty")
+    if opened:
+        expect(visitor.locator("#placeLight")).to_have_text("Copy a decision for the captain")
+    else:
+        expect(visitor.locator("#placeLight")).to_be_hidden()
+    visitor.locator("#lampStory").press("Enter")
+    expect(visitor.locator("#speaker")).to_have_text("Ironwright")
+    visitor.locator("#nextLine").press("Enter")
+    expect(visitor.locator("#speaker")).to_have_text("Goldveil")
+    capture(visitor,"custom")
+    visitor.keyboard.press("Escape")
+    expect(visitor.locator("#company")).to_be_focused()
+    visitor.close()
+    assert look(custom)["self"]["rev"]==start[4]["self"]["rev"] and not writes
+
     p=screen(a,(390,844))
     yard(p)
     expect(p.locator(".lamp-yard")).to_have_attribute("data-state","empty")
@@ -145,6 +164,39 @@ with sync_playwright() as pw:
         print("Closed reader offers story but no owner or public placement.")
         browser.close()
     else:
+        # At short landscape heights, the Party menu item and checkbox
+        # label can occupy the very same pixels on successive screens.
+        for width,height in [(568,320),(720,400),(844,390)]:
+            tap=screen(a,(width,height))
+            tap.locator("#company").tap()
+            tap.locator("#lampDoor").press("Enter")
+            label = tap.locator(".lamp-confirm label").bounding_box()
+            y = round(label["y"] + label["height"] / 2)
+            tap.keyboard.press("Escape")
+            tap.locator("#company").press("Enter")
+            x = width // 2
+            tap.locator("#lampDoor").evaluate("""(door, y) => {
+                const r = door.getBoundingClientRect()
+                door.closest("dialog").scrollTop += r.top + r.height/2 - y
+            }""", y)
+            assert tap.evaluate("([x,y])=>document.elementFromPoint(x,y)?.id==='lampDoor'", [x,y]), (width,y)
+            tap.evaluate("""() => {
+                window.lampTaps = []
+                window.addEventListener("pointerdown", e => lampTaps.push(
+                    [e.clientX,e.clientY,e.timeStamp,!!e.target.closest(".lamp-confirm label")]),true)
+            }""")
+            tap.touchscreen.tap(x,y)
+            tap.touchscreen.tap(x,y)
+            expect(tap.locator(".lamp-confirm input")).not_to_be_checked()
+            expect(tap.locator("#placeLight")).to_be_disabled()
+            overlap,elapsed=tap.evaluate("[lampTaps[1][3],lampTaps[1][2]-lampTaps[0][2]]")
+            print("Repeat at",width,x,y,"label",overlap,round(elapsed),"ms",flush=True)
+            assert overlap and elapsed < 450
+            assert not writes
+            tap.locator(".lamp-confirm input").press("Space")
+            expect(tap.locator("#placeLight")).to_be_enabled()
+            tap.close()
+
         expect(p.locator("#placeLight")).to_be_in_viewport(ratio=1)
         place_a=arm(p,"Leave a light")
         capture(p,"chosen")
@@ -226,7 +278,7 @@ with sync_playwright() as pw:
         expect(public.locator(".lamp-yard")).not_to_contain_text("your light")
         capture(public,"public")
         public.close()
-        for h,prior,result in zip(group,start,["received","answered","answered","received"]):
+        for h,prior,result in zip(group[:4],start[:4],["received","answered","answered","received"],strict=True):
             s=look(h)
             assert s["tactics"]["keepLight"]==dict(result=result,offer=None)
             assert s["self"]["rev"]==prior["self"]["rev"]+1

@@ -7,7 +7,7 @@ import { lampPlay, lampDraft, lampBasis, stillAtLamps } from './lamplight.mjs'
 const first = '5f5e0312-8fa6-4933-a226-5b4527921860'
 const second = 'ff97623a-fe0b-41ce-9011-2d708f0e3b73'
 function visit(state = 'waiting', members = 2, lead = 0) {
-  const party = Array.from({ length: members }, (_, i) => pilots[(lead + i) % pilots.length])
+  const party = Array.from({ length: members }, (_, i) => ({ ...pilots[(lead + i) % pilots.length] }))
   const generation = state === 'empty' ? 'initial' : first
   const offer = { choice: state === 'waiting' ? 'answer' : 'leave', generation }
   return {
@@ -144,5 +144,29 @@ test('a shared reaction has a safe timing cue if a rewrite loses its marked word
       assert.ok(line.accent > 0)
       assert.equal(line[key], line.accent)
     }
+  }
+})
+
+test('only roster companions speak for a party led by a custom captain', () => {
+  for (let count = 1; count <= 4; count++) {
+    const s = visit('empty', count)
+    s.self.name = s.party[0].name = 'Private captain'
+    assert.ok(lampBasis(s, false).offer)
+    assert.ok(lampDraft(s))
+    assert.doesNotMatch(lampDraft(s), /Private captain/)
+    const play = lampPlay(s)
+    if (count === 1) {
+      assert.equal(play, undefined)
+      continue
+    }
+    assert.ok(stillAtLamps(s, play))
+    assert.doesNotMatch(JSON.stringify(play), /Private captain/)
+    assert.deepEqual(
+      [...new Set(play.lines.map((x) => x.speaker))],
+      s.party.slice(1, 3).map((x) => x.name),
+    )
+    assert.equal(play.lines.length, count === 2 ? 2 : 4)
+    s.party.pop()
+    assert.equal(stillAtLamps(s, play), false)
   }
 })
