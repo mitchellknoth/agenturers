@@ -9,7 +9,8 @@ export function visitObjects(root, type, visit, script='agenturers-match-local')
   const dir = join(root,'v3','do',script+'-'+type)
   for (const entry of readdirSync(dir,{withFileTypes:true})) {
     if (!entry.isFile() || !/^[0-9a-f]{64}\.sqlite$/.test(entry.name)) continue
-    const db = new DatabaseSync(join(dir,entry.name),{readOnly:true})
+    // Allow brief WAL recovery without replaying a visitor that may have counted rows.
+    const db = new DatabaseSync(join(dir,entry.name),{readOnly:true,timeout:500})
     try { visit(db) } finally { db.close() }
   }
 }
