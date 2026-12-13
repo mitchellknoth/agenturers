@@ -27,6 +27,7 @@ export function theater(world, paint, request, resume, notice) {
   const simple = () => !world || motion.matches
 
   function reset() {
+    pending?.recent?.abort()
     clearTimeout(timeout)
     cancelAnimationFrame(frame)
     recent.disabled = false
@@ -66,7 +67,7 @@ export function theater(world, paint, request, resume, notice) {
   }
   async function load(range, latest = false) {
     if (pending || recording) return
-    const key = (pending = { recent: latest })
+    const key = (pending = { recent: latest ? new AbortController() : null })
     if (latest) recent.setAttribute('aria-busy', 'true')
     else recent.disabled = true
     $('replay').disabled = true
@@ -74,7 +75,7 @@ export function theater(world, paint, request, resume, notice) {
     timeout = setTimeout(unavailable, 10000)
     let data
     try {
-      data = await request(latest)
+      data = await request(key.recent?.signal)
     } catch {
       if (pending === key) unavailable()
       return
@@ -306,6 +307,11 @@ export function theater(world, paint, request, resume, notice) {
   }
   return {
     reset,
+    cancelRecent() {
+      if (!pending?.recent) return
+      reset()
+      notice('Different captain. Scene canceled.')
+    },
     openScene,
     changeScene(range) {
       if (recording) $('live').click()

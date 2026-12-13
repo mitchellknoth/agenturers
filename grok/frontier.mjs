@@ -1064,11 +1064,11 @@ function acceptWatch(data, id) {
   lastResponse = Math.max(lastResponse, id)
   return true
 }
-async function replayData(recent = false) {
+async function replayData(recentSignal) {
   // A timed-out card request must never be accepted as a numbered live poll.
   const g = generation,
     number = ++seq,
-    id = recent ? 'recent-' + number : number
+    id = recentSignal ? 'recent-' + number : number
   if (parentCard && replayRequest) throw Error('Another history read is pending')
   const data = parentCard
     ? await new Promise((resolve, reject) => {
@@ -1077,11 +1077,18 @@ async function replayData(recent = false) {
           reject(Error('History read timed out'))
         }, 9000)
         replayRequest = { id, resolve, reject, timeout }
+        // Release only this card read. The host may still deliver its reply.
+        recentSignal?.addEventListener('abort', () => {
+          if (replayRequest?.id !== id) return
+          clearTimeout(timeout)
+          replayRequest = null
+          reject(recentSignal.reason)
+        }, { once: true })
         send('tools/call', { name: 'watch_world', arguments: { id: watch, replay: true } }, id)
       })
     : await request('watch', { id: watch, replay: true })
   if (g !== generation || data.self.id !== watch) throw Error('Spectator changed')
-  if (recent) {
+  if (recentSignal) {
     if (data.self.rev < live.self.rev || data.self.xp < live.self.xp)
       throw Error('Live has advanced')
     return data
@@ -1930,6 +1937,7 @@ if (parentCard) {
     }
     if (!data?.self?.id || !Array.isArray(data.events)) return
     if (initial) {
+      if (watch && watch !== data.self.id) historyView.cancelRecent()
       if (watch) return
       watch = data.self.id
       poll()

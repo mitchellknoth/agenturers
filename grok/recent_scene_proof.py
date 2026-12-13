@@ -83,6 +83,7 @@ def recent_scenes(browser, live_url, html, first, observed, guest, out):
       if(data.method==='tools/call'){
         calls.push(data.params)
         if(!data.params.arguments.replay)window.polled++
+        else if(window.held){window.held.push(data.id);return}
         post({id:data.id,result:{structuredContent:data.params.arguments.replay?window.historyRead:window.first}})
       }
     }</script>"""
@@ -124,6 +125,58 @@ def recent_scenes(browser, live_url, html, first, observed, guest, out):
     reads = page.evaluate("calls")
     assert all(r["name"]=="watch_world" and r["arguments"]["id"]==first["self"]["id"] for r in reads)
     assert sum(bool(r["arguments"].get("replay")) for r in reads)==1
+
+    # Keep the original card RPC outstanding across immediate reentry. A
+    # canceled reply must neither steal the retry nor become a Live poll.
+    page.evaluate("window.held=[]")
+    def start(button):
+        button.press("Enter")
+        page.wait_for_function("held.length===1", timeout=2500)
+        return page.evaluate("held.shift()")
+
+    def send(key, snapshot):
+        page.evaluate("([id,s])=>post({id,result:{structuredContent:s}})", [key, snapshot])
+
+    late = {**observed, "self":{**observed["self"], "kills":99, "rev":observed["self"]["rev"]+1}}
+    for cancel in ("Escape", "blur", "switch"):
+        old = start(launch)
+        if cancel == "Escape":
+            page.keyboard.press("Escape")
+        elif cancel == "blur":
+            card.locator("#experience").focus()
+        else:
+            page.evaluate("s=>post({method:'ui/notifications/tool-result', params:{structuredContent:s}})", guest)
+        expect(launch).not_to_have_attribute("aria-busy", "true", timeout=2000)
+        retry = start(launch)
+        assert old != retry
+        if cancel == "Escape":
+            send(old, late)
+            expect(launch).to_have_attribute("aria-busy", "true")
+        send(retry, observed)
+        expect(card.locator("#count")).to_have_text("1 / 2")
+        if cancel == "blur":
+            send(old, late)
+        card.locator("#live").press("Enter")
+        if cancel == "switch":
+            send(old, late)
+        expect(launch).to_be_focused()
+        expect(card.locator("#hero")).to_have_text("Marshal")
+        expect(card.locator("#progress")).to_contain_text("2 slain")
+        expect(card.locator("#cinema")).to_be_hidden()
+
+    # Cancel into ordinary Replay. A delayed recent reply must leave it alone.
+    old = start(launch)
+    page.keyboard.press("Escape")
+    ordinary = start(card.locator("#replay"))
+    page.evaluate("s=>post({method:'ui/notifications/tool-result', params:{structuredContent:s}})", guest)
+    send(old, late)
+    send(ordinary, observed)
+    expect(card.locator("#replayMode")).to_have_text("Replay")
+    expect(card.locator("#count")).to_have_text("1 / " + str(len(observed["replay"])))
+    card.locator("#live").press("Enter")
+    expect(card.locator("#replay")).to_be_focused()
+    expect(card.locator("#progress")).to_contain_text("2 slain")
+    assert page.evaluate("calls.every(c => c.name === 'watch_world' && c.arguments.id === first.self.id)")
     page.close()
 
     page = new_page()
