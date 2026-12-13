@@ -6,13 +6,15 @@ import { pilots } from './pilots.mjs'
 import { fireflies } from './fireflies.mjs'
 import ford from './art/ford.webp'
 import courts from './art/courts.webp'
+import observatory from './art/observatory.webp'
 
-// Dawn in the drill yard, noon at the lodge, sunset at the bell, dusk on the trail.
+// Dawn at the drill yard, noon at the lodge, the bell at sunset, the trail at dusk and the arena.
 const lights = [
   { rim: 0xffc57e, fill: 0xffebe2, sky: 0xd6e4ff, ground: 0xbe8b71, anchor: 0.36 },
   { rim: 0xe5faff, fill: 0xfff4df, sky: 0xbdeaff, ground: 0x81b09b, anchor: 0.28 },
   { rim: 0xff9864, fill: 0xffe1ca, sky: 0xdbb8ef, ground: 0xac7893, anchor: 0.5 },
   { rim: 0xffca7b, fill: 0xffe9eb, sky: 0x9fc4ff, ground: 0x846e94, anchor: 0.5 },
+  { rim: 0xffc77d, fill: 0xffeddf, sky: 0xd7e8ff, ground: 0x9a83a9, anchor: 0.42 },
 ]
 
 // Share the world's WebGL context. Give each speaking pilot an independent
@@ -21,7 +23,7 @@ export function townStage() {
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(fieldOfView, 1, 0.08, 30)
   const view = backdrop(courts, 3)
-  let river, flies
+  let river, flies, terrace
   const rim = new T.DirectionalLight(0xffffff, 3.25)
   const fill = new T.DirectionalLight(0xffffff, 1.58)
   const ambient = new T.HemisphereLight(0xffffff, 0xffffff, 1.64)
@@ -43,7 +45,12 @@ export function townStage() {
       flies = fireflies()
       scene.add(river.mesh, flies.mesh)
     }
-    view.mesh.visible = !story.cast
+    if (row === 4 && !terrace) {
+      terrace = backdrop(observatory)
+      scene.add(terrace.mesh)
+    }
+    if (terrace) terrace.mesh.visible = row === 4
+    view.mesh.visible = row < 3
     if (river) river.mesh.visible = flies.mesh.visible = Boolean(story.cast)
     scene.background = new T.Color(light.sky)
     rim.color.set(light.rim)
@@ -71,7 +78,9 @@ export function townStage() {
       camera.position.set(0, shot.center, shot.distance)
       camera.updateProjectionMatrix()
       let glint = 0
-      if (row === 3) {
+      if (row === 4) {
+        terrace.frame(camera, shot.close ? 2.86 : 2.14, 0, lights[4].anchor)
+      } else if (row === 3) {
         river.frame(camera, shot.close ? 1.98 : 1.22, 0, 0.5 - shot.close * 0.28)
         glint = flies.at(shot, renderer.domElement.height)
       } else if (shot.close) view.frame(camera, 2.21, row, 0.5 - shot.close * 0.43, 0.79)

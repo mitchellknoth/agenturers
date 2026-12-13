@@ -76,6 +76,30 @@ with sync_playwright() as pw:
     page.on("pageerror", lambda err: errors.append(str(err)))
     page.on("request", lambda r: errors.append("Unexpected write") if r.method != "GET"
             and not r.url.endswith("/world/watch") else None)
+    # Hold a single render cycle while resizing below. A ResizeObserver
+    # may schedule drawing but must never clear the WebGL buffer on its own.
+    page.add_init_script("""{
+      // Observe real WebGL draws, without changing their arguments or result.
+      // Each cut must have a draw for its own overlay before the next frame.
+      const gl = WebGL2RenderingContext.prototype
+      for (const name of ['drawElements', 'drawArrays']) {
+        const draw = gl[name]
+        gl[name] = function(...args) {
+          const result = draw.apply(this,args)
+          if (this.canvas.id === 'view') window.lastPaint = document.getElementById('count').textContent
+          return result
+        }
+      }
+      const frame = requestAnimationFrame, deferred = []
+      window.requestAnimationFrame = callback => frame(time => {
+        if (window.holdFrame) deferred.push(callback)
+        else callback(time)
+      })
+      window.releaseFrame = () => {
+        window.holdFrame = false
+        deferred.splice(0).forEach(callback=>frame(callback))
+      }
+    }""")
     page.goto(base + "/?watch=" + hero)
     find = page.locator
     journal, steps = find("#journal"), find("#journalSteps button")
@@ -83,8 +107,10 @@ with sync_playwright() as pw:
     def capture(name):
         assert not errors, errors
         check = journal if journal.is_visible() else find("#cinema")
-        assert check.evaluate("""el => [el,...el.querySelectorAll('button, p, strong')].every(x=>
-          x.scrollWidth<=x.clientWidth+1) && el.getBoundingClientRect().bottom<=innerHeight+1""")
+        overflow = check.evaluate("""el => [el,...el.querySelectorAll('button, p, strong, select')].filter(x=>
+          x.scrollWidth>x.clientWidth+1 || (x===el && x.getBoundingClientRect().bottom>innerHeight+1))
+          .map(x=>[x.id||x.tagName,x.scrollWidth,x.clientWidth,x.getBoundingClientRect().bottom])""")
+        assert not overflow, (name,overflow)
         if out:
             page.screenshot(path=out/(name + ".jpg"), quality=93)
 
@@ -102,6 +128,60 @@ with sync_playwright() as pw:
     expect(steps.nth(7)).to_contain_text("Captain +25 XP")
     assert all(s not in journal.inner_text() for s in secrets)
     capture("shared")
+    # The dramatization works on this recording. It never forwards a
+    # command or changes the live captain. Reduced motion uses still poses.
+    choose = find("#chooseScene")
+    expect(find("#chooseScene option")).to_have_count(2)
+    choose.select_option(index=0)
+    find("#playScene").press("Enter")
+    expect(find("#play")).to_be_focused()
+    expect(find("#count")).to_have_text("1 / 9")
+    expect(find("#replayMode")).to_have_text("Scene")
+    def step():
+        assert page.evaluate("""() => {
+            document.getElementById('advance').click()
+            return window.lastPaint === document.getElementById('count').textContent
+        }"""), "new caption before the matching WebGL frame"
+    for i, name in enumerate(["Marshal","Ironwright","Pathfinder","Runekeeper"]):
+        expect(find("#subject")).to_have_text("Scripted dialogue")
+        expect(find("#decision")).to_have_text(name)
+        expect(find("#view")).to_be_visible()
+        expect(find("#status")).to_be_hidden()
+        expect(find("#play")).to_have_text("Play")
+        capture("line-" + name)
+        step()
+        expect(find("#caption")).to_contain_text("Turn " + str(i+1) + " · " + name)
+        expect(find("#hero")).to_be_visible()
+        expect(find("#hero")).to_have_text("Marshal")
+        step()
+    expect(find("#count")).to_have_text("9 / 9")
+    expect(find("#caption")).to_have_text("It’s quiet again.")
+    capture("line-relief")
+    page.evaluate("holdFrame=true")
+    before = find("#view").evaluate("el=>[el.width,el.height]")
+    page.set_viewport_size(dict(width=568,height=280))
+    # Let layout and its observer finish on the real browser frame queue.
+    page.evaluate("""() => new Promise(resolve => {
+      const observer = new ResizeObserver(() => {
+        observer.disconnect()
+        setTimeout(resolve,0)
+      })
+      observer.observe(document.getElementById('view'))
+    })""")
+    assert find("#view").evaluate("el=>[el.width,el.height]")==before, "cleared outside draw"
+    page.evaluate("releaseFrame()")
+    for w,h in [(390,844),(320,568),(559,320),(568,280)]:
+        page.set_viewport_size(dict(width=w,height=h))
+        expect(find("#advance")).to_be_disabled()
+        page.wait_for_function("view.width===innerWidth && view.height===innerHeight")
+        capture("line-relief-" + str(w))
+    page.keyboard.press("Escape")
+    expect(find("#caption")).to_contain_text("Captain +25 XP")
+    expect(find("#count")).to_have_text("8 / " + str(n))
+    expect(toggle).to_be_focused()
+    page.set_viewport_size(dict(width=1280, height=720))
+    toggle.press("Enter")
+    expect(steps.nth(7)).to_be_focused()
     # Freeze history while the underlying captain performs a new command.
     act("attune", sigil="stone")
     page.wait_for_event("response", predicate=lambda r:r.url.endswith("/world/watch"), timeout=15000)
@@ -169,6 +249,23 @@ with sync_playwright() as pw:
     expect(find("#hero")).to_have_text("Marshal")
     expect(find("#caption")).to_contain_text("Runekeeper")
     capture("finisher")
+    toggle.tap()
+    find("#playScene").tap()
+    expect(find("#play")).to_have_text("Pause")
+    find("#play").tap()
+    expect(find("#play")).to_have_text("Play")
+    expect(find("#decision")).to_have_text("Marshal")
+    page.set_viewport_size(dict(width=390, height=844))
+    page.wait_for_event("response", predicate=lambda r:r.url.endswith("/world/watch"), timeout=15000)
+    expect(find("#count")).to_have_text("1 / 9")
+    find("#play").tap()
+    expect(find("#caption")).to_contain_text("Turn 1 · Marshal", timeout=30000)
+    find("#seek").press("End")
+    expect(find("#count")).to_have_text("9 / 9")
+    expect(find("#decision")).to_have_text("Runekeeper")
+    find("#leaveScene").tap()
+    expect(find("#replayMode")).to_have_text("Replay")
+    expect(find("#count")).to_have_text("8 / " + str(n+1))
     find("#live").tap()
     expect(find("#hero")).to_have_text("Marshal")
     assert not errors, errors

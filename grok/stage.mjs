@@ -190,10 +190,12 @@ export function stage(canvas, labels, onPoint, onBeat) {
       active.destination.z - enemy.destination.z,
     )
   }
+  let pendingSize = true
   function resize() {
-    dirty = true
     const w = canvas.clientWidth,
       h = canvas.clientHeight
+    if (!w || !h) return
+    pendingSize = false
     const wasPortrait = camera.aspect < 0.9
     camera.aspect = w / h
     if (battle && previousSelf && wasPortrait !== camera.aspect < 0.9) {
@@ -223,16 +225,21 @@ export function stage(canvas, labels, onPoint, onBeat) {
   const actions = document.getElementById('battle')
   const warning = document.getElementById('focus')
   const companyButton = document.getElementById('company')
-  const measureHUD = new ResizeObserver(() => {
+  function measure() {
     const frame = canvas.getBoundingClientRect()
     bar = actions.getBoundingClientRect().height
     hud.warning = Math.max(0, warning.getBoundingClientRect().bottom - frame.top)
     hud.company = Math.max(0, frame.right - companyButton.getBoundingClientRect().left)
     invalidate()
-  })
+  }
+  const measureHUD = new ResizeObserver(measure)
   for (const element of [canvas, actions, warning, companyButton]) measureHUD.observe(element)
-  new ResizeObserver(resize).observe(canvas)
-  resize()
+  // Changing the WebGL backing size clears it. Keep the last composition
+  // until a draw can immediately replace it, even on a paused frame.
+  new ResizeObserver(() => {
+    pendingSize = true
+    invalidate()
+  }).observe(canvas)
   function remove(id) {
     const a = actors.get(id)
     a.tag.remove()
@@ -640,14 +647,26 @@ export function stage(canvas, labels, onPoint, onBeat) {
   }
   function frame(now) {
     requestAnimationFrame(frame)
-    if (paintJobs || document.hidden || now - last < 1000 / (motion.matches ? 24 : 48)) return
+    if (now - last >= 1000 / (motion.matches ? 24 : 48)) draw(now)
+  }
+  function draw(now) {
+    if (paintJobs || document.hidden) return
     if ((motion.matches || frozen) && !dirty) return
     dirty = false
     const dt = frozen ? 0 : Math.min(0.09, (now - last) * 0.001)
     last = now
     const player = actors.get(hero)
     if (!player) return
+    if (pendingSize) resize()
     const reduced = motion.matches
+    if (watchingHistory && dialogue) {
+      // A scripted cut owns the screen until the replay clock advances to
+      // the recorded move. Don't start a swing or counter behind the face.
+      playbackTime += dt
+      const take = dialogue.frame(playbackTime * 1000, reduced, canvas.clientWidth, canvas.clientHeight)
+      court.draw(renderer, take, camera.aspect, reduced ? 0 : dt)
+      return
+    }
     if (reduced) {
       acting = null
       watchfire.clear()
@@ -1043,6 +1062,20 @@ export function stage(canvas, labels, onPoint, onBeat) {
     setWorld,
     roster,
     resetScene,
+    presentCut() {
+      // The playhead can change the DOM just after a WebGL frame. Paint
+      // its new pose in the same task, without advancing the hit clock.
+      measure()
+      draw(last)
+    },
+    replayLine(line, partner) {
+      if (!watchingHistory) return
+      court ??= townStage()
+      court.open({ row: 4, lines: partner ? [line, { speaker: partner }] : [line] })
+      // The party fights to screen right. Keep the same eyeline on the cut.
+      dialogue = dialogueShot(line, partner, 1, !partner)
+      invalidate()
+    },
     dialogue(line, other, side, story) {
       if (!preview && line) {
         if (!story || battle || watchingHistory) return false

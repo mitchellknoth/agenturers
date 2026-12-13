@@ -1,0 +1,124 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { performanceAt } from './actors/diction.mjs'
+import { pilots } from './pilots.mjs'
+import { sequence } from './replay.mjs'
+import { battleScenes, storyboard } from './battle-scenes.mjs'
+
+const captain = { id: 'p-1', name: 'Marshal', role: 'warden', maxHp: 90 }
+function turn(turn, action='strike', pilot=pilots[0]) {
+  const before = { rev: turn + 3, hp: 85, xp: 25, level: 1, x: 0, z: 0 }
+  const after = { ...before, rev: before.rev + 1, hp: 81 }
+  const foe = { id: 'e-0', name: 'Wraith 1', kind: 'wraith', hp: 22, x: 1, z: 0 }
+  const member = { name: pilot.name, role: pilot.role, label: 'PRIVATE' }
+  const clash = ['rest','guard'].includes(action)
+    ? { response: { foe, damage: 4 }, heal: 3 } : { foe, damage: 3, counter: 4 }
+  return { action, member, turn, before, after, ...clash }
+}
+test('stage only consecutive recorded turns from the same encounter and life', () => {
+  const entries = [turn(1), turn(2,'guard'), turn(3,'mark'), turn(4,'rest')]
+  assert.deepEqual(battleScenes(entries), [{from: 0, to: 3, title: 'Wraith 1 · 1–4'}])
+  for (const change of [
+    e => e.turn++, e => { e.before.rev++; e.after.rev++ }, e => e.response.foe.id='e-2',
+    (_,p) => p.after.hp=0, (_,p) => p.damage=p.foe.hp,
+  ]) {
+    const [a,b] = structuredClone(entries)
+    change(b,a)
+    assert.equal(battleScenes([a,b]).length,2)
+  }
+  for (const change of [
+    e=>delete e.member, e=>delete e.turn, e=>e.action='train', e=>delete e.foe,
+    e=>e.member.name='Private captain', e=>e.member.role='seer', e=>e.foe.id='PRIVATE',
+  ]) {
+    const item = turn(1)
+    change(item)
+    assert.deepEqual(battleScenes([item]),[])
+  }
+  const past = Array.from({length:9},(_,i)=>turn(i+7))
+  assert.deepEqual(battleScenes(past).map(x=>[x.from,x.to]), [[0,3],[4,7],[8,8]])
+  assert.deepEqual(battleScenes([turn(1),{},turn(3)]).map(x=>x.from),[0,2])
+})
+
+test('all thirteen fighters get scored, time-varying mouth and eye shapes independent of private labels', () => {
+  const individual = new Set()
+  for (const pilot of pilots) for (const action of ['strike','mark','guard','rest']) {
+    const entry = turn(1,action,pilot)
+    const shots = sequence(captain,[entry])
+    const cut = storyboard(battleScenes([entry])[0],[entry],shots)
+    assert.equal(cut.length,2)
+    const line = cut[0].line
+    assert.equal(line.speaker,pilot.name)
+    if (action === 'strike') individual.add(line.text)
+    assert.ok(!JSON.stringify(line).includes('PRIVATE'))
+    assert.equal(line.sounds.split(' ').length,line.text.split(' ').length)
+    assert.ok(line.accent > 0 && line.duration < 4)
+    const samples = line.keys.map(k=>performanceAt(line,k.at))
+    assert.ok(Math.max(...samples.map(p=>p.open))>0.4, line.text)
+    assert.ok(samples.every(p=>Object.values(p).every(Number.isFinite)),line.text)
+    assert.equal(performanceAt(line,line.duration).open,0)
+    assert.equal(performanceAt(line,0,true).open,0)
+    assert.ok(new Set(samples.map(p=>p.brow)).size>3)
+    assert.equal(cut[1].events,shots[0].events)
+  }
+  assert.equal(individual.size,pilots.length)
+})
+
+test('cut keeps the exact action, its pilot and its source, and awards a reaction only on an actual win', () => {
+  const entries = [turn(1),turn(2,'guard',pilots[1]),turn(3,'mark',pilots[2]),turn(4,'strike',pilots[3])]
+  const finish = entries.at(-1)
+  Object.assign(finish,{damage:22,counter:0})
+  Object.assign(finish.after,{level:2,xp:50})
+  const shots = sequence(captain,entries)
+  shots[1].source = 'Linked guest · MCP'
+  const [part] = battleScenes(entries)
+  const cut = storyboard(part,entries,shots)
+  assert.deepEqual(cut.filter(x=>!x.line).map(x=>x.index),[0,1,2,3])
+  assert.equal(cut.find(x=>x.index===1 && !x.line).source,shots[1].source)
+  assert.equal(cut.at(-1).line.speaker,'Runekeeper')
+  assert.equal(cut.at(-1).partner,'Marshal')
+  assert.equal(cut.at(-1).index,3)
+  assert.deepEqual(cut.at(-1).start,shots.at(-1).end)
+  // An assist arriving later at the same revision is deliberately absent.
+  finish.damage=3
+  finish.after.hp=0
+  assert.equal(storyboard(part,entries,sequence(captain,entries)).at(-1).line,undefined)
+})
+
+test('shared calls vary by actor, stay quiet on repeats, and precede defensive effects', () => {
+  for (const action of ['rest', 'guard', 'mark']) {
+    const entries = [pilots[0], pilots[0], pilots[1], pilots[2]].map((p, i) => turn(i + 1, action, p))
+    const shots = sequence(captain, entries)
+    const before = structuredClone(shots)
+    const reel = storyboard(battleScenes(entries)[0], entries, shots)
+    const spoken = reel.filter(shot => shot.line)
+    assert.deepEqual(spoken.map(s => s.index), [0, 2])
+    assert.equal(new Set(spoken.map(s => s.line.text)).size, 2)
+    assert.deepEqual(reel.filter(s => !s.line).map(s => s.events), before.map(s => s.events))
+    for (const { index, line, start } of spoken) {
+      assert.equal(start.self.hp, entries[index].before.hp)
+      assert.equal(start.self.guarding, entries[index].before.guarding)
+      assert.equal(line.speaker, entries[index].member.name)
+      assert.equal(line.sounds.split(' ').length, line.text.split(' ').length)
+      assert.ok(line.accent > 0 && line.duration < 4)
+      assert.ok(line.keys.every(k => Object.values(performanceAt(line, k.at)).every(Number.isFinite)))
+      assert.equal(performanceAt(line, line.duration).open, 0)
+    }
+    assert.deepEqual(shots, before)
+  }
+})
+
+test('the reaction to a solo finish stays with that fighter across a chapter boundary', () => {
+  const entries = Array.from({ length: 5 }, (_, i) => turn(i + 1, 'strike', pilots[i]))
+  const finish = entries[4]
+  Object.assign(finish, {damage: finish.foe.hp, counter: 0})
+  for (const level of [1, 2]) {
+    finish.after.level = level
+    const shots = sequence(captain, entries)
+    const reaction = storyboard(battleScenes(entries)[1], entries, shots).at(-1)
+    assert.equal(reaction.partner, undefined)
+    assert.equal(reaction.line.speaker, finish.member.name)
+    assert.equal(reaction.line.response, level === 2 ? 'delight' : 'glow')
+    assert.deepEqual(reaction.start, shots.at(-1).end)
+    assert.ok(reaction.line.keys.every(k => Object.values(performanceAt(reaction.line, k.at)).every(Number.isFinite)))
+  }
+})

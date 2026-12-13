@@ -114,6 +114,8 @@ The public watch link can show up to 24 recent actions per hero, beginning with 
 
 Choose **Replay → Journal** to jump to a recorded decision. Each encounter stages the pilot who fought and the opponent they faced. The journal shows captain XP earned between turns separately, even when a shared finish advanced the captain without another move. It keeps the same recording until you return to Live. Escape closes the journal first.
 
+For a fight with a recorded party pilot, choose **Journal → Play scene**. Pick a chapter of up to four consecutive turns. The camera cuts between the fighters’ faces and their recorded actions. The silent lines are scripted for the game. They never quote a chat or reveal a Bot’s reasoning. With reduced motion, use the arrows to step through the still expressions and results. **‹ Replay** or Escape returns to the matching action. **Live** leaves playback. The action list also works without WebGL.
+
 **Linked guest** means the server accepted a `companion_turn`. **Captain cover** means the captain played a linked seat. **MCP** identifies a connector call and **Direct** the web endpoint. A connector call does not identify the app, person or model that chose it. Older turns may lack this evidence. During a shared expedition the party panel counts guest turns and captain covers when the entire window supports both counts. For a companion’s own XP, check its separate Hero record.
 
 ## Play and watch
