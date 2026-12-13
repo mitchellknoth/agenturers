@@ -125,9 +125,10 @@ const fragmentShader = /* glsl */ `
     // weight near the nose. Give one side the lead on a wry expression.
     bool inDialogue=vowel.w>=0.;
     vec2 art=uv;
+    float worried=0.;
     if(inDialogue){
       float inner=1.-smoothstep(.1,.36,x);
-      float worried=smoothstep(.0,.61,-feeling.x)*max(0.,feeling.y);
+      worried=smoothstep(.0,.61,-feeling.x)*max(0.,feeling.y);
       float arch=feeling.y*(.009+.050*inner)+.014*sign(uv.x-.5)*feeling.x
                 +worried*(.104-.297*x);
       art.y+=arch*(1.-smoothstep(.264,.358,uv.y));
@@ -157,7 +158,7 @@ const fragmentShader = /* glsl */ `
     }else if(!inDialogue){
       albedo=mix(albedo,vec3(.124,.038,.045),pen(uv.y-.812+.39*x*x,.005,.003+pixel.y*.51)*pen(x,.108,.025)*fade);
     }
-    if(inDialogue && x<.232 && uv.y>.647 && fade>0.) albedo=articulate(albedo,uv,pixel,fade);
+    if(inDialogue && x<.232 && uv.y>.647 && fade>0.) albedo=articulate(albedo,uv,pixel,fade,worried);
     if(fade>0. && x>.025 && uv.y>.108 && uv.y<.566)
        albedo=eyePaint(albedo,uv,pixel,openLid,fade);
     // A broad directional cheek shadow, independent of the fine nose and

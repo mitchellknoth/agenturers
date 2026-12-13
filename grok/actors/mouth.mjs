@@ -5,7 +5,7 @@ export const mouthLead = (alias) =>
 // Aperture, enamel and tongue share the same moving face UVs.
 export const mouthShader = /* glsl */ `
 uniform float leadLip;
-vec3 articulate(vec3 base,vec2 uv,vec2 px,float fade){
+vec3 articulate(vec3 base,vec2 uv,vec2 px,float fade,float worried){
   float open=vowel.x, roundness=max(vowel.y,0.), spread=max(-vowel.y,0.);
   float smile=feeling.x;
   float pull=open*(1.-roundness)+.48*spread;
@@ -16,7 +16,10 @@ vec3 articulate(vec3 base,vec2 uv,vec2 px,float fade){
   float aa=clamp(.49*max(px.y,px.x*.74),.0015,.024);
   float corners=1.-smoothstep(.92-aa/width,1.045+aa/width,abs(d));
   // Keep one corner taut while the opposite side drops with the jaw.
-  float cant=(.008*smile+.009*pull)*d;
+  // Raised inner brows and a downturned lip cue concern together. Let
+  // the corners sink on stressed vowels, easing into a rounded pucker.
+  float drop=worried*open*(1.-roundness);
+  float cant=(.008*smile+.009*pull)*d-.038*drop*x*x;
   float y=uv.y-.808-(.032*smile+.004)*arch+cant;
   float bow=.003*open*pen(d-.035,.015,.41);
   float curve=mix(arch,sqrt(arch),.16+.72*roundness);
