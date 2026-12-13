@@ -7,6 +7,8 @@ import { afterAction, reviewBasis } from './sigil-history.mjs'
 import { copyText } from './clipboard.mjs'
 import { counterWarning } from './forecast.mjs'
 import { storyAtRest, stillAtStory } from './trail-stories.mjs'
+import { lampPanel } from './lamp-panel.mjs'
+import { lampState } from './lamplight.mjs'
 import { storyPanel } from './dialogue-panel.mjs'
 import { stage } from './stage.mjs'
 import { watchedOpponent, watchedRally } from './framing.mjs'
@@ -108,7 +110,7 @@ function option(text, fn) {
 // Only explicit dismissal restores a missing HUD launcher. Commits and view
 // changes close the panel independently and keep their own focus behavior.
 function dismissPanel(event) {
-  if (event && $('copy').querySelector('.road-feedback, .watchfire')) shieldRoadTransition(event)
+  if (event && $('copy').querySelector('.road-feedback, .watchfire, .lamp-yard')) shieldRoadTransition(event)
   $('panel').close()
   if (shieldLauncher && !shieldLauncher.button.getClientRects().length &&
       shieldLauncher.generation === generation && !watch && snapshot?.self.id === shieldLauncher.hero &&
@@ -284,6 +286,44 @@ async function rehearse(member) {
 function canEdit() {
   return !watch && snapshot?.self.hp && !snapshot.battle && townAt(snapshot.self)
 }
+let refreshLamps
+function openLamps() {
+  if ($('saveParty')?.dataset.dirty === 'true') {
+    $('order').textContent = 'Confirm your formation before visiting the lamps.'
+    return
+  }
+  if (locked || historyView.active || snapshot.town !== 'Cinderwatch' || snapshot.battle) return
+  const hero = snapshot.self.id
+  const watching = Boolean(watch)
+  dialog('Two Lights')
+  const root = dispatchRoot()
+  const active = () => root.isConnected && $('panel').open && generation === visit &&
+    Boolean(watch) === watching && snapshot?.self.id === hero && !historyView.active
+  const visit = generation
+  refreshLamps = lampPanel(root, {
+    watching, active, protect: shieldRoadTransition,
+    fresh: async () => {
+      if (!active()) return
+      if (parentCard) {
+        const data = await replayData()
+        if (!active() || live !== data) return
+        update(data)
+      } else if (!await refresh()) return
+      return active() ? snapshot : null
+    },
+    act: reviewed => {
+      if (!watch && !expedition && active() && !locked && snapshot.self.rev === reviewed.rev)
+        return act('keep_light', { rev: reviewed.rev, light: reviewed.offer }, reviewed.hero)
+    },
+    tell: world && ((play, event) => {
+      if (!active() || !stillAtStory(snapshot, play)) return
+      keys.clear()
+      $('panel').close()
+      story.enter(snapshot, event, play)
+    }),
+  })
+  controls()
+}
 async function openHuntHall() {
   const opened = snapshot
   if (watch || !opened?.tactics?.huntHall) return
@@ -359,6 +399,8 @@ $('company').onclick = () => {
       story.enter(snapshot, event)
     }).id = play.cast ? 'trailStory' : 'townStory'
   }
+  if (snapshot.town === 'Cinderwatch' && snapshot.self.hp && !snapshot.battle && lampState(snapshot))
+    option('Two Lights', openLamps).id = 'lampDoor'
   offerWatchfire()
   const shield = snapshot.tactics?.shield
   if (!watch && !expedition && (shield?.ask || shield?.answer))
@@ -715,6 +757,7 @@ function clearPanel() {
   shieldLauncher = null
   refreshShield = null
   refreshFire = null
+  refreshLamps = null
   pointDraft = null
   refreshAssignment = null
   refreshTraining = null
@@ -1055,11 +1098,11 @@ function update(s) {
   if (watch) {
     const {
       self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay,
-      lastPartyRune, sigilRecord,
+      lastPartyRune, sigilRecord, keepLight,
     } = s
     live = {
       self, players, enemies, events, actions, hunts, tactics, party, town, battle, replay,
-      lastPartyRune, sigilRecord,
+      lastPartyRune, sigilRecord, keepLight,
     }
   }
 
@@ -1127,6 +1170,7 @@ function update(s) {
     party: s.party,
     town: s.town,
     battle: s.battle,
+    keepLight: s.keepLight,
     lastPartyRune: s.lastPartyRune,
     sigilRecord: s.sigilRecord,
     assistsPending: s.assistsPending,
@@ -1345,6 +1389,12 @@ function update(s) {
     drawMap($('atlas'), true, snapshot, tracked)
     refreshHunts?.(snapshot)
   }
+  if (!fighting && self.hp && s.town === 'Cinderwatch' && lampState(s) &&
+      (s.keepLight.state !== 'empty' || s.hunts?.some(h => h.id === 'e-39' && h.earned))) {
+    const sign = s.keepLight.state === 'waiting' ? 'One light waits' :
+      s.keepLight.state === 'paired' ? 'Both lamps burn' : 'Cinderwatch'
+    $('hint').textContent = sign + ' · Party → Two Lights'
+  }
   if (acknowledged) announcement = 'Another party took the charge. Recheck the counter.'
   // A trophy can arrive in the same snapshot as the second victory.
   if (finish || announcement) notice([finish, announcement].filter(Boolean).join('\n'), Boolean(finish))
@@ -1357,6 +1407,7 @@ function controls() {
   if (telling && $('panel').open) telling.disabled = locked
   if ($('saveParty') && snapshot) $('saveParty').disabled = busy || !canEdit()
   if (snapshot && $('panel').open) {
+    refreshLamps?.(snapshot, busy, Boolean(expedition))
     refreshFire?.(snapshot, busy)
     refreshShield?.(busy)
     refreshAssignment?.(busy)

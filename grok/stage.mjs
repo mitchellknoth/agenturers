@@ -343,6 +343,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
     labels.replaceChildren()
     fx.clear()
     signals.setHunts(null)
+    land.setLights(null)
     replay.length = 0
     encounterReady = 0
     playbackTime = shake = light.intensity = 0
@@ -414,6 +415,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
     // Hold road markers until the last staged counter clears, even after
     // the incoming snapshot has returned to exploration.
     signals.setHunts(watchingHistory || battle ? null : s.hunts)
+    land.setLights(watchingHistory || battle ? null : s.keepLight?.state)
     const changed = lastBattle?.target !== battle?.target
     members = company(s)
     town = s.town

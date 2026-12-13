@@ -1,5 +1,6 @@
 import { pilots } from './pilots.mjs'
 import { scoreLine } from './actors/diction.mjs'
+import { stillAtLamps } from './lamplight.mjs'
 import { townStory } from './town-stories.mjs'
 
 // The road is a short interlude. A conversation never assigns a blow to a
@@ -164,6 +165,7 @@ export function storyAtRest(s) {
 // revision didn't change. Ordinary polls must keep the acting clock running.
 export function stillAtStory(s, play) {
   if (!s?.self || !play) return false
+  if (play.lanterns) return stillAtLamps(s, play)
   if (!play.cast) return townStory(s) === play
   const next = road(s)
   return (
