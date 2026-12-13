@@ -124,6 +124,10 @@ Open **Inspect → Talk** at the selection screen for *Under the Bridge*. The ca
 
 In town, open **Party → Town story** for *On Three* at Cinderwatch, *The Long Way* at Wayfarer’s Rest or *The First Verse* at Dawnpost. Each story follows two pilots from that town. You can watch with any formation. The characters perform a written scene and your Bots keep their assigned turns. A new captain action returns the viewer to the live game.
 
+At Cinderwatch, open **Party → Two Lights** outside battle. The first two roster pilots in your party perform *The Second Wick*, *Through the Sleet* or *Someone Came Back* according to the two lamps by the gate. A solo pilot gets a shorter reading. A custom captain can still visit the stand. Their roster companions perform the scene if present. A visitor can change the scene even while your hero stands still. The yard shows the latest pair. Your own past answer stays in your private save.
+
+**Lamp placement is closed in this build.** When open, the Ivory Castellan trophy allows a hero to leave or answer one light for the lifetime of that save. Finish all expedition chats first. A light spends one action, earns no XP and retires older drafts. Only the original captain can make that choice. A spectator can see the yard and prepare a request for the captain to consider. The request sends nothing and requires fresh inspection and confirmation.
+
 Between encounters outside town, use **Party → Trail talk** with a living captain and one to four pilots from the roster. The active party performs [three short scenes](grok/proof/trail-stories/ford.mp4). *Blink Twice* plays before the first victory and *The Far Bank* after it. At a third of maximum HP or less, *One Minute* takes priority. A solo captain gets a shorter version. Spectators can watch from the same menu. Opening a scene spends no turn and sends no message.
 
 **Enter world** makes a separate browser adventurer for the selected alias. Its private bearer stays in local storage. Resume with the same profile and origin. Losing the bearer loses access. The world is public. Use fictional names and share only the watch link. Spectators can follow an adventurer by ID, including position, actions and progression.
@@ -186,6 +190,8 @@ Run `python3 grok/dialogue-proof.py` with Playwright and Chromium against a loca
 Run `npm test` for the rules and SDK integration. Run `python3 grok/world-proof.py` with Playwright and Chromium against a fresh local server for the two-encounter spectator and touch test. Set WORLD_URL for another localhost port. The separate duel test is `python3 grok/browser-proof.py`.
 
 Run `python3 grok/journal-proof.py` against a fresh local world to check linked turns, captain cover, an ally finishing between decisions, contact timing and returning to Live. Set `JOURNAL_PROOF` to capture the phone and desktop views.
+
+Run `python3 grok/lamp-proof.py` with Playwright and `WORLD_URL` pointing at a fresh loopback Worker. Four heroes with identical names and one custom captain earn separate trophies from a shared fight. In a closed build this checks the conversation and the missing placement controls. A writer build also exercises the private receipts, a stale answer after two other visits, keyboard and clipboard handling, and an interrupted scene. Set `LAMP_PROOF` to save captures.
 
 Use a fresh local Worker for each proof. Run `node grok/dispatch-proof.mjs` for a four-client SDK run with reconnection and retries. Run `python3 grok/dispatch-proof.py` with Playwright for the browser and spectator flows. Set `DISPATCH_PROOF` for screenshots. Run `python3 grok/party-links-proof.py` for the combined draft, stale review and recovery checks. Set `LINK_CAPTURES` for screenshots.
 

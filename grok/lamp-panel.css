@@ -1,0 +1,117 @@
+#panel:has(.lamp-yard) {
+  background: radial-gradient(ellipse at 50% 0, #284252, #111d2b 61%, #0c111a);
+  border-color: #d3b580;
+  padding: 22px 26px;
+  max-height: 94dvh;
+}
+#panel:has(.lamp-yard) h2 {
+  font-size: 24px;
+  margin-bottom: 4px;
+}
+.lamp-yard {
+  text-align: center;
+  font-size: 17px;
+}
+.lamp-yard svg {
+  display: block;
+  width: min(100%, 335px);
+  max-height: 22dvh;
+  margin: 0 auto;
+}
+.lamp-yard .glass {
+  fill: #344459;
+  stroke: #cd905d;
+}
+.lamp-yard .flame {
+  fill: none;
+}
+.lamp-yard[data-state='waiting'] .wick:first-of-type .glass,
+.lamp-yard[data-state='paired'] .wick .glass {
+  fill: #e7702c;
+  stroke: #ffbb60;
+  filter: drop-shadow(0 0 10px #ff8f32bf);
+}
+.lamp-yard[data-state='waiting'] .wick:first-of-type .flame,
+.lamp-yard[data-state='paired'] .wick .flame {
+  fill: #fffad6;
+  filter: drop-shadow(0 0 4px #fff0a6);
+}
+.lamp-review {
+  margin-top: 6px;
+}
+.lamp-review strong {
+  font-size: 21px;
+  color: #fce1a6;
+}
+.lamp-review:focus-visible {
+  outline: 1px solid #9fe5dc;
+  outline-offset: 2px;
+}
+.lamp-yard p {
+  margin: 5px 0 8px;
+}
+.lamp-yard .lamp-rule {
+  margin-top: 9px;
+  color: #c3e7e0;
+}
+.lamp-confirm label {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+.lamp-confirm input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: #bee7dc;
+}
+.lamp-yard textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  font: inherit;
+  background: #08101b;
+  border: 1px solid var(--gold);
+  padding: 8px;
+  color: white;
+}
+#panel .lamp-yard button {
+  font-size: 17px;
+  min-height: 44px;
+}
+@media (max-width: 370px), (max-height: 600px) {
+  #panel:has(.lamp-yard) {
+    padding: 14px 16px;
+  }
+  #panel:has(.lamp-yard) h2 {
+    font-size: 20px;
+  }
+  .lamp-yard,
+  #panel .lamp-yard button {
+    font-size: 16px;
+  }
+  .lamp-yard svg {
+    max-height: 15dvh;
+  }
+  .lamp-review strong {
+    font-size: 19px;
+  }
+  #panel .lamp-yard button {
+    padding: 6px;
+  }
+}
+@media (orientation: landscape) and (max-height: 450px) {
+  .lamp-yard svg {
+    display: none;
+  }
+  .lamp-yard .lamp-rule {
+    margin-top: 3px;
+  }
+  .lamp-review {
+    text-align: left;
+  }
+}

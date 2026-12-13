@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
+import { stagePosition } from './encounter.mjs'
 import { beaconScale } from './beacons.mjs'
 import {
-  aimYaw, approachingRally, combatView, stageOpponent, stageParty, travelOffset, travelPitch, watchedOpponent, watchedRally,
+  homeYaw, aimYaw, approachingRally, combatView, stageOpponent, stageParty, travelOffset, travelPitch, watchedOpponent, watchedRally,
 } from './framing.mjs'
 
 test('fit the whole encounter between the top HUD and action bar, including a steep Crowspire orbit', () => {
@@ -172,5 +173,17 @@ test('coincident allies keep their positions across activity changes and leave t
       for (const q of party)
         if (p !== q) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 1.5)
     }
+  }
+})
+
+test('first arrivals at the same point stand beyond the leader and clear the opening formation', () => {
+  const self = { x: 0, z: 0 }
+  const visitors = stageParty(self, [1, 2, 3].map(id => ({ ...self, id })))
+  const allies = [1, 2, 3].map(i => stagePosition(self, homeYaw, i, false, false))
+  for (const p of visitors) {
+    const forward = -p.x * Math.sin(homeYaw) - p.z * Math.cos(homeYaw)
+    assert.ok(forward > 2, 'visitor stands between the opening camera and the captain')
+    for (const { x, z } of allies)
+      assert.ok(Math.hypot(p.x - x, p.z - z) > 1.15, 'visitor intersects a party seat')
   }
 })

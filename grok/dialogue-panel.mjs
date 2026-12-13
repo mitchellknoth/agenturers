@@ -111,8 +111,7 @@ export function storyPanel(world, shieldRoadTransition) {
       studio.hidden = true
       begin(event)
     },
-    enter(s, event) {
-      const play = storyAtRest(s)
+    enter(s, event, play = storyAtRest(s)) {
       if (!world || !story.hidden || !play) return
       visit = { play, captain: s.self.id, rev: s.self.rev }
       lines = play.lines

@@ -102,8 +102,10 @@ export function scoreLine(speaker, mood, text, sounds, direction = {}) {
     response: direction.response,
     close: direction.close,
     to,
-    change: starts[change],
-    jolt: starts[jolt],
+    // The listener samples these times even on a held pose. A missing or
+    // shortened cue should follow the first stress, never deform a face with NaN.
+    change: starts[change] ?? (to || direction.response === 'glow' ? accent : undefined),
+    jolt: starts[jolt] ?? (direction.response === 'delight' ? accent : undefined),
     reach,
     hold,
   }

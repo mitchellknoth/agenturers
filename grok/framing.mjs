@@ -1,6 +1,7 @@
 import { MathUtils } from 'three'
 
 export const fieldOfView = 45
+export const homeYaw = -0.52
 const tangent = Math.tan(MathUtils.degToRad(fieldOfView / 2))
 
 // In camera space a point at depth d fits when
@@ -127,8 +128,14 @@ export function stageParty(self, players, axis) {
     const i = together.indexOf(p.id)
     if (i < 0) return p
     if (axis == null) {
-      const a = i * 2.4 + 1.2
-      const r = 2 + Math.sqrt(i) * 0.75
+      // Facing the gate at spawn, the first arrivals stand beyond the party.
+      // Use a fixed world orientation so orbiting never drags them around.
+      const ring = i < 8 ? 0 : 1 + Math.floor((i - 8) / 12)
+      const seat = ring ? (i - 8) % 12 : i
+      const step = Math.ceil(seat / 2) * (seat % 2 ? 1 : -1)
+      // Bias the ring towards the open side of the over-the-shoulder view.
+      const a = homeYaw + Math.PI - 0.18 + (step + (ring % 2) * 0.5) * Math.PI / (ring ? 6 : 4)
+      const r = 3.65 + 1.6 * ring
       return { ...p, x: self.x + Math.sin(a) * r, z: self.z + Math.cos(a) * r }
     }
     // Aimed shots place the enemy to the right. Leave both sightlines open.

@@ -17,6 +17,7 @@ import {
   aimYaw,
   combatView,
   fieldOfView,
+  homeYaw,
   stageOpponent,
   stageParty,
   travelPitch,
@@ -134,7 +135,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
     field = [],
     previousSelf,
     town = null,
-    roadAxis = -0.52,
+    roadAxis = homeYaw,
     battleAxis = 0,
     finish,
     manualOrbit = false,
@@ -333,7 +334,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
     members = []
     town = null
     field = []
-    roadAxis = -0.52
+    roadAxis = homeYaw
     ceremony.clear()
     onImpact = null
     hud.history = watchingHistory = history
@@ -343,6 +344,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
     labels.replaceChildren()
     fx.clear()
     signals.setHunts(null)
+    land.setLights(null)
     replay.length = 0
     encounterReady = 0
     playbackTime = shake = light.intensity = 0
@@ -389,7 +391,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
       turntable.reset()
       detail = ''
       drag = start = null
-      yaw = desiredYaw = -0.52
+      yaw = desiredYaw = homeYaw
       lift = pan = pullback = 0
       preview = false
       camera.zoom = 1
@@ -414,6 +416,7 @@ export function stage(canvas, labels, onPoint, onBeat) {
     // Hold road markers until the last staged counter clears, even after
     // the incoming snapshot has returned to exploration.
     signals.setHunts(watchingHistory || battle ? null : s.hunts)
+    land.setLights(watchingHistory || battle ? null : s.keepLight?.state)
     const changed = lastBattle?.target !== battle?.target
     members = company(s)
     town = s.town
@@ -906,9 +909,11 @@ export function stage(canvas, labels, onPoint, onBeat) {
     showBeat(animating && battle && !watchingHistory ? acting : null)
     ceremony.update(battle && fighter, reduced ? 0 : dt, battle && actors.get(target), camera)
     camera.updateMatrixWorld()
-    // Keep both the leader and selected opponent readable when a companion
-    // crosses the sightline. Other players remain visible throughout.
-    if (closeView()) {
+    // A traveler can walk straight through the orbit camera. Only drop the
+    // obstructing rig and shadow until they clear the ray. Keep the minimap,
+    // party, world positions and incoming events intact.
+    const following = closeView()
+    if (!preview && !battle && !watchingHistory && player.data.hp) {
       crown.copy(player.root.position)
       crown.y += 1.22
       crown.applyMatrix4(camera.matrixWorldInverse)
@@ -918,8 +923,9 @@ export function stage(canvas, labels, onPoint, onBeat) {
         opponent.y += heightOf(foe) * 0.46
         opponent.applyMatrix4(camera.matrixWorldInverse)
       }
-      for (const a of field) {
-        if (a === player || !a.root.visible) continue
+      for (const a of actors.values()) {
+        if (a === player || !a.root.visible || !a.data.role) continue
+        if (!following && a.data.partySlot != null) continue
         companion.copy(a.root.position)
         companion.y += 1.14
         companion.applyMatrix4(camera.matrixWorldInverse)
